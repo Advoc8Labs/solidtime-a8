@@ -14,7 +14,9 @@ const preferredColor = usePreferredColorScheme();
     <FormSection>
         <template #title> Theme</template>
 
-        <template #description> Choose how you want solidtime to look on your device </template>
+        <template #description>
+            Choose how you want A8 Time - Solidtime to look on your device
+        </template>
 
         <template #form>
             <!-- Theme -->

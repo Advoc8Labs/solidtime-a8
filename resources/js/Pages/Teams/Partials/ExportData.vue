@@ -211,8 +211,8 @@ function statusLabel(item: Export): string {
                 </PrimaryButton>
                 <div class="flex flex-col items-center gap-1">
                     <p class="max-w-md text-text-secondary">
-                        Export your solidtime organization data. This will include all clients,
-                        projects, tasks, and time entries.
+                        Export your A8 Time - Solidtime organization data. This will include all
+                        clients, projects, tasks, and time entries.
                     </p>
                     <ImportLinkButton
                         href="https://docs.solidtime.io/user-guide/export"

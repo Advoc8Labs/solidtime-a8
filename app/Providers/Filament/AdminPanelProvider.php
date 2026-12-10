@@ -35,6 +35,10 @@ class AdminPanelProvider extends PanelProvider
         $panel->default()
             ->id('admin')
             ->path('admin')
+            ->brandName(fn () => config('app.name'))
+            ->brandLogo(fn () => asset('public-files/branding/a8-time-icon.png'))
+            ->brandLogoHeight('3rem')
+            ->favicon(fn () => asset('public-files/branding/favicon.ico'))
             ->colors([
                 'primary' => Color::Amber,
             ])

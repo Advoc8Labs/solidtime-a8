@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, router, usePage } from '@inertiajs/vue3';
+import ApplicationMark from '@/Components/ApplicationMark.vue';
 import Banner from '@/Components/Banner.vue';
 import OrganizationSwitcher from '@/Components/OrganizationSwitcher.vue';
 import CurrentSidebarTimer from '@/Components/CurrentSidebarTimer.vue';
@@ -157,6 +158,16 @@ const page = usePage<{
             class="flex-shrink-0 h-screen fixed w-[280px] px-2.5 py-4 hidden lg:flex flex-col justify-between bg-background border-r border-default-background-separator max-lg:z-50 max-lg:transition-transform max-lg:duration-200 max-lg:ease-in-out lg:w-[230px] lg:border-r-0"
             :style="showSidebarMenu ? { display: 'flex' } : undefined">
             <div class="flex flex-col h-full">
+                <a
+                    href="/time"
+                    aria-label="A8 Time - Solidtime home"
+                    class="flex items-center gap-2 px-2 pb-4 text-text-primary">
+                    <ApplicationMark class="h-10 w-10" />
+                    <span class="flex flex-col"
+                        ><span class="text-sm font-semibold">A8 Time</span
+                        ><span class="text-xs text-text-secondary">Solidtime</span></span
+                    >
+                </a>
                 <div
                     class="border-b border-default-background-separator pb-2 flex items-center gap-1">
                     <div class="flex-1 min-w-0 overflow-hidden">

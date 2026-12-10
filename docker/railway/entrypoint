@@ -84,5 +84,9 @@ else
     php /usr/local/lib/railway/bootstrap.php wait || log "WARNING: gave up waiting for the schema"
 fi
 
+if [ "$ROLE" = "http" ]; then
+    php docker/railway/sync-branding.php || log "WARNING: branding bucket sync needs attention"
+fi
+
 log "starting container mode $ROLE"
 exec /usr/local/bin/start-container "$@"

@@ -112,9 +112,10 @@ img {
 /* Logo */
 
 .logo {
-    height: 40px;
-    max-height: 40px;
-    width: 160px;
+    height: auto;
+    max-height: 100px;
+    width: 280px;
+    background-color: #ffffff;
 }
 
 /* Body */

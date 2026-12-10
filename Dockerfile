@@ -27,6 +27,7 @@ COPY docker/railway/bootstrap.php /usr/local/lib/railway/bootstrap.php
 COPY docker/railway/health.php /usr/local/lib/railway/health/index.php
 RUN chmod +x /usr/local/bin/railway-entrypoint \
     && bash -n /usr/local/bin/railway-entrypoint \
+    && php -l docker/railway/sync-branding.php \
     && php -l /usr/local/lib/railway/bootstrap.php \
     && php -l /usr/local/lib/railway/health/index.php \
     && command -v setpriv \
