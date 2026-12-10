@@ -27,6 +27,8 @@ use Inertia\Inertia;
 
 Route::get('/', [HomeController::class, 'index']);
 
+Route::redirect('/public-files', '/public-files/index.html');
+
 Route::get('/shared-report', function () {
     return Inertia::render('SharedReport');
 })->name('shared-report');
