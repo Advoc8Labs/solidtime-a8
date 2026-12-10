@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Railway entrypoint for every solidtime container mode.
+#
+# Runs as root (the image layer ends on USER root) so the volume can be chowned,
+# then drops straight back to the image's own unprivileged `octane` user and
+# re-enters this script.
+set -euo pipefail
+
+APP_DIR=/var/www/html
+RUN_UID=1000
+RUN_GID=1000
+KEY_DIR=/tmp/railway-keys
+ROLE="${CONTAINER_MODE:-http}"
+
+log() { echo "[railway] $*"; }
+
+if [ "$(id -u)" = "0" ]; then
+    for d in "${RAILWAY_VOLUME_MOUNT_PATH:-}" "$APP_DIR/storage" "$APP_DIR/bootstrap/cache"; do
+        if [ -n "$d" ] && [ -d "$d" ]; then
+            chown -R "$RUN_UID:$RUN_GID" "$d" 2>/dev/null || log "chown of $d failed, continuing"
+        fi
+    done
+    export HOME=/home/octane
+    log "dropping to uid $RUN_UID"
+    if command -v setpriv >/dev/null 2>&1; then
+        exec setpriv --reuid="$RUN_UID" --regid="$RUN_GID" --init-groups "$0" "$@"
+    elif command -v runuser >/dev/null 2>&1; then
+        exec runuser -u octane -- "$0" "$@"
+    else
+        exec su -s /bin/bash -p octane -c "exec $0"
+    fi
+fi
+
+export HOME="${HOME:-/home/octane}"
+cd "$APP_DIR"
+
+# ---------------------------------------------------------------------------
+# Application keys
+#
+# APP_KEY encrypts sessions and the Passport keypair signs every OAuth token, so
+# both have to be stable across deployments and identical on all three roles.
+# No Railway variable can express a matched RSA pair, so the first container to
+# boot generates them and stores them in the application's own database with an
+# INSERT ... ON CONFLICT DO NOTHING; every other container reads the same row.
+# An operator who sets the variables explicitly always wins.
+# ---------------------------------------------------------------------------
+if [ -z "${APP_KEY:-}" ] || [ -z "${PASSPORT_PRIVATE_KEY:-}" ] || [ -z "${PASSPORT_PUBLIC_KEY:-}" ]; then
+    log "electing application keys through the database"
+    php /usr/local/lib/railway/bootstrap.php keys "$KEY_DIR"
+    [ -z "${APP_KEY:-}" ] && APP_KEY="$(cat "$KEY_DIR/app_key")"
+    [ -z "${PASSPORT_PRIVATE_KEY:-}" ] && PASSPORT_PRIVATE_KEY="$(cat "$KEY_DIR/passport_private_key")"
+    [ -z "${PASSPORT_PUBLIC_KEY:-}" ] && PASSPORT_PUBLIC_KEY="$(cat "$KEY_DIR/passport_public_key")"
+    rm -rf "$KEY_DIR"
+fi
+export APP_KEY PASSPORT_PRIVATE_KEY PASSPORT_PUBLIC_KEY
+
+# ---------------------------------------------------------------------------
+# Liveness endpoint for the roles that serve no HTTP.
+# Started before the database wait below so the probe answers 503 rather than
+# refusing the connection while the schema is still being installed.
+# ---------------------------------------------------------------------------
+if [ "$ROLE" != "http" ] && [ -n "${PORT:-}" ]; then
+    log "serving liveness on :$PORT for role $ROLE"
+    php -S "0.0.0.0:${PORT}" -t /usr/local/lib/railway/health >/dev/null 2>&1 &
+fi
+
+# ---------------------------------------------------------------------------
+# Schema
+#
+# Railway has no service ordering, so the app installs the schema itself with a
+# bounded retry. `--isolated` takes a lock in the shared cache, which makes a
+# concurrent run on another role a no-op rather than a race.
+# ---------------------------------------------------------------------------
+if [ "$ROLE" = "http" ]; then
+    migrated=0
+    for i in $(seq 1 40); do
+        if php artisan migrate --isolated --force; then migrated=1; break; fi
+        log "migrate attempt $i failed, retrying in 5s"
+        sleep 5
+    done
+    [ "$migrated" = "1" ] || log "WARNING: migrations did not complete, starting anyway"
+    php /usr/local/lib/railway/bootstrap.php seed || log "WARNING: first-run bootstrap failed"
+else
+    php /usr/local/lib/railway/bootstrap.php wait || log "WARNING: gave up waiting for the schema"
+fi
+
+log "starting container mode $ROLE"
+exec /usr/local/bin/start-container "$@"
