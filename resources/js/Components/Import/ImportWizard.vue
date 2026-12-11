@@ -661,12 +661,12 @@ function isActive(item: Import): boolean {
                         {{ currentStep.skipWarning }}
                     </template>
                     <template v-else>
-                        If you skip this step they will be missing in solidtime.
+                        If you skip this step they will be missing in A8 Time - Solidtime.
                     </template>
                     <template v-if="isLastStep">You can come back to it later.</template>
                     <template v-else>
                         Import it before the next steps, a later import does not update what already
-                        exists in solidtime.
+                        exists in A8 Time - Solidtime.
                     </template>
                 </p>
             </template>

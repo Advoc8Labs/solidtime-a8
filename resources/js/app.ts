@@ -15,7 +15,9 @@ interface ExtensionManifest {
     alias?: string;
 }
 
-const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+const appName =
+    document.querySelector<HTMLMetaElement>('meta[name="application-name"]')?.content ||
+    'A8 Time - Solidtime';
 const pinia = createPinia();
 const queryClient = new QueryClient();
 const extensionManifests = import.meta.glob('../../extensions/**/module.json', {

@@ -1,4 +1,11 @@
 <script setup lang="ts">
+import axios from 'axios';
+import GoogleCalendarPanel, {
+    type GoogleCalendarEvent,
+} from '@/Components/GoogleCalendarPanel.vue';
+import TimeEntryCreateModal from '@/packages/ui/src/TimeEntry/TimeEntryCreateModal.vue';
+import { getCurrentMembershipId } from '@/utils/useUser';
+import type { CreateTimeEntryBody } from '@/packages/api/src';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useTimeEntriesCalendarQuery } from '@/utils/useTimeEntriesCalendarQuery';
 import { useTimeEntriesMutations } from '@/utils/useTimeEntriesMutations';
@@ -30,6 +37,31 @@ import { getCurrentOrganizationId } from '@/utils/useUser';
 const { organization } = useOrganizationQuery(getCurrentOrganizationId()!);
 const calendarStart = ref<Dayjs | undefined>(undefined);
 const calendarEnd = ref<Dayjs | undefined>(undefined);
+
+const googleEvents = ref<GoogleCalendarEvent[]>([]);
+const selectedGoogleEvent = ref<GoogleCalendarEvent>();
+const showGoogleEntry = ref(false);
+const googleRefreshKey = ref(0);
+function selectGoogleEvent(event: GoogleCalendarEvent) {
+    selectedGoogleEvent.value = event;
+    showGoogleEntry.value = true;
+}
+async function importGoogleEvent(entry: Omit<CreateTimeEntryBody, 'member_id'>): Promise<void> {
+    await axios.post(
+        `/integrations/google-calendar/organizations/${getCurrentOrganizationId()}/import`,
+        {
+            ...entry,
+            member_id: getCurrentMembershipId(),
+            event_token: selectedGoogleEvent.value?.token,
+        }
+    );
+    googleEvents.value = googleEvents.value.filter(
+        (event) => event.key !== selectedGoogleEvent.value?.key
+    );
+    googleRefreshKey.value++;
+    onRefresh();
+    queryClient.invalidateQueries({ queryKey: ['goals'] });
+}
 
 // Optional deep link (e.g. "Fix in calendar") that opens the calendar on a specific day
 const initialDate = new URLSearchParams(window.location.search).get('date');
@@ -120,9 +152,32 @@ function onRefresh() {
     <AppLayout
         title="Calendar"
         data-testid="calendar_view"
-        main-class="p-0 min-h-0 overflow-hidden">
+        main-class="p-0 min-h-0 overflow-hidden flex flex-col">
+        <GoogleCalendarPanel
+            :start="calendarStart?.utc().format('YYYY-MM-DDTHH:mm:ss[Z]')"
+            :end="calendarEnd?.utc().format('YYYY-MM-DDTHH:mm:ss[Z]')"
+            :refresh-key="googleRefreshKey"
+            @events="googleEvents = $event" />
+        <TimeEntryCreateModal
+            v-model:show="showGoogleEntry"
+            :initial-description="selectedGoogleEvent?.title"
+            :start="selectedGoogleEvent?.start"
+            :end="selectedGoogleEvent?.end"
+            :projects="projects"
+            :tasks="tasks"
+            :clients="clients"
+            :tags="tags"
+            :enable-estimated-time="isAllowedToPerformPremiumAction()"
+            :currency="getOrganizationCurrencyString()"
+            :can-create-project="canCreateProjects()"
+            :organization-billable-rate="organization?.billable_rate ?? null"
+            :create-time-entry="importGoogleEvent"
+            :create-client="createClient"
+            :create-project="createProject"
+            :create-tag="createTag" />
         <TimeEntryCalendar
             :time-entries="currentTimeEntries"
+            :preview-events="googleEvents"
             :projects="projects"
             :tasks="tasks"
             :clients="clients"
@@ -140,6 +195,12 @@ function onRefresh() {
             :create-project="createProject"
             :create-tag="createTag"
             :activity-periods="testActivityPeriods"
+            @preview-select="
+                (preview) => {
+                    const event = googleEvents.find((event) => event.key === preview.key);
+                    if (event) selectGoogleEvent(event);
+                }
+            "
             @dates-change="onDatesChange"
             @refresh="onRefresh" />
     </AppLayout>

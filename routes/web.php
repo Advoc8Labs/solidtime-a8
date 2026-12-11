@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Web\DashboardController;
+use App\Http\Controllers\Web\GoogleCalendarController;
 use App\Http\Controllers\Web\HomeController;
 use App\Http\Controllers\Web\OrganizationController;
 use App\Http\Controllers\Web\OrganizationInvitationController;
 use App\Http\Controllers\Web\OtherBrowserSessionsController;
 use App\Http\Controllers\Web\UserController;
 use App\Http\Controllers\Web\UserProfileController;
+use App\Http\Middleware\PrivateGoogleCalendar;
 use App\Service\PermissionStore;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Route;
@@ -26,6 +28,8 @@ use Inertia\Inertia;
 */
 
 Route::get('/', [HomeController::class, 'index']);
+
+Route::redirect('/public-files', '/public-files/index.html');
 
 Route::get('/shared-report', function () {
     return Inertia::render('SharedReport');
@@ -131,3 +135,15 @@ Route::prefix(config('filament.system_route_prefix', 'filament'))->group(functio
     Route::get('/exports/{export}/download', fn () => abort(404));
     Route::get('/imports/{import}/failed-rows/download', fn () => abort(404));
 });
+
+Route::middleware(['auth:web', 'verified', PrivateGoogleCalendar::class, 'throttle:60,1'])
+    ->prefix('integrations/google-calendar')->name('google-calendar.')->group(function (): void {
+        $controller = GoogleCalendarController::class;
+        Route::get('/status', [$controller, 'status']);
+        Route::get('/connect', [$controller, 'connect'])->name('connect');
+        Route::get('/callback', [$controller, 'callback'])->name('callback');
+        Route::delete('/connection', [$controller, 'disconnect']);
+        Route::get('/calendars', [$controller, 'calendars']);
+        Route::get('/events', [$controller, 'events']);
+        Route::post('/organizations/{organization}/import', [$controller, 'import']);
+    });

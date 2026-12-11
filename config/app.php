@@ -30,7 +30,7 @@ return [
     |
     */
 
-    'name' => 'solidtime',
+    'name' => env('APP_NAME', 'A8 Time - Solidtime'),
 
     'version' => env('APP_VERSION'),
 

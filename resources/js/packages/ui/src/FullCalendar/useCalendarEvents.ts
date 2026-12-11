@@ -5,29 +5,36 @@ import type { TimeEntry, Project, Client, Task } from '@/packages/api/src';
 import { getBreakPlacementHint } from '../utils/breakPlacement';
 import { getDayJsInstance, getLocalizedDayJs } from '../utils/time';
 import type { CalendarSettings } from './calendarSettings';
-import type { CalendarEvent, DayEvent } from './calendarTypes';
+import type {
+    CalendarEvent,
+    DayEvent,
+    CalendarPreview,
+    PreviewCalendarEvent,
+} from './calendarTypes';
 
-interface PositionedEvent {
-    event: CalendarEvent;
+type LayoutEvent = { dayStart: Dayjs; dayEnd: Dayjs };
+
+interface PositionedEvent<T extends LayoutEvent> {
+    event: T;
     startMin: number;
     endMin: number;
     isClippedStart: boolean;
     isClippedEnd: boolean;
 }
 
-interface ColumnAssignment extends PositionedEvent {
+interface ColumnAssignment<T extends LayoutEvent> extends PositionedEvent<T> {
     col: number;
 }
 
 /** Clip an event's time range to a single day and the visible hour range. */
-function clipEventToDay(
-    ev: CalendarEvent,
+function clipEventToDay<T extends LayoutEvent>(
+    ev: T,
     dayStart: Dayjs,
     dayEnd: Dayjs,
     visibleStartMin: number,
     visibleEndMin: number,
     timeToMinutesFromMidnight: (time: Dayjs) => number
-): PositionedEvent {
+): PositionedEvent<T> {
     const isClippedStart = ev.dayStart.isBefore(dayStart);
     const isClippedEnd = ev.dayEnd.isAfter(dayEnd);
 
@@ -45,9 +52,11 @@ function clipEventToDay(
 }
 
 /** Greedily assign each event to the first column where it fits without overlap. */
-function assignColumns(positioned: PositionedEvent[]): ColumnAssignment[] {
-    const columns: PositionedEvent[][] = [];
-    const result: ColumnAssignment[] = [];
+function assignColumns<T extends LayoutEvent>(
+    positioned: PositionedEvent<T>[]
+): ColumnAssignment<T>[] {
+    const columns: PositionedEvent<T>[][] = [];
+    const result: ColumnAssignment<T>[] = [];
 
     for (const item of positioned) {
         let placed = false;
@@ -70,12 +79,12 @@ function assignColumns(positioned: PositionedEvent[]): ColumnAssignment[] {
 }
 
 /** Convert column-assigned groups into pixel-positioned DayEvent objects. */
-function groupsToDayEvents(
-    groups: { items: ColumnAssignment[]; totalCols: number }[],
+function groupsToDayEvents<T extends LayoutEvent>(
+    groups: { items: ColumnAssignment<T>[]; totalCols: number }[],
     visibleStartMin: number,
     minutesToPixels: (minutes: number) => number
-): DayEvent[] {
-    const result: DayEvent[] = [];
+): DayEvent<T>[] {
+    const result: DayEvent<T>[] = [];
     for (const group of groups) {
         for (const item of group.items) {
             const top = minutesToPixels(item.startMin - visibleStartMin);
@@ -95,25 +104,33 @@ function groupsToDayEvents(
 }
 
 /** Compute positioned events for a single day. */
-function layoutDayEvents(
-    dayEvents: CalendarEvent[],
+export function layoutDayEvents<T extends LayoutEvent>(
+    dayEvents: T[],
     dayStart: Dayjs,
     dayEnd: Dayjs,
     visibleStartMin: number,
     visibleEndMin: number,
     timeToMinutesFromMidnight: (time: Dayjs) => number,
     minutesToPixels: (minutes: number) => number
-): DayEvent[] {
-    const positioned = dayEvents.map((ev) =>
-        clipEventToDay(
-            ev,
-            dayStart,
-            dayEnd,
-            visibleStartMin,
-            visibleEndMin,
-            timeToMinutesFromMidnight
-        )
-    );
+): DayEvent<T>[] {
+    const positioned = dayEvents
+        .filter((ev) => {
+            const start = ev.dayStart.isBefore(dayStart)
+                ? 0
+                : timeToMinutesFromMidnight(ev.dayStart);
+            const end = ev.dayEnd.isAfter(dayEnd) ? 1440 : timeToMinutesFromMidnight(ev.dayEnd);
+            return end > visibleStartMin && start < visibleEndMin;
+        })
+        .map((ev) =>
+            clipEventToDay(
+                ev,
+                dayStart,
+                dayEnd,
+                visibleStartMin,
+                visibleEndMin,
+                timeToMinutesFromMidnight
+            )
+        );
 
     // Sort: earliest start first, then longest duration first (for stable column assignment)
     positioned.sort((a, b) => {
@@ -127,10 +144,10 @@ function layoutDayEvents(
 }
 
 /** Group events that transitively overlap so each group shares column count. */
-function groupOverlappingEvents(
-    eventColumns: ColumnAssignment[]
-): { items: ColumnAssignment[]; totalCols: number }[] {
-    const groups: { items: ColumnAssignment[]; totalCols: number }[] = [];
+function groupOverlappingEvents<T extends LayoutEvent>(
+    eventColumns: ColumnAssignment<T>[]
+): { items: ColumnAssignment<T>[]; totalCols: number }[] {
+    const groups: { items: ColumnAssignment<T>[]; totalCols: number }[] = [];
     const assigned = new Set<number>();
 
     for (let i = 0; i < eventColumns.length; i++) {
@@ -168,6 +185,7 @@ function groupOverlappingEvents(
 
 export function useCalendarEvents(params: {
     timeEntries: () => TimeEntry[];
+    previewEvents?: () => CalendarPreview[];
     projects: () => Project[];
     clients: () => Client[];
     tasks: () => Task[];
@@ -240,17 +258,24 @@ export function useCalendarEvents(params: {
         });
     });
 
-    const eventsByDay = computed(() => {
+    const previewCalendarEvents = computed<PreviewCalendarEvent[]>(() =>
+        (params.previewEvents?.() ?? []).map((event) => ({
+            ...event,
+            dayStart: getLocalizedDayJs(event.start),
+            dayEnd: getLocalizedDayJs(event.end),
+        }))
+    );
+    const positionedByDay = computed(() => {
         const s = params.calendarSettings.value;
         const visibleStartMin = s.startHour * 60;
         const visibleEndMin = s.endHour * 60;
-        const result: Record<string, DayEvent[]> = {};
+        const result: Record<string, DayEvent<CalendarEvent | PreviewCalendarEvent>[]> = {};
 
         for (const day of params.viewDays.value) {
             const dayStart = day.startOf('day');
             const dayEnd = day.endOf('day');
 
-            const dayEvents = calendarEvents.value.filter(
+            const dayEvents = [...calendarEvents.value, ...previewCalendarEvents.value].filter(
                 (ev) => ev.dayStart.isBefore(dayEnd) && ev.dayEnd.isAfter(dayStart)
             );
 
@@ -267,6 +292,25 @@ export function useCalendarEvents(params: {
 
         return result;
     });
+
+    const eventsByDay = computed(() =>
+        Object.fromEntries(
+            Object.entries(positionedByDay.value).map(([day, events]) => [
+                day,
+                events.filter((item): item is DayEvent => 'timeEntry' in item.event),
+            ])
+        )
+    );
+    const previewsByDay = computed(() =>
+        Object.fromEntries(
+            Object.entries(positionedByDay.value).map(([day, events]) => [
+                day,
+                events.filter(
+                    (item): item is DayEvent<PreviewCalendarEvent> => !('timeEntry' in item.event)
+                ),
+            ])
+        )
+    );
 
     function computeDailyTotals(filter: (entry: TimeEntry) => boolean): Record<string, number> {
         const totals: Record<string, number> = {};
@@ -317,6 +361,7 @@ export function useCalendarEvents(params: {
         optimisticOverrides,
         calendarEvents,
         eventsByDay,
+        previewsByDay,
         dailyTotals,
         dailyBreakTotals,
         isToday,

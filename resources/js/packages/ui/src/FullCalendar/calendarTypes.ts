@@ -23,8 +23,20 @@ export interface CalendarEvent {
     dayEnd: Dayjs;
 }
 
-export interface DayEvent {
-    event: CalendarEvent;
+export interface CalendarPreview {
+    key: string;
+    title: string;
+    start: string;
+    end: string;
+}
+
+export interface PreviewCalendarEvent extends CalendarPreview {
+    dayStart: Dayjs;
+    dayEnd: Dayjs;
+}
+
+export interface DayEvent<T = CalendarEvent> {
+    event: T;
     top: number;
     height: number;
     left: string;
