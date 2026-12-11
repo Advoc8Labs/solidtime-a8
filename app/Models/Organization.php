@@ -42,6 +42,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property-read Collection<int, OrganizationInvitation> $organizationInvitations
  * @property-read Collection<int, Import> $imports
  * @property-read Collection<int, Export> $exports
+ * @property-read Collection<int, OrganizationHoliday> $holidays
  * @property Member $membership
  * @property NumberFormat $number_format
  * @property CurrencyFormat $currency_format
@@ -192,5 +193,15 @@ class Organization extends Model implements AuditableContract
         }
 
         return parent::findOrFail($id, $columns);
+    }
+
+    /**
+     * Public holidays, they reduce the capacity of FTE members.
+     *
+     * @return HasMany<OrganizationHoliday, $this>
+     */
+    public function holidays(): HasMany
+    {
+        return $this->hasMany(OrganizationHoliday::class, 'organization_id');
     }
 }

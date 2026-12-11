@@ -62,6 +62,15 @@ export type MemberIndexResponse = ZodiosResponseByAlias<SolidTimeApi, 'getMember
 export type Member = MemberIndexResponse['data'][0];
 
 export type UpdateMemberBody = ZodiosBodyByAlias<SolidTimeApi, 'updateMember'>;
+export type MemberEmploymentType = Member['employment_type'];
+
+export type MemberLeave = ZodiosResponseByAlias<SolidTimeApi, 'getMemberLeaves'>['data'][0];
+export type MemberLeaveKind = MemberLeave['kind'];
+export type CreateMemberLeaveBody = ZodiosBodyByAlias<SolidTimeApi, 'createMemberLeave'>;
+export type UpdateMemberLeaveBody = ZodiosBodyByAlias<SolidTimeApi, 'updateMemberLeave'>;
+
+export type Holiday = ZodiosResponseByAlias<SolidTimeApi, 'getHolidays'>['data'][0];
+export type CreateHolidayBody = ZodiosBodyByAlias<SolidTimeApi, 'createHoliday'>;
 
 export type InviteMemberBody = ZodiosBodyByAlias<SolidTimeApi, 'invite'>;
 export type MemberRole = InviteMemberBody['role'];
@@ -108,6 +117,77 @@ export type CreateReportBody = ZodiosBodyByAlias<SolidTimeApi, 'createReport'>;
 export type UpdateReportBody = ZodiosBodyByAlias<SolidTimeApi, 'updateReport'>;
 export type CreateReportBodyProperties = CreateReportBody['properties'];
 export type Report = ReportIndexResponse['data'][0];
+
+export type ProjectPlanResponse = ZodiosResponseByAlias<SolidTimeApi, 'getProjectPlan'>;
+export type ProjectPlan = ProjectPlanResponse['data'];
+export type PlanLine = ProjectPlan['lines'][0];
+export type PlanLineWeek = PlanLine['weeks'][0];
+export type PlanProject = ProjectPlan['project'];
+export type PlanStatus = PlanProject['plan_status'];
+export type PlanMember = ProjectPlan['members'][0];
+export type PlanMemberWeek = PlanMember['weeks'][string];
+export type PlanActual = ProjectPlan['actuals'][0];
+export type PlanVersionSummary = NonNullable<ProjectPlan['latest_version']>;
+export type UpdateProjectPlanBody = ZodiosBodyByAlias<SolidTimeApi, 'updateProjectPlan'>;
+export type UpsertPlanCellsBody = ZodiosBodyByAlias<SolidTimeApi, 'upsertPlanCells'>;
+export type PlanCell = UpsertPlanCellsBody['cells'][0];
+export type ShiftProjectPlanBody = ZodiosBodyByAlias<SolidTimeApi, 'shiftProjectPlan'>;
+export type PlanImportPreviewBody = ZodiosBodyByAlias<SolidTimeApi, 'previewPlanImport'>;
+export type PlanImportPreview = ZodiosResponseByAlias<SolidTimeApi, 'previewPlanImport'>['data'];
+export type PlanImportPreviewRow = PlanImportPreview['rows'][0];
+export type PlanImportMatch = PlanImportPreviewRow['match'];
+export type PlanImportCandidate = PlanImportMatch['candidates'][0];
+export type PlanImportError = PlanImportPreview['errors'][0];
+export type PlanImportDateFormat = NonNullable<PlanImportPreviewBody['date_format']>;
+export type CommitPlanImportBody = ZodiosBodyByAlias<SolidTimeApi, 'commitPlanImport'>;
+export type PlanImportCommitRow = CommitPlanImportBody['rows'][0];
+export type PlanImportMode = NonNullable<CommitPlanImportBody['mode']>;
+export type CommitPlanImportResponse = ZodiosResponseByAlias<SolidTimeApi, 'commitPlanImport'>;
+export type CopyProjectPlanBody = ZodiosBodyByAlias<SolidTimeApi, 'copyProjectPlan'>;
+export type CopyProjectPlanResponse = ZodiosResponseByAlias<SolidTimeApi, 'copyProjectPlan'>;
+export type CreateAllocationBody = ZodiosBodyByAlias<SolidTimeApi, 'createAllocation'>;
+export type UpdateAllocationBody = ZodiosBodyByAlias<SolidTimeApi, 'updateAllocation'>;
+export type ShiftAllocationBody = ZodiosBodyByAlias<SolidTimeApi, 'shiftAllocation'>;
+export type StretchAllocationBody = ZodiosBodyByAlias<SolidTimeApi, 'stretchAllocation'>;
+export type SplitAllocationBody = ZodiosBodyByAlias<SolidTimeApi, 'splitAllocation'>;
+export type PlanVersionListResponse = ZodiosResponseByAlias<SolidTimeApi, 'getPlanVersions'>;
+export type PlanVersion = PlanVersionListResponse['data'][0];
+export type PlanVersionKind = PlanVersion['kind'];
+export type ClientSignoff = PlanVersion['client_signoff'];
+export type PlanVersionDetail = ZodiosResponseByAlias<SolidTimeApi, 'getPlanVersion'>['data'];
+export type PlanVersionLine = PlanVersionDetail['lines'][0];
+export type PlanDiff = PlanVersionDetail['diff'];
+export type PlanDiffLine = PlanDiff['lines'][0];
+export type PlanDiffLineChange = PlanDiffLine['change'];
+export type CreatePlanVersionBody = ZodiosBodyByAlias<SolidTimeApi, 'createPlanVersion'>;
+export type UpdatePlanVersionBody = ZodiosBodyByAlias<SolidTimeApi, 'updatePlanVersion'>;
+export type RevertProjectPlanResponse = ZodiosResponseByAlias<SolidTimeApi, 'revertProjectPlan'>;
+export type ProjectPlanTrackingResponse = ZodiosResponseByAlias<
+    SolidTimeApi,
+    'getProjectPlanTracking'
+>;
+export type ProjectPlanTracking = ProjectPlanTrackingResponse['data'];
+export type PlanTrackingCompare = ProjectPlanTracking['compare'];
+export type PlanTrackingStatus = ProjectPlanTracking['status'];
+export type PlanTrackingKpis = ProjectPlanTracking['kpis'];
+export type PlanTrackingAttentionItem = ProjectPlanTracking['attention'][0];
+export type PlanTrackingAttentionType = PlanTrackingAttentionItem['type'];
+export type PlanTrackingFix = PlanTrackingAttentionItem['fix'];
+export type PlanTrackingFixAction = PlanTrackingFix['action'];
+export type PlanTrackingWeek = ProjectPlanTracking['weeks'][0];
+export type PlanTrackingPerson = ProjectPlanTracking['people'][0];
+export type PlanTrackingPersonStatus = PlanTrackingPerson['status'];
+export type PlanTrackingMoney = NonNullable<ProjectPlanTracking['money']>;
+export type ResourcingTeamResponse = ZodiosResponseByAlias<SolidTimeApi, 'getResourcingTeam'>;
+export type ResourcingTeamQuery = ZodiosQueryParamsByAlias<SolidTimeApi, 'getResourcingTeam'>;
+export type TeamPerson = ResourcingTeamResponse['data'][0];
+export type TeamWeek = TeamPerson['weeks'][string];
+export type TeamProject = TeamWeek['projects'][0];
+export type TeamUnassignedRole = ResourcingTeamResponse['unassigned_roles'][0];
+export type MyResourcingResponse = ZodiosResponseByAlias<SolidTimeApi, 'getMyResourcing'>;
+export type MyResourcing = MyResourcingResponse['data'];
+export type MyResourcingLine = MyResourcing['lines'][0];
+export type MyResourcingWeek = MyResourcing['coming_up'][0];
 
 export type GoalIndexResponse = ZodiosResponseByAlias<SolidTimeApi, 'getGoals'>;
 export type Goal = GoalIndexResponse['data'][0];

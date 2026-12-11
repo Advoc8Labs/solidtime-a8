@@ -7,10 +7,14 @@ namespace App\Providers;
 use App\Models\Client;
 use App\Models\FailedJob;
 use App\Models\Member;
+use App\Models\MemberLeave;
 use App\Models\Organization;
+use App\Models\OrganizationHoliday;
 use App\Models\OrganizationInvitation;
 use App\Models\Passport\Token;
+use App\Models\PlanVersion;
 use App\Models\Project;
+use App\Models\ProjectAllocation;
 use App\Models\ProjectMember;
 use App\Models\Tag;
 use App\Models\Task;
@@ -68,10 +72,14 @@ class AppServiceProvider extends ServiceProvider
         Relation::enforceMorphMap([
             'client' => Client::class,
             'failed-job' => FailedJob::class,
+            'member-leave' => MemberLeave::class,
             'membership' => Member::class,
             'organization' => Organization::class,
+            'organization-holiday' => OrganizationHoliday::class,
             'organization-invitation' => OrganizationInvitation::class,
+            'plan-version' => PlanVersion::class,
             'project' => Project::class,
+            'project-allocation' => ProjectAllocation::class,
             'project-member' => ProjectMember::class,
             'tag' => Tag::class,
             'task' => Task::class,

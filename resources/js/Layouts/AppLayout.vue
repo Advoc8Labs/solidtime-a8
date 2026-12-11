@@ -20,7 +20,7 @@ import {
     DocumentTextIcon,
     TableCellsIcon,
 } from '@heroicons/vue/20/solid';
-import { PanelLeft, Target } from '@lucide/vue';
+import { CalendarRange, PanelLeft, Target } from '@lucide/vue';
 import NavigationSidebarItem from '@/Components/NavigationSidebarItem.vue';
 import UserSettingsIcon from '@/Components/UserSettingsIcon.vue';
 import MainContainer from '@/packages/ui/src/MainContainer.vue';
@@ -31,6 +31,7 @@ import { useCurrentTimeEntryStore } from '@/utils/useCurrentTimeEntry';
 import {
     canManageBilling,
     canUpdateOrganization,
+    canViewAllResourcing,
     canViewClients,
     canViewGoals,
     canViewInvoices,
@@ -253,6 +254,12 @@ const page = usePage<{
                                 :icon="Target"
                                 :current="route().current('goals')"
                                 :href="route('goals')"></NavigationSidebarItem>
+                            <NavigationSidebarItem
+                                v-if="canViewAllResourcing()"
+                                title="Resourcing"
+                                :icon="CalendarRange"
+                                :current="route().current('resourcing')"
+                                :href="route('resourcing')"></NavigationSidebarItem>
                         </ul>
                     </nav>
 

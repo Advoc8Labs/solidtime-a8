@@ -97,6 +97,7 @@ export async function createTask(page: Page, projectName: string, taskName: stri
     await page.goto(PLAYWRIGHT_BASE_URL + '/projects');
     await expect(page.getByText(projectName)).toBeVisible();
     await page.getByText(projectName).click();
+    await page.getByRole('tab', { name: 'Tasks' }).click();
     await page.getByRole('button', { name: 'Create Task' }).click();
     await page.getByPlaceholder('Task Name').fill(taskName);
     await Promise.all([

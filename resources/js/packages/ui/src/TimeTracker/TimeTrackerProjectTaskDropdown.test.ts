@@ -115,4 +115,76 @@ describe('TimeTrackerProjectTaskDropdown', () => {
         // the task expander keeps showing all of the project's tasks
         expect(wrapper.text()).toContain('2 Tasks');
     });
+
+    describe('planned projects', () => {
+        const projects = [
+            { id: 'p-a', name: 'Alpha', color: '#f00', client_id: null, is_archived: false },
+            { id: 'p-b', name: 'Beta', color: '#0f0', client_id: null, is_archived: false },
+            { id: 'p-old', name: 'Old', color: '#00f', client_id: null, is_archived: true },
+        ] as unknown as Project[];
+
+        it('renders exactly as before without planned projects', async () => {
+            const wrapper = mountDropdown({ projects });
+            await nextTick();
+            await nextTick();
+
+            expect(wrapper.text()).not.toContain('Planned for you this week');
+            expect(wrapper.findAll('[data-project-id^="planned:"]')).toHaveLength(0);
+            expect(wrapper.find('[data-project-id="p-b"]').exists()).toBe(true);
+        });
+
+        it('lists planned projects first with their hint, and keeps the normal list', async () => {
+            const wrapper = mountDropdown({
+                projects,
+                plannedProjects: [
+                    { projectId: 'p-b', hint: '5h left' },
+                    { projectId: 'p-old', hint: '1h left' },
+                    { projectId: 'p-unknown', hint: '2h left' },
+                ],
+            });
+            await nextTick();
+            await nextTick();
+
+            expect(wrapper.text()).toContain('Planned for you this week');
+            expect(wrapper.text()).toContain('5h left');
+            // archived and unknown projects are left out of the group
+            expect(wrapper.text()).not.toContain('1h left');
+            expect(wrapper.text()).not.toContain('2h left');
+            const ids = wrapper
+                .findAll('[data-project-id]')
+                .map((row) => row.attributes('data-project-id'));
+            expect(ids[0]).toBe('planned:p-b');
+            expect(ids).toContain('p-b');
+            expect(ids).toContain('p-a');
+        });
+
+        it('selects the real project from a planned row', async () => {
+            const wrapper = mountDropdown({
+                projects,
+                plannedProjects: [{ projectId: 'p-b', hint: '5h left' }],
+            });
+            await nextTick();
+            await nextTick();
+
+            await wrapper.find('[data-project-id="planned:p-b"]').trigger('click');
+
+            expect(wrapper.emitted('update:project')?.at(-1)).toEqual(['p-b']);
+            expect(wrapper.emitted('changed')?.at(-1)).toEqual(['p-b', null]);
+        });
+
+        it('hides the planned group while searching', async () => {
+            const wrapper = mountDropdown({
+                projects,
+                plannedProjects: [{ projectId: 'p-b', hint: '5h left' }],
+            });
+            await nextTick();
+            await nextTick();
+
+            await wrapper.find('[data-testid="client_dropdown_search"]').setValue('beta');
+            await nextTick();
+
+            expect(wrapper.text()).not.toContain('Planned for you this week');
+            expect(wrapper.find('[data-project-id="p-b"]').exists()).toBe(true);
+        });
+    });
 });

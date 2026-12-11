@@ -5,7 +5,7 @@ import MainContainer from '@/packages/ui/src/MainContainer.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { FolderIcon, PlusIcon } from '@heroicons/vue/20/solid';
 import SecondaryButton from '@/packages/ui/src/Buttons/SecondaryButton.vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useProjectsQuery } from '@/utils/useProjectsQuery';
 import {
     ChevronRightIcon,
@@ -23,7 +23,15 @@ import Card from '@/Components/Common/Card.vue';
 import ProjectMemberTable from '@/Components/Common/ProjectMember/ProjectMemberTable.vue';
 import ProjectMemberCreateModal from '@/Components/Common/ProjectMember/ProjectMemberCreateModal.vue';
 import { useProjectMembersQuery } from '@/utils/useProjectMembersQuery';
-import { canCreateProjects, canCreateTasks, canViewProjectMembers } from '@/utils/permissions';
+import {
+    canCreateProjects,
+    canCreateTasks,
+    canViewAllResourcing,
+    canViewOwnResourcing,
+    canViewProjectMembers,
+} from '@/utils/permissions';
+import PlanTab from '@/Components/Common/Resourcing/PlanTab.vue';
+import PlanTracking from '@/Components/Common/Resourcing/PlanTracking.vue';
 import { TabBar, TabBarItem } from '@/packages/ui/src';
 import { useTasksQuery } from '@/utils/useTasksQuery';
 import ProjectEditModal from '@/Components/Common/Project/ProjectEditModal.vue';
@@ -66,6 +74,34 @@ const billableRateFormatted = computed(() => {
 });
 
 const activeTab = ref<'active' | 'done'>('active');
+
+// Plan · Tracking · Tasks. The tab is kept in the URL (?tab=) so a reload stays on it.
+type ProjectTab = 'plan' | 'tracking' | 'tasks';
+const showPlanTab = canViewAllResourcing() || canViewOwnResourcing();
+const showTrackingTab = canViewAllResourcing();
+const tabFromUrl = new URLSearchParams(window.location.search).get('tab');
+const projectTab = ref<ProjectTab>(
+    tabFromUrl === 'tasks' ||
+        (tabFromUrl === 'tracking' && showTrackingTab) ||
+        (tabFromUrl === 'plan' && showPlanTab)
+        ? tabFromUrl
+        : showPlanTab
+          ? 'plan'
+          : 'tasks'
+);
+watch(projectTab, (tab) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', tab);
+    window.history.replaceState(window.history.state, '', url);
+});
+
+// Tracking's "Open in plan": the Plan tab highlights the line given as ?line=.
+function openPlanLine(allocationId: string) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('line', allocationId);
+    window.history.replaceState(window.history.state, '', url);
+    projectTab.value = 'plan';
+}
 
 const { tasks } = useTasksQuery();
 
@@ -152,8 +188,21 @@ const billableRatesLocked = computed(() => !canUseBillableRates());
                     :original-project="project"></ProjectEditModal>
             </div>
         </MainContainer>
+        <MainContainer class="pt-4">
+            <TabBar v-model="projectTab">
+                <TabBarItem v-if="showPlanTab" value="plan">Plan</TabBarItem>
+                <TabBarItem v-if="showTrackingTab" value="tracking">Tracking</TabBarItem>
+                <TabBarItem value="tasks">Tasks</TabBarItem>
+            </TabBar>
+        </MainContainer>
         <MainContainer>
-            <div class="grid lg:grid-cols-2 gap-x-6 pt-6">
+            <div v-if="projectTab === 'plan' && showPlanTab" class="pt-4 pb-6">
+                <PlanTab :project-id="projectId"></PlanTab>
+            </div>
+            <div v-else-if="projectTab === 'tracking' && showTrackingTab" class="pt-4 pb-6">
+                <PlanTracking :project-id="projectId" @open-plan="openPlanLine"></PlanTracking>
+            </div>
+            <div v-else class="pt-6">
                 <div>
                     <CardTitle title="Tasks" :icon="CheckCircleIcon">
                         <template #actions>
@@ -185,24 +234,26 @@ const billableRatesLocked = computed(() => !canUseBillableRates());
                             @sort="handleSort"></TaskTable>
                     </Card>
                 </div>
-                <div v-if="canViewProjectMembers()">
-                    <CardTitle title="Project Members" :icon="UserGroupIcon">
-                        <template #actions>
-                            <SecondaryButton :icon="PlusIcon" @click="createProjectMember = true">
-                                Add Member
-                            </SecondaryButton>
-                            <ProjectMemberCreateModal
-                                v-model:show="createProjectMember"
-                                :project-id="projectId"
-                                :existing-members="projectMembers"></ProjectMemberCreateModal>
-                        </template>
-                    </CardTitle>
-                    <Card>
-                        <ProjectMemberTable
-                            :project-members="projectMembers"
-                            :project-id="projectId"></ProjectMemberTable>
-                    </Card>
-                </div>
+            </div>
+            <div
+                v-if="canViewProjectMembers() && (projectTab === 'plan' || !showPlanTab)"
+                class="pb-6 lg:max-w-[50%]">
+                <CardTitle title="Project Members" :icon="UserGroupIcon">
+                    <template #actions>
+                        <SecondaryButton :icon="PlusIcon" @click="createProjectMember = true">
+                            Add Member
+                        </SecondaryButton>
+                        <ProjectMemberCreateModal
+                            v-model:show="createProjectMember"
+                            :project-id="projectId"
+                            :existing-members="projectMembers"></ProjectMemberCreateModal>
+                    </template>
+                </CardTitle>
+                <Card>
+                    <ProjectMemberTable
+                        :project-members="projectMembers"
+                        :project-id="projectId"></ProjectMemberTable>
+                </Card>
             </div>
         </MainContainer>
     </AppLayout>

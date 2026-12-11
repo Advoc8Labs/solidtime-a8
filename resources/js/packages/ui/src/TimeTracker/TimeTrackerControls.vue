@@ -15,7 +15,7 @@ import type {
 import { nextTick, ref, watch } from 'vue';
 import type { Dayjs } from 'dayjs';
 import { Coffee, Play } from '@lucide/vue';
-import type { TimeTrackerMode } from '@/packages/ui/src/TimeTracker/types';
+import type { PlannedProjectHint, TimeTrackerMode } from '@/packages/ui/src/TimeTracker/types';
 
 const currentTimeEntry = defineModel<TimeEntry>('currentTimeEntry', {
     required: true,
@@ -42,6 +42,7 @@ const props = withDefaults(
         canResumeAfterBreak?: boolean;
         resumeDescription?: string | null;
         timeTrackerMode?: TimeTrackerMode;
+        plannedProjects?: PlannedProjectHint[];
     }>(),
     {
         isOnBreak: false,
@@ -49,6 +50,7 @@ const props = withDefaults(
         canResumeAfterBreak: false,
         resumeDescription: null,
         timeTrackerMode: 'project',
+        plannedProjects: () => [],
     }
 );
 
@@ -149,6 +151,7 @@ watch(
                     :organization-billable-rate="organizationBillableRate"
                     :enable-estimated-time="enableEstimatedTime"
                     :can-create-project="canCreateProject"
+                    :planned-projects="plannedProjects"
                     @update-time-entry="emit('updateTimeEntry')"></TimeTrackerProjectControls>
                 <button
                     v-if="isOnBreak && canResumeAfterBreak"

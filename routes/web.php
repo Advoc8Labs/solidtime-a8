@@ -69,6 +69,10 @@ Route::middleware([
         return Inertia::render('Goals');
     })->name('goals');
 
+    Route::get('/resourcing', function () {
+        return Inertia::render('Resourcing');
+    })->name('resourcing');
+
     Route::get('/projects', function () {
         return Inertia::render('Projects');
     })->name('projects');

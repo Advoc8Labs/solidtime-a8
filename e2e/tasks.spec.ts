@@ -78,6 +78,8 @@ test('test that creating and deleting a new task in a new project works', async 
 
     await expect(page.getByTestId('project_table')).toContainText(newProjectName);
     await page.getByText(newProjectName).click();
+    // The project page opens on the Plan tab
+    await page.getByRole('tab', { name: 'Tasks' }).click();
 
     const newTaskName = 'New Task ' + Math.floor(1 + Math.random() * 10000);
     await page.getByRole('button', { name: 'Create Task' }).click();
@@ -138,7 +140,7 @@ test('test that archiving and unarchiving tasks works', async ({ page, ctx }) =>
     const project = await createProjectViaApi(ctx, { name: newProjectName });
     await createTaskViaApi(ctx, { name: newTaskName, project_id: project.id });
 
-    await page.goto(PLAYWRIGHT_BASE_URL + '/projects/' + project.id);
+    await page.goto(PLAYWRIGHT_BASE_URL + '/projects/' + project.id + '?tab=tasks');
     await expect(page.getByRole('table')).toContainText(newTaskName);
 
     await page.getByRole('row').first().getByRole('button').click();
@@ -170,7 +172,7 @@ test('test that editing a task name works', async ({ page, ctx }) => {
     const project = await createProjectViaApi(ctx, { name: projectName });
     await createTaskViaApi(ctx, { name: originalTaskName, project_id: project.id });
 
-    await page.goto(PLAYWRIGHT_BASE_URL + '/projects/' + project.id);
+    await page.goto(PLAYWRIGHT_BASE_URL + '/projects/' + project.id + '?tab=tasks');
     await expect(page.getByTestId('task_table')).toContainText(originalTaskName);
 
     // Open actions menu and click Edit
@@ -206,6 +208,7 @@ test('test that the project can be searched and changed in the create task modal
 
     await goToProjectsOverview(page);
     await page.getByText(sourceProject).first().click();
+    await page.getByRole('tab', { name: 'Tasks' }).click();
     await page.getByRole('button', { name: 'Create Task' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
 
@@ -276,7 +279,7 @@ test('test that multiple tasks are displayed on project detail page', async ({ p
     await createTaskViaApi(ctx, { name: taskName1, project_id: project.id });
     await createTaskViaApi(ctx, { name: taskName2, project_id: project.id });
 
-    await page.goto(PLAYWRIGHT_BASE_URL + '/projects/' + project.id);
+    await page.goto(PLAYWRIGHT_BASE_URL + '/projects/' + project.id + '?tab=tasks');
     await expect(page.getByText(taskName1)).toBeVisible();
     await expect(page.getByText(taskName2)).toBeVisible();
 });
@@ -290,7 +293,7 @@ test('test that creating a new project from the task create modal project dropdo
     const newTaskName = 'Task With New Project ' + Math.floor(1 + Math.random() * 10000);
 
     const project = await createProjectViaApi(ctx, { name: existingProjectName });
-    await page.goto(PLAYWRIGHT_BASE_URL + '/projects/' + project.id);
+    await page.goto(PLAYWRIGHT_BASE_URL + '/projects/' + project.id + '?tab=tasks');
 
     // Open the Create Task modal
     await page.getByRole('button', { name: 'Create Task' }).click();
@@ -340,7 +343,7 @@ test('test that creating a new project from the task create modal project dropdo
     const newProjectId = taskData.data.project_id;
 
     // Navigate to the new project's page and verify the task is there
-    await page.goto(PLAYWRIGHT_BASE_URL + '/projects/' + newProjectId);
+    await page.goto(PLAYWRIGHT_BASE_URL + '/projects/' + newProjectId + '?tab=tasks');
     await expect(page.getByTestId('task_table')).toContainText(newTaskName);
 });
 
@@ -352,7 +355,7 @@ test('test that sorting tasks by name, total time and progress works', async ({ 
     const { project, taskA, taskB, taskC } = await createSortableTasks(ctx);
     await goToProjectsOverview(page);
     await clearTableState(page, 'task-table-state');
-    await page.goto(PLAYWRIGHT_BASE_URL + '/projects/' + project.id);
+    await page.goto(PLAYWRIGHT_BASE_URL + '/projects/' + project.id + '?tab=tasks');
     const table = page.getByTestId('task_table');
     await expect(table).toBeVisible();
 
@@ -385,7 +388,7 @@ test('test that task sort state persists after page reload', async ({ page, ctx 
     const { project, taskA, taskB, taskC } = await createSortableTasks(ctx);
     await goToProjectsOverview(page);
     await clearTableState(page, 'task-table-state');
-    await page.goto(PLAYWRIGHT_BASE_URL + '/projects/' + project.id);
+    await page.goto(PLAYWRIGHT_BASE_URL + '/projects/' + project.id + '?tab=tasks');
     const table = page.getByTestId('task_table');
     await expect(table).toBeVisible();
 
@@ -417,6 +420,7 @@ test.describe('Employee Tasks Restrictions', () => {
         await expect(employee.page.getByText(projectName)).toBeVisible({ timeout: 10000 });
         await employee.page.getByText(projectName).first().click();
         await employee.page.waitForURL(/\/projects\/[a-f0-9-]+/);
+        await employee.page.getByRole('tab', { name: 'Tasks' }).click();
 
         // Task should be visible
         await expect(employee.page.getByText(taskName)).toBeVisible({ timeout: 10000 });
@@ -444,6 +448,7 @@ test.describe('Employee Tasks Restrictions', () => {
         await expect(employee.page.getByText(projectName)).toBeVisible({ timeout: 10000 });
         await employee.page.getByText(projectName).first().click();
         await employee.page.waitForURL(/\/projects\/[a-f0-9-]+/);
+        await employee.page.getByRole('tab', { name: 'Tasks' }).click();
 
         // Create Task button SHOULD be visible
         await expect(employee.page.getByRole('button', { name: 'Create Task' })).toBeVisible();

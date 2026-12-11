@@ -6,6 +6,12 @@ import { fetchToken } from '@/utils/session';
 
 export type NotificationType = 'success' | 'error';
 
+/** An optional button on a notification, e.g. "Undo". */
+export interface NotificationAction {
+    label: string;
+    onClick: () => void;
+}
+
 export const useNotificationsStore = defineStore('notifications', () => {
     const notifications = ref<
         {
@@ -13,14 +19,20 @@ export const useNotificationsStore = defineStore('notifications', () => {
             message?: string;
             uuid: string;
             type: NotificationType;
+            action?: NotificationAction;
         }[]
     >([]);
 
     const showActionBlockedModal = ref(false);
 
-    function addNotification(type: NotificationType, title: string, message?: string) {
+    function addNotification(
+        type: NotificationType,
+        title: string,
+        message?: string,
+        action?: NotificationAction
+    ) {
         const uuid = Math.random().toString(36).substring(7);
-        notifications.value.push({ title, message, type, uuid });
+        notifications.value.push({ title, message, type, uuid, action });
 
         setTimeout(() => {
             removeNotification(uuid);
@@ -100,6 +112,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
 
     return {
         addNotification,
+        removeNotification,
         notifications,
         handleApiRequestNotifications,
         showActionBlockedModal,

@@ -30,6 +30,13 @@
                         <p v-if="message" class="mt-1 text-sm text-text-secondary">
                             {{ message }}
                         </p>
+                        <button
+                            v-if="action"
+                            type="button"
+                            class="mt-1 text-sm font-semibold text-accent-400 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                            @click="runAction">
+                            {{ action.label }}
+                        </button>
                     </div>
                     <div class="ml-4 flex flex-shrink-0">
                         <button
@@ -50,13 +57,22 @@
 import { ref } from 'vue';
 import { CheckCircleIcon, XCircleIcon } from '@heroicons/vue/24/outline';
 import { XMarkIcon } from '@heroicons/vue/20/solid';
-import type { NotificationType } from '@/utils/notification';
+import type { NotificationAction, NotificationType } from '@/utils/notification';
 
-defineProps<{
+const props = defineProps<{
     title: string;
     type: NotificationType;
     message?: string;
+    action?: NotificationAction;
 }>();
 
+const emit = defineEmits<{ action: [] }>();
+
 const show = ref(true);
+
+function runAction() {
+    props.action?.onClick();
+    show.value = false;
+    emit('action');
+}
 </script>

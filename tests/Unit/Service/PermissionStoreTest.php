@@ -306,4 +306,26 @@ class PermissionStoreTest extends TestCase
         // Assert
         $this->assertNull($member);
     }
+
+    public function test_planning_roles_have_every_resourcing_permission_and_employees_only_their_own(): void
+    {
+        // Arrange
+        $all = ['resourcing:view:own', 'resourcing:view:all', 'resourcing:plan', 'resourcing:approve', 'resourcing:view-costs'];
+
+        // Act & Assert
+        foreach ([Role::Owner, Role::Admin, Role::Manager] as $role) {
+            foreach ($all as $permission) {
+                $this->assertContains($permission, PermissionStore::permissionsForRole($role->value), $role->value.' misses '.$permission);
+            }
+        }
+        $employee = PermissionStore::permissionsForRole(Role::Employee->value);
+        $this->assertContains('resourcing:view:own', $employee);
+        foreach (['resourcing:view:all', 'resourcing:plan', 'resourcing:approve', 'resourcing:view-costs'] as $permission) {
+            $this->assertNotContains($permission, $employee);
+        }
+        $this->assertSame([], array_values(array_filter(
+            PermissionStore::permissionsForRole(Role::Placeholder->value),
+            fn (string $permission): bool => str_starts_with($permission, 'resourcing:')
+        )));
+    }
 }

@@ -946,6 +946,7 @@ test('test that editing a task name on the project detail page works', async ({ 
     await expect(page.getByText(projectName)).toBeVisible({ timeout: 10000 });
     await page.getByText(projectName).first().click();
     await page.waitForURL(/\/projects\/[a-f0-9-]+/);
+    await page.getByRole('tab', { name: 'Tasks' }).click();
 
     // Verify task is visible
     await expect(page.getByTestId('task_table')).toContainText(originalTaskName);

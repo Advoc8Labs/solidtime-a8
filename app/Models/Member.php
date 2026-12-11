@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\EmploymentType;
+use App\Enums\Weekday;
 use App\Models\Concerns\CustomAuditable;
 use App\Models\Concerns\HasUuids;
 use Database\Factories\MemberFactory;
@@ -22,6 +24,14 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property int|null $billable_rate
  * @property string $organization_id
  * @property string $user_id
+ * @property EmploymentType $employment_type
+ * @property string|null $job_title
+ * @property string|null $department
+ * @property int|null $weekly_capacity Seconds per week, null means the default (see effectiveWeeklyCapacity)
+ * @property array<int, string>|null $working_days Weekday values, null means monday to friday
+ * @property int|null $cost_rate Cents per hour
+ * @property Carbon|null $available_from
+ * @property Carbon|null $available_until
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Organization $organization
@@ -29,6 +39,8 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property-read Collection<int, ProjectMember> $projectMembers
  * @property-read Collection<int, TimeEntry> $timeEntries
  * @property-read Collection<int, Goal> $goals
+ * @property-read Collection<int, MemberLeave> $leaves
+ * @property-read Collection<int, ProjectAllocation> $allocations
  *
  * @method static MemberFactory factory()
  */
@@ -47,6 +59,31 @@ class Member extends Pivot implements AuditableContract
      * @var string
      */
     protected $table = 'members';
+
+    public const int DEFAULT_WEEKLY_CAPACITY = 40 * 3600;
+
+    /**
+     * The attributes that should be cast.
+     *
+     * @var array<string, string>
+     */
+    protected $casts = [
+        'employment_type' => EmploymentType::class,
+        'weekly_capacity' => 'int',
+        'working_days' => 'array',
+        'cost_rate' => 'int',
+        'available_from' => 'date',
+        'available_until' => 'date',
+    ];
+
+    /**
+     * Set default values for attributes.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'employment_type' => 'fte',
+    ];
 
     /**
      * @return BelongsTo<User, $this>
@@ -88,5 +125,42 @@ class Member extends Pivot implements AuditableContract
     public function goals(): HasMany
     {
         return $this->hasMany(Goal::class, 'member_id');
+    }
+
+    /**
+     * Days off of this member.
+     *
+     * @return HasMany<MemberLeave, $this>
+     */
+    public function leaves(): HasMany
+    {
+        return $this->hasMany(MemberLeave::class, 'member_id');
+    }
+
+    /**
+     * Resourcing plan lines of this member, over all projects.
+     *
+     * @return HasMany<ProjectAllocation, $this>
+     */
+    public function allocations(): HasMany
+    {
+        return $this->hasMany(ProjectAllocation::class, 'member_id');
+    }
+
+    public function effectiveWeeklyCapacity(): int
+    {
+        return $this->weekly_capacity ?? self::DEFAULT_WEEKLY_CAPACITY;
+    }
+
+    /**
+     * @return array<int, Weekday>
+     */
+    public function effectiveWorkingDays(): array
+    {
+        if ($this->working_days === null || count($this->working_days) === 0) {
+            return [Weekday::Monday, Weekday::Tuesday, Weekday::Wednesday, Weekday::Thursday, Weekday::Friday];
+        }
+
+        return array_values(array_map(fn (string $day): Weekday => Weekday::from($day), $this->working_days));
     }
 }
