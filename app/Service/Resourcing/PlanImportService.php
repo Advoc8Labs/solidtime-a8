@@ -335,7 +335,7 @@ class PlanImportService
                     $parsed = $this->parseWeekHeader($cell, $dateFormat, $first, $previousWeek);
                     if ($parsed !== null && isset($parsed['week'])) {
                         $week = $parsed['week'];
-                    } elseif ($parsed !== null && isset($parsed['error'])) {
+                    } elseif ($parsed !== null) {
                         $errors[] = ['row' => $rowIndex + 1, 'message' => sprintf('Column %s: %s', $this->columnName($column), $parsed['error'])];
                     }
                 }
