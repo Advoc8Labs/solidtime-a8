@@ -33,6 +33,7 @@ use App\Http\Controllers\Api\V1\TimeZoneController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\UserMembershipController;
 use App\Http\Controllers\Api\V1\UserTimeEntryController;
+use App\Http\Controllers\Api\V1\Utilization\UtilizationController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -178,6 +179,12 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::post('/projects/{project}/plan/copy-from/{source}', [PlanImportController::class, 'copy'])->name('plan.copy-from')->middleware('check-organization-blocked');
             Route::get('/resourcing/team', [TeamController::class, 'index'])->name('team.index');
             Route::get('/resourcing/me', [MyPlanController::class, 'show'])->name('me');
+        });
+
+        // Utilization routes
+        Route::name('utilization.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/utilization', [UtilizationController::class, 'index'])->name('index');
+            Route::get('/utilization/members/{member}', [UtilizationController::class, 'showMember'])->name('members.show');
         });
 
         // Chart routes
