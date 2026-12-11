@@ -1,4 +1,4 @@
-import { makeApi, Zodios, type ZodiosOptions } from '@zodios/core';
+import { makeApi, Zodios, type ZodiosInstance, type ZodiosOptions } from '@zodios/core';
 import { z } from 'zod';
 
 const ApiTokenResource = z
@@ -707,6 +707,10 @@ const PlanVersionResource = z
         created_at: z.union([z.string(), z.null()]),
     })
     .passthrough();
+const ProjectShortcutsResource = z
+    .object({ pinned_project_ids: z.array(z.string()), recent_project_ids: z.array(z.string()) })
+    .passthrough();
+const PinnedProjectStoreRequest = z.object({ project_id: z.string().uuid() }).passthrough();
 const MyPlanResource = z
     .object({
         week_start: z.string(),
@@ -1617,6 +1621,8 @@ export const schemas = {
     PlanProjectResource,
     PlanLineResource,
     PlanMemberWeek,
+    ProjectShortcutsResource,
+    PinnedProjectStoreRequest,
     MyPlanResource,
     PlanResource,
     PlanTrackingResource,
@@ -1676,7 +1682,9 @@ export const schemas = {
     PersonalMembershipResource,
 };
 
-const endpoints = makeApi([
+// The endpoint list is split in parts: as one list its type is too large for TypeScript
+// to write out (TS7056). Keep this split when regenerating with `npm run zod:generate`.
+const endpointsPart1 = makeApi([
     {
         method: 'get',
         path: '/v1/countries',
@@ -3251,6 +3259,9 @@ the download endpoint to get the download URL once the export is completed.`,
             },
         ],
     },
+]);
+
+const endpointsPart2 = makeApi([
     {
         method: 'post',
         path: '/v1/organizations/:organization/invoices/:invoice/copy',
@@ -3839,6 +3850,110 @@ the download endpoint to get the download URL once the export is completed.`,
             {
                 status: 404,
                 description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/pinned-projects',
+        alias: 'pinProject',
+        description: `Pins a project to the top of the project picker of the current member. Pinning a pinned project changes nothing.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: z.object({ project_id: z.string().uuid() }).passthrough(),
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: ProjectShortcutsResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'delete',
+        path: '/v1/organizations/:organization/pinned-projects/:project',
+        alias: 'unpinProject',
+        description: `Removes the project from the pinned projects of the current member. Unpinning a project that is not pinned changes nothing.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'project',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.void(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/project-shortcuts',
+        alias: 'getProjectShortcuts',
+        description: `The projects the current member pinned and the projects they tracked time on lately.
+Only contains projects the member can track time on.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: ProjectShortcutsResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
                 schema: z.object({ message: z.string() }).passthrough(),
             },
         ],
@@ -4773,6 +4888,9 @@ the download endpoint to get the download URL once the export is completed.`,
             },
         ],
     },
+]);
+
+const endpointsPart3 = makeApi([
     {
         method: 'post',
         path: '/v1/organizations/:organization/holidays',
@@ -5746,6 +5864,9 @@ the download endpoint to get the download URL once the export is completed.`,
             },
         ],
     },
+]);
+
+const endpointsPart3b = makeApi([
     {
         method: 'post',
         path: '/v1/organizations/:organization/projects/:project/plan/approve',
@@ -6648,6 +6769,9 @@ the download endpoint to get the download URL once the export is completed.`,
             },
         ],
     },
+]);
+
+const endpointsPart4 = makeApi([
     {
         method: 'delete',
         path: '/v1/organizations/:organization/tags/:tag',
@@ -8235,8 +8359,25 @@ Please note that the access token is only shown in this response and cannot be r
     },
 ]);
 
-export const api = new Zodios('/api', endpoints);
+const endpoints: [
+    ...typeof endpointsPart1,
+    ...typeof endpointsPart2,
+    ...typeof endpointsPart3,
+    ...typeof endpointsPart3b,
+    ...typeof endpointsPart4,
+] = [
+    ...endpointsPart1,
+    ...endpointsPart2,
+    ...endpointsPart3,
+    ...endpointsPart3b,
+    ...endpointsPart4,
+];
 
-export function createApiClient(baseUrl: string, options?: ZodiosOptions) {
+export const api: ZodiosInstance<typeof endpoints> = new Zodios('/api', endpoints);
+
+export function createApiClient(
+    baseUrl: string,
+    options?: ZodiosOptions
+): ZodiosInstance<typeof endpoints> {
     return new Zodios(baseUrl, endpoints, options);
 }
