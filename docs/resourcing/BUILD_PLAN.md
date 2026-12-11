@@ -227,7 +227,8 @@ Money in the UI: a "Show $" checkbox on the Plan and Tracking tabs, rendered onl
 - `lang/en/validation.php` (`holiday_date_already_exists`)
 - `routes/api.php`, `routes/web.php`
 - `resources/js/Pages/ProjectShow.vue`, `resources/js/Pages/Dashboard.vue`, `resources/js/Layouts/AppLayout.vue`
-- the member edit modal, the timer project dropdown, organization settings
+- the member edit modal (`resources/js/Components/Common/Member/MemberEditModal.vue`), the timer project dropdown, organization settings (`resources/js/Pages/Teams/Show.vue`, new partial `Pages/Teams/Partials/OrganizationHolidays.vue`)
+- `resources/js/packages/api/src/index.ts` (type aliases for the new endpoints)
 - `resources/js/packages/api/src/openapi.json.client.ts` (generated)
 
 ## 9. Work breakdown
@@ -239,7 +240,7 @@ Tasks are sized for one agent or PR each. "Needs" lists the tasks that must be m
 | **R0** | Migrations §3.1–3.7, enums (`EmploymentType`, `LeaveKind`, `PlanStatus`, `PlanVersionKind`, `ClientSignoff`), models with relations and casts, factories, permissions §5 | – | migrations run up and down; factories make valid rows; PermissionStore test updated | review |
 | **R1** | `WeekService` + `CapacityService` + unit tests (leave across a week boundary, holiday for FTE but not freelancer, availability window, custom working days, even split keeps the exact total) | R0 | tests green | todo |
 | **R2** | Member capacity API: member fields, leaves, holidays endpoints + endpoint tests (incl. cost_rate hidden for employee) | R0 | tests green | review |
-| **R3** | Edit member modal + holidays settings UI | R2 | can set type, capacity and leave in the UI; type-check and lint pass | todo |
+| **R3** | Edit member modal + holidays settings UI | R2 | can set type, capacity and leave in the UI; type-check and lint pass | review |
 | **R4** | `AllocationService` + `LoadService` + allocation, cells and actions endpoints + `GET plan` + tests (batch upsert is idempotent, shift keeps the total, split adds up, auto-creates ProjectMember, one line per member) | R1 | tests green | todo |
 | **R5** | Plan tab UI: tab bar, `PlanGrid` (view, edit, multi-select fill, undo), add modal, row menu, capacity warnings, empty state (Add people only) | R4 | full flow in the browser; Playwright e2e covers adding a person, typing a total, editing a week and undo | todo |
 | **R6** | `PlanVersionService` + approve, change, versions, revert endpoints + tests (diff counts, snapshot is immutable, version numbering) | R4 | tests green | todo |
@@ -285,4 +286,7 @@ Suggested first milestone, usable internally: **R0–R5 + R2/R3**. That's planni
 - R2: a holiday on a date the organization already has gives 422 (`date` error, `validation.holiday_date_already_exists`); a concurrent insert that hits the unique index is turned into the same 422. There is no update endpoint for holidays: delete and add again.
 - R2: removing a member deletes their leaves; merging a placeholder moves its leaves to the target member; deleting an organization deletes its leaves and holidays. Without this the restrict foreign keys from R0 made those actions fail. **R4 must do the same for `project_allocations.member_id`** (restrict on delete).
 - R2: the API client entries were hand-written (no running app for `zod:generate`). `Weekday` moved up in `openapi.json.client.ts` because `MemberUpdateRequest` uses it now. New types in `packages/api/src/index.ts`: `MemberLeave`, `MemberLeaveKind`, `MemberEmploymentType`, `Holiday`, `Create/UpdateMemberLeaveBody`, `CreateHolidayBody`.
+- R3: the resourcing fields sit in a "Resourcing" section of the existing Update Member modal and are saved with its one "Update Member" button. Leave is a separate "Leave" section that saves each add and remove right away (its own endpoints), with no edit-in-place; to change a leave, remove it and add it again. Holidays are a "Public Holidays" card on the organization settings page, shown with `organizations:update` (`canUpdateOrganization()`).
+- R3: capacity is typed in hours per week (empty = the 40h default, sent as null) and stored as whole minutes in seconds; the cost rate is typed as an amount per hour and sent in cents, only when `canViewResourcingCosts()`. Working days are toggles; the last day can't be turned off, and Mon–Fri is sent as null (the default). The form helpers are in `Components/Common/Resourcing/memberResourcingForm.ts` with vitest coverage.
+- R3: `DatePicker` edits timestamps, so a date-only picker `Components/Common/Resourcing/ResourcingDateInput.vue` (same Popover + Calendar, `YYYY-MM-DD` model) is used for availability, leave and holiday dates. Data access is in `resources/js/utils/useResourcingPeople.ts` (vue-query queries `['member-leaves', org, member]` and `['holidays', org]`, plus mutations).
 - _(add entries here)_

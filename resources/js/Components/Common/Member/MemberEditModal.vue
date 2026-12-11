@@ -22,6 +22,14 @@ import BillableIcon from '@/packages/ui/src/Icons/BillableIcon.vue';
 import { useOrganizationQuery } from '@/utils/useOrganizationQuery';
 import { getCurrentOrganizationId } from '@/utils/useUser';
 import { useBillableRatesLock } from '@/packages/ui/src/utils/useBillableRatesLock';
+import MemberResourcingFields from '@/Components/Common/Resourcing/MemberResourcingFields.vue';
+import MemberLeaveSection from '@/Components/Common/Resourcing/MemberLeaveSection.vue';
+import {
+    isAvailabilityWindowValid,
+    memberResourcingBody,
+    memberResourcingFormData,
+} from '@/Components/Common/Resourcing/memberResourcingForm';
+import { canViewResourcingCosts } from '@/utils/permissions';
 
 const { updateMember } = useMembersStore();
 const { organization } = useOrganizationQuery(getCurrentOrganizationId()!);
@@ -38,6 +46,22 @@ const memberBody = ref<UpdateMemberBody>({
     billable_rate: props.member.billable_rate,
 });
 
+// Capacity, type and availability for resourcing, saved together with the role and billable rate
+const resourcingForm = ref(memberResourcingFormData(props.member));
+const showCostRate = canViewResourcingCosts();
+watch(show, (isShown) => {
+    // The modal stays mounted, start from the latest member data every time it opens
+    if (isShown) {
+        resourcingForm.value = memberResourcingFormData(props.member);
+    }
+});
+const resourcingValid = computed(() =>
+    isAvailabilityWindowValid(
+        resourcingForm.value.available_from,
+        resourcingForm.value.available_until
+    )
+);
+
 async function submitBillableRate() {
     if (memberBody.value.role === 'owner' && props.member.role !== 'owner') {
         show.value = false;
@@ -48,7 +72,10 @@ async function submitBillableRate() {
 }
 
 async function submit() {
-    await updateMember(props.member.id, memberBody.value);
+    await updateMember(props.member.id, {
+        ...memberBody.value,
+        ...memberResourcingBody(resourcingForm.value, showCostRate),
+    });
     show.value = false;
     showBillableRateModal.value = false;
     showOwnershipTransferConfirmModal.value = false;
@@ -58,6 +85,9 @@ const showBillableRateModal = ref(false);
 const showOwnershipTransferConfirmModal = ref(false);
 
 function saveWithChecks() {
+    if (!resourcingValid.value) {
+        return;
+    }
     if (memberBody.value.billable_rate !== props.member.billable_rate) {
         // make sure that the alert modal is not immediately submitted when user presses enter
         setTimeout(() => {
@@ -203,6 +233,19 @@ const roleDescription = computed(() => {
                         </div>
                     </Field>
                 </div>
+                <div class="pt-5 pb-5">
+                    <h3 class="text-sm font-semibold text-text-primary mb-3">Resourcing</h3>
+                    <MemberResourcingFields
+                        v-model="resourcingForm"
+                        :show-cost-rate="showCostRate"></MemberResourcingFields>
+                </div>
+                <div class="pt-5">
+                    <h3 class="text-sm font-semibold text-text-primary">Leave</h3>
+                    <p class="text-text-tertiary mt-1 mb-3">
+                        Leave is saved right away and sets the capacity to zero on those days.
+                    </p>
+                    <MemberLeaveSection v-if="show" :member-id="member.id"></MemberLeaveSection>
+                </div>
             </div>
         </template>
         <template #footer>
@@ -211,7 +254,7 @@ const roleDescription = computed(() => {
             <PrimaryButton
                 class="ms-3"
                 :class="{ 'opacity-25': saving }"
-                :disabled="saving"
+                :disabled="saving || !resourcingValid"
                 @click="saveWithChecks()">
                 Update Member
             </PrimaryButton>
