@@ -4,6 +4,8 @@ permissions:
   contents: read
 jobs:
   phpunit-extensions:
+    # Needs solidtime's private extension repos and keys, which this fork has no access to
+    if: github.repository == 'solidtime-io/solidtime'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
