@@ -56,7 +56,7 @@ const refreshDashboardData = () => {
     queryClient.invalidateQueries({ queryKey: ['weeklyHistory'] });
     queryClient.invalidateQueries({ queryKey: ['timeEntries'] });
     queryClient.invalidateQueries({ queryKey: ['myResourcing'] });
-    queryClient.invalidateQueries({ queryKey: ['utilizationMonth'] });
+    queryClient.invalidateQueries({ queryKey: ['utilization'] });
 };
 </script>
 
