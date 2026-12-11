@@ -13,6 +13,7 @@ import { Field, FieldGroup, FieldLabel } from '@/packages/ui/src/field';
 import { Button } from '@/packages/ui/src/Buttons';
 import { ChevronDown } from '@lucide/vue';
 import { FolderIcon } from '@heroicons/vue/20/solid';
+import InternalWorkField from '@/packages/ui/src/InternalWorkField.vue';
 
 const { createTask } = useTasksStore();
 const show = defineModel('show', { default: false });
@@ -20,6 +21,7 @@ const saving = ref(false);
 
 const taskName = ref('');
 const estimatedTime = ref<number | null>(null);
+const isInternal = ref(false);
 
 const props = defineProps<{
     projectId: string;
@@ -39,9 +41,11 @@ async function submit() {
         name: taskName.value,
         project_id: taskProjectId.value,
         estimated_time: estimatedTime.value,
+        is_internal: isInternal.value,
     });
     show.value = false;
     taskName.value = '';
+    isInternal.value = false;
 }
 
 const taskNameInput = ref<HTMLInputElement | null>(null);
@@ -92,6 +96,11 @@ useFocus(taskNameInput, { initialValue: true });
                     v-if="isAllowedToPerformPremiumAction()"
                     v-model="estimatedTime"
                     @submit="submit()"></EstimatedTimeSection>
+                <InternalWorkField
+                    id="taskIsInternal"
+                    v-model="isInternal"
+                    label="Internal"
+                    description="Not counted as client work in utilization, even on a client project."></InternalWorkField>
             </FieldGroup>
         </template>
         <template #footer>
