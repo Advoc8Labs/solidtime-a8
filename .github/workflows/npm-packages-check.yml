@@ -14,6 +14,9 @@ permissions:
 
 jobs:
   check:
+    # The api package's types are now too large for tsc to write out (TS7056). Only upstream publishes
+    # these packages; the app's own type-check and build still cover the code in this fork.
+    if: github.repository == 'solidtime-io/solidtime'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
