@@ -1,4 +1,4 @@
-import { makeApi, Zodios, type ZodiosOptions } from '@zodios/core';
+import { makeApi, Zodios, type ZodiosInstance, type ZodiosOptions } from '@zodios/core';
 import { z } from 'zod';
 
 const ApiTokenResource = z
@@ -1565,7 +1565,7 @@ export const schemas = {
     PersonalMembershipResource,
 };
 
-const endpoints = makeApi([
+const endpoints0 = makeApi([
     {
         method: 'get',
         path: '/v1/countries',
@@ -2263,6 +2263,9 @@ const endpoints = makeApi([
             },
         ],
     },
+]);
+
+const endpoints1 = makeApi([
     {
         method: 'post',
         path: '/v1/organizations/:organization/export',
@@ -3049,6 +3052,9 @@ the download endpoint to get the download URL once the export is completed.`,
         ],
         response: z.void(),
     },
+]);
+
+const endpoints2 = makeApi([
     {
         method: 'get',
         path: '/v1/organizations/:organization/invoices',
@@ -4023,6 +4029,9 @@ the download endpoint to get the download URL once the export is completed.`,
             },
         ],
     },
+]);
+
+const endpoints3 = makeApi([
     {
         method: 'delete',
         path: '/v1/organizations/:organization/projects/:project',
@@ -4995,6 +5004,9 @@ the download endpoint to get the download URL once the export is completed.`,
             },
         ],
     },
+]);
+
+const endpoints4 = makeApi([
     {
         method: 'post',
         path: '/v1/organizations/:organization/projects/:project/plan/import/preview',
@@ -5973,6 +5985,9 @@ the download endpoint to get the download URL once the export is completed.`,
             },
         ],
     },
+]);
+
+const endpoints5 = makeApi([
     {
         method: 'get',
         path: '/v1/organizations/:organization/reports/:report',
@@ -7400,6 +7415,9 @@ If the group parameters are all set to &#x60;null&#x60; or are all missing, the 
             },
         ],
     },
+]);
+
+const endpoints6 = makeApi([
     {
         method: 'post',
         path: '/v1/organizations/:organization/trial/cancel',
@@ -7846,8 +7864,29 @@ Please note that the access token is only shown in this response and cannot be r
     },
 ]);
 
-export const api = new Zodios('/api', endpoints);
+const endpoints: [
+    ...typeof endpoints0,
+    ...typeof endpoints1,
+    ...typeof endpoints2,
+    ...typeof endpoints3,
+    ...typeof endpoints4,
+    ...typeof endpoints5,
+    ...typeof endpoints6,
+] = [
+    ...endpoints0,
+    ...endpoints1,
+    ...endpoints2,
+    ...endpoints3,
+    ...endpoints4,
+    ...endpoints5,
+    ...endpoints6,
+];
 
-export function createApiClient(baseUrl: string, options?: ZodiosOptions) {
+export const api: ZodiosInstance<typeof endpoints> = new Zodios('/api', endpoints);
+
+export function createApiClient(
+    baseUrl: string,
+    options?: ZodiosOptions
+): ZodiosInstance<typeof endpoints> {
     return new Zodios(baseUrl, endpoints, options);
 }
