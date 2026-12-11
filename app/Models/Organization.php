@@ -34,6 +34,8 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property bool $employees_can_manage_tasks
  * @property bool $prevent_overlapping_time_entries
  * @property bool $breaks_enabled
+ * @property bool $utilization_digest_enabled
+ * @property-read Collection<int, UtilizationTargetDefault> $utilizationTargetDefaults
  * @property User $owner
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -74,6 +76,7 @@ class Organization extends Model implements AuditableContract
         'employees_can_manage_tasks' => 'boolean',
         'prevent_overlapping_time_entries' => 'boolean',
         'breaks_enabled' => 'boolean',
+        'utilization_digest_enabled' => 'boolean',
         'number_format' => NumberFormat::class,
         'currency_format' => CurrencyFormat::class,
         'date_format' => DateFormat::class,
@@ -203,5 +206,15 @@ class Organization extends Model implements AuditableContract
     public function holidays(): HasMany
     {
         return $this->hasMany(OrganizationHoliday::class, 'organization_id');
+    }
+
+    /**
+     * Default utilization targets by job title, department or employment type.
+     *
+     * @return HasMany<UtilizationTargetDefault, $this>
+     */
+    public function utilizationTargetDefaults(): HasMany
+    {
+        return $this->hasMany(UtilizationTargetDefault::class, 'organization_id');
     }
 }

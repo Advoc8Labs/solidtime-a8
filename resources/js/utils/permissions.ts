@@ -193,3 +193,11 @@ export function canApproveResourcing() {
 export function canViewResourcingCosts() {
     return currentUserHasPermission('resourcing:view-costs');
 }
+
+export function canViewOwnUtilization() {
+    return currentUserHasPermission('utilization:view:own');
+}
+
+export function canViewAllUtilization() {
+    return currentUserHasPermission('utilization:view:all');
+}

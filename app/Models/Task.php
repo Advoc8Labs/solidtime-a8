@@ -26,6 +26,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property string $organization_id
  * @property Carbon|null $done_at
  * @property int|null $estimated_time
+ * @property bool $is_internal Internal work on a client project: not client work in utilization
  * @property int $spent_time
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -55,6 +56,7 @@ class Task extends Model implements AuditableContract
         'name' => 'string',
         'estimated_time' => 'integer',
         'done_at' => 'datetime',
+        'is_internal' => 'boolean',
     ];
 
     /**
