@@ -104,6 +104,7 @@ class ProjectController extends Controller
         $project->billable_rate = $canUseBillableRates ? $request->getBillableRate() : null;
         $project->client_id = $request->input('client_id');
         $project->is_public = $request->getIsPublic();
+        $project->is_internal = $request->getIsInternal();
         if ($this->canAccessPremiumFeatures($organization) && $request->has('estimated_time')) {
             $project->estimated_time = $request->getEstimatedTime();
         }
@@ -135,6 +136,9 @@ class ProjectController extends Controller
         }
         if ($request->has('is_public')) {
             $project->is_public = $request->boolean('is_public');
+        }
+        if ($request->has('is_internal')) {
+            $project->is_internal = $request->boolean('is_internal');
         }
         if ($this->canAccessPremiumFeatures($organization) && $request->has('estimated_time')) {
             $project->estimated_time = $request->getEstimatedTime();

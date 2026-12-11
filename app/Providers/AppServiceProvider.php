@@ -21,6 +21,7 @@ use App\Models\Task;
 use App\Models\TimeEntry;
 use App\Models\TimesheetDay;
 use App\Models\User;
+use App\Models\UtilizationTargetDefault;
 use App\Service\AuthenticationContract;
 use App\Service\BillingContract;
 use App\Service\GoalsContract;
@@ -87,6 +88,7 @@ class AppServiceProvider extends ServiceProvider
             'time-entry' => TimeEntry::class,
             'timesheet-day' => TimesheetDay::class,
             'user' => User::class,
+            'utilization-target-default' => UtilizationTargetDefault::class,
         ]);
         Model::unguard();
 

@@ -637,6 +637,159 @@ class TaskEndpointTest extends ApiEndpointTestAbstract
         ]);
     }
 
+    public function test_store_endpoint_creates_internal_task(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'tasks:create:all',
+        ]);
+        $project = Project::factory()->forOrganization($data->organization)->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.tasks.store', [$data->organization->getKey()]), [
+            'name' => 'Pitch deck',
+            'project_id' => $project->getKey(),
+            'is_internal' => true,
+        ]);
+
+        // Assert
+        $response->assertStatus(201);
+        $response->assertJsonPath('data.is_internal', true);
+        $this->assertTrue(Task::query()->findOrFail($response->json('data.id'))->is_internal);
+    }
+
+    public function test_store_endpoint_creates_non_internal_task_by_default(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'tasks:create:all',
+        ]);
+        $project = Project::factory()->forOrganization($data->organization)->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.tasks.store', [$data->organization->getKey()]), [
+            'name' => 'Edit',
+            'project_id' => $project->getKey(),
+        ]);
+
+        // Assert
+        $response->assertStatus(201);
+        $response->assertJsonPath('data.is_internal', false);
+        $this->assertFalse(Task::query()->findOrFail($response->json('data.id'))->is_internal);
+    }
+
+    public function test_store_endpoint_fails_if_is_internal_is_not_boolean(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'tasks:create:all',
+        ]);
+        $project = Project::factory()->forOrganization($data->organization)->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.tasks.store', [$data->organization->getKey()]), [
+            'name' => 'Edit',
+            'project_id' => $project->getKey(),
+            'is_internal' => 'pitch',
+        ]);
+
+        // Assert
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['is_internal']);
+    }
+
+    public function test_update_endpoint_can_mark_a_task_as_internal_and_back(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'tasks:update:all',
+        ]);
+        $task = Task::factory()->forOrganization($data->organization)->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $responseInternal = $this->putJson(route('api.v1.tasks.update', [$data->organization->getKey(), $task->getKey()]), [
+            'name' => $task->name,
+            'is_internal' => true,
+        ]);
+        $this->assertTrue($task->refresh()->is_internal);
+        $responseClient = $this->putJson(route('api.v1.tasks.update', [$data->organization->getKey(), $task->getKey()]), [
+            'name' => $task->name,
+            'is_internal' => false,
+        ]);
+
+        // Assert
+        $responseInternal->assertStatus(200);
+        $responseInternal->assertJsonPath('data.is_internal', true);
+        $responseClient->assertStatus(200);
+        $responseClient->assertJsonPath('data.is_internal', false);
+        $this->assertFalse($task->refresh()->is_internal);
+    }
+
+    public function test_update_endpoint_keeps_is_internal_if_it_is_not_given(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'tasks:update:all',
+        ]);
+        $task = Task::factory()->forOrganization($data->organization)->create(['is_internal' => true]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.tasks.update', [$data->organization->getKey(), $task->getKey()]), [
+            'name' => 'Renamed',
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $response->assertJsonPath('data.is_internal', true);
+        $this->assertTrue($task->refresh()->is_internal);
+    }
+
+    public function test_update_endpoint_fails_if_is_internal_is_not_boolean(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'tasks:update:all',
+        ]);
+        $task = Task::factory()->forOrganization($data->organization)->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.tasks.update', [$data->organization->getKey(), $task->getKey()]), [
+            'name' => $task->name,
+            'is_internal' => 'pitch',
+        ]);
+
+        // Assert
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['is_internal']);
+    }
+
+    public function test_update_endpoint_fails_to_mark_a_task_as_internal_for_employees_who_can_not_manage_tasks(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Employee);
+        $data->organization->employees_can_manage_tasks = false;
+        $data->organization->save();
+        $project = Project::factory()->forOrganization($data->organization)->isPublic()->create();
+        $task = Task::factory()->forOrganization($data->organization)->forProject($project)->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.tasks.update', [$data->organization->getKey(), $task->getKey()]), [
+            'name' => $task->name,
+            'is_internal' => true,
+        ]);
+
+        // Assert
+        $response->assertForbidden();
+        $this->assertFalse($task->refresh()->is_internal);
+    }
+
     public function test_update_endpoint_ignores_estimated_time_if_pro_features_are_disabled(): void
     {
         // Arrange

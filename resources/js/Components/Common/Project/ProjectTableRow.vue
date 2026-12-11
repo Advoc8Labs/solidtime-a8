@@ -17,6 +17,7 @@ import { useProjectsStore } from '@/utils/useProjects';
 import TableRow from '@/Components/TableRow.vue';
 import ProjectEditModal from '@/Components/Common/Project/ProjectEditModal.vue';
 import UpgradeLockedBadge from '@/packages/ui/src/UpgradeLockedBadge.vue';
+import Badge from '@/packages/ui/src/Badge.vue';
 import { formatCents } from '@/packages/ui/src/utils/money';
 import { getOrganizationCurrencyString } from '@/utils/money';
 import EstimatedTimeProgress from '@/packages/ui/src/EstimatedTimeProgress.vue';
@@ -102,6 +103,12 @@ const { locked: billableRatesLocked } = useBillableRatesLock();
                     <span class="overflow-ellipsis overflow-hidden">
                         {{ project.name }}
                     </span>
+                    <Badge
+                        v-if="project.is_internal"
+                        class="shrink-0"
+                        data-testid="project_internal_chip"
+                        >Internal</Badge
+                    >
                     <span class="text-text-secondary"> {{ projectTasksCount }} Tasks </span>
                 </div>
                 <div

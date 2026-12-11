@@ -60,6 +60,10 @@ class ProjectUpdateRequest extends BaseFormRequest
             'is_public' => [
                 'boolean',
             ],
+            // Internal work (pitches, admin): time on it never counts as billable utilization
+            'is_internal' => [
+                'boolean',
+            ],
             'client_id' => [
                 'present',
                 'nullable',

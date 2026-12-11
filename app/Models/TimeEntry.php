@@ -25,6 +25,7 @@ use Staudenmeir\EloquentJsonRelations\Relations\BelongsToJson;
 /**
  * @property string $id
  * @property string $description
+ * @property string|null $notes
  * @property Carbon $start
  * @property Carbon|null $end
  * @property int|null $billable_rate Billable rate per hour in cents
@@ -70,6 +71,7 @@ class TimeEntry extends Model implements AuditableContract
      */
     protected $casts = [
         'description' => 'string',
+        'notes' => 'string',
         'start' => 'datetime',
         'end' => 'datetime',
         'billable' => 'bool',
@@ -90,6 +92,7 @@ class TimeEntry extends Model implements AuditableContract
     public const array SELECT_COLUMNS = [
         'id',
         'description',
+        'notes',
         'start',
         'end',
         'billable_rate',

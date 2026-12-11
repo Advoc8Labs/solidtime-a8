@@ -208,3 +208,11 @@ export function canSubmitTimesheet() {
 export function canApproveAllTimesheets() {
     return currentUserHasPermission('timesheets:approve:all');
 }
+
+export function canViewOwnUtilization() {
+    return currentUserHasPermission('utilization:view:own');
+}
+
+export function canViewAllUtilization() {
+    return currentUserHasPermission('utilization:view:all');
+}

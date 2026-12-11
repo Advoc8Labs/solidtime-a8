@@ -31,6 +31,11 @@ import {
 } from '@/Components/Common/Resourcing/memberResourcingForm';
 import { canViewResourcingCosts } from '@/utils/permissions';
 import { useMembersQuery } from '@/utils/useMembersQuery';
+import MemberUtilizationFields from '@/Components/Common/Utilization/MemberUtilizationFields.vue';
+import {
+    memberUtilizationBody,
+    memberUtilizationFormData,
+} from '@/Components/Common/Utilization/utilizationSettings';
 
 const { updateMember } = useMembersStore();
 const { organization } = useOrganizationQuery(getCurrentOrganizationId()!);
@@ -49,6 +54,8 @@ const memberBody = ref<UpdateMemberBody>({
 
 // Capacity, type and availability for resourcing, saved together with the role and billable rate
 const resourcingForm = ref(memberResourcingFormData(props.member));
+// Utilization target and contract cap, saved together with the rest
+const utilizationForm = ref(memberUtilizationFormData(props.member));
 const showCostRate = canViewResourcingCosts();
 // Fork: who approves this member's timesheet ('none' for nobody: owners and admins can still review it)
 const NO_APPROVER = 'none';
@@ -64,6 +71,7 @@ watch(show, (isShown) => {
     if (isShown) {
         resourcingForm.value = memberResourcingFormData(props.member);
         approverId.value = props.member.timesheet_approver_member_id ?? NO_APPROVER;
+        utilizationForm.value = memberUtilizationFormData(props.member);
     }
 });
 const resourcingValid = computed(() =>
@@ -87,6 +95,7 @@ async function submit() {
         ...memberBody.value,
         ...memberResourcingBody(resourcingForm.value, showCostRate),
         timesheet_approver_member_id: approverId.value === NO_APPROVER ? null : approverId.value,
+        ...memberUtilizationBody(utilizationForm.value),
     });
     show.value = false;
     showBillableRateModal.value = false;
@@ -276,6 +285,15 @@ const roleDescription = computed(() => {
                     <MemberResourcingFields
                         v-model="resourcingForm"
                         :show-cost-rate="showCostRate"></MemberResourcingFields>
+                </div>
+                <div class="pt-5 pb-5">
+                    <h3 class="text-sm font-semibold text-text-primary mb-3">Utilization</h3>
+                    <MemberUtilizationFields
+                        v-model="utilizationForm"
+                        :employment-type="resourcingForm.employment_type"
+                        :job-title="resourcingForm.job_title"
+                        :department="resourcingForm.department"
+                        :active="show"></MemberUtilizationFields>
                 </div>
                 <div class="pt-5">
                     <h3 class="text-sm font-semibold text-text-primary">Leave</h3>

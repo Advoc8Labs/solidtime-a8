@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\ContractCapPeriod;
 use App\Enums\EmploymentType;
 use App\Enums\Weekday;
 use App\Models\Concerns\CustomAuditable;
@@ -33,6 +34,9 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property Carbon|null $available_from
  * @property Carbon|null $available_until
  * @property string|null $timesheet_approver_member_id Member who approves this member's timesheet
+ * @property int|null $utilization_target Billable utilization target in percent, null: organization defaults
+ * @property int|null $contract_cap_seconds Maximum seconds per contract cap period
+ * @property ContractCapPeriod|null $contract_cap_period
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Organization $organization
@@ -76,6 +80,9 @@ class Member extends Pivot implements AuditableContract
         'cost_rate' => 'int',
         'available_from' => 'date',
         'available_until' => 'date',
+        'utilization_target' => 'int',
+        'contract_cap_seconds' => 'int',
+        'contract_cap_period' => ContractCapPeriod::class,
     ];
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\V1\Member;
 
+use App\Enums\ContractCapPeriod;
 use App\Enums\EmploymentType;
 use App\Enums\Role;
 use App\Enums\Weekday;
@@ -23,6 +24,11 @@ class MemberUpdateRequest extends BaseFormRequest
      * Maximum weekly capacity: every hour of the week, in seconds
      */
     public const int MAX_WEEKLY_CAPACITY = 168 * 3600;
+
+    /**
+     * Maximum utilization target in percent of available capacity
+     */
+    public const int MAX_UTILIZATION_TARGET = 200;
 
     /**
      * Get the validation rules that apply to the request.
@@ -125,7 +131,50 @@ class MemberUpdateRequest extends BaseFormRequest
                     }
                 },
             ],
+            // Billable utilization target in percent of available capacity, null means the organization defaults
+            'utilization_target' => [
+                'nullable',
+                'integer',
+                'min:0',
+                'max:'.self::MAX_UTILIZATION_TARGET,
+            ],
+            // Contract cap in seconds per contract_cap_period, null removes the cap (and its period)
+            'contract_cap_seconds' => [
+                'nullable',
+                'integer',
+                'min:0',
+                'max:2147483647',
+            ],
+            // Period of the contract cap (month, contract), required with a contract cap
+            'contract_cap_period' => array_merge(
+                [
+                    'nullable',
+                    'string',
+                    Rule::enum(ContractCapPeriod::class),
+                ],
+                $this->contractCapPeriodRules()
+            ),
         ];
+    }
+
+    /**
+     * The contract cap period is required together with a contract cap. If contract_cap_seconds is not part of the
+     * request, the stored cap of the member decides: a stored cap needs a period, without a cap no period can be set.
+     *
+     * @return array<string>
+     */
+    private function contractCapPeriodRules(): array
+    {
+        if ($this->has('contract_cap_seconds')) {
+            return ['required_with:contract_cap_seconds'];
+        }
+        $member = $this->route('member');
+        if (! $member instanceof Member) {
+            // The rules are also evaluated without a bound route (e.g. during API docs generation)
+            return [];
+        }
+
+        return $member->contract_cap_seconds !== null ? ['filled'] : ['prohibited'];
     }
 
     /**
@@ -213,6 +262,27 @@ class MemberUpdateRequest extends BaseFormRequest
         $input = $this->input('cost_rate');
 
         return $input !== null ? (int) $input : null;
+    }
+
+    public function getUtilizationTarget(): ?int
+    {
+        $input = $this->input('utilization_target');
+
+        return $input !== null ? (int) $input : null;
+    }
+
+    public function getContractCapSeconds(): ?int
+    {
+        $input = $this->input('contract_cap_seconds');
+
+        return $input !== null ? (int) $input : null;
+    }
+
+    public function getContractCapPeriod(): ?ContractCapPeriod
+    {
+        $input = $this->input('contract_cap_period');
+
+        return $input !== null ? ContractCapPeriod::from((string) $input) : null;
     }
 
     public function getAvailableFrom(): ?Carbon

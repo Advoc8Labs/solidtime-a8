@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { Popover, PopoverContent, PopoverTrigger } from '@/packages/ui/src/popover';
 import { Button } from '@/packages/ui/src/Buttons';
 import type { TeamPerson, TeamWeek } from '@/packages/api/src';
@@ -15,6 +15,11 @@ import {
 } from '@/Components/Common/Resourcing/teamView';
 import { employmentTypeOptions } from '@/Components/Common/Resourcing/memberResourcingForm';
 import { twMerge } from 'tailwind-merge';
+import {
+    type FlagChip,
+    flagChip,
+    flagChipClasses,
+} from '@/Components/Common/Resourcing/utilizationFlags';
 
 const props = defineProps<{
     people: TeamPerson[];
@@ -22,6 +27,8 @@ const props = defineProps<{
     searchActive: boolean;
     canPlan: boolean;
     loading: boolean;
+    /** Active current-month utilization flags per member ID (only with utilization:view:all) */
+    utilizationFlags?: Record<string, string[]>;
 }>();
 
 const emit = defineEmits<{
@@ -29,6 +36,17 @@ const emit = defineEmits<{
 }>();
 
 const openCell = ref<string | null>(null);
+
+const flagChips = computed(() => {
+    const chips: Record<string, FlagChip> = {};
+    for (const [memberId, flags] of Object.entries(props.utilizationFlags ?? {})) {
+        const chip = flagChip(flags);
+        if (chip) {
+            chips[memberId] = chip;
+        }
+    }
+    return chips;
+});
 
 function cellKey(person: TeamPerson, monday: string): string {
     return `${person.member_id}:${monday}`;
@@ -125,6 +143,18 @@ function book(person: TeamPerson, monday: string) {
                                 v-if="person.is_placeholder"
                                 class="text-xs px-1.5 py-0.5 rounded-full border border-card-border text-text-tertiary whitespace-nowrap"
                                 >placeholder</span
+                            >
+                            <span
+                                v-if="flagChips[person.member_id]"
+                                :class="
+                                    twMerge(
+                                        'text-xs px-1.5 py-0.5 rounded-full whitespace-nowrap',
+                                        flagChipClasses(flagChips[person.member_id]!.tone)
+                                    )
+                                "
+                                :title="flagChips[person.member_id]!.title"
+                                data-testid="team_utilization_flag"
+                                >{{ flagChips[person.member_id]!.label }}</span
                             >
                         </div>
                         <div class="text-xs font-normal text-text-tertiary truncate">

@@ -10,6 +10,7 @@ import type { Task, UpdateTaskBody } from '@/packages/api/src';
 import EstimatedTimeSection from '@/packages/ui/src/EstimatedTimeSection.vue';
 import { isAllowedToPerformPremiumAction } from '@/utils/billing';
 import { Field, FieldGroup, FieldLabel } from '@/packages/ui/src/field';
+import InternalWorkField from '@/packages/ui/src/InternalWorkField.vue';
 
 const { updateTask } = useTasksStore();
 const show = defineModel('show', { default: false });
@@ -22,6 +23,7 @@ const props = defineProps<{
 const taskBody = ref<UpdateTaskBody>({
     name: props.task.name,
     estimated_time: props.task.estimated_time,
+    is_internal: props.task.is_internal,
 });
 
 async function submit() {
@@ -61,6 +63,11 @@ useFocus(taskNameInput, { initialValue: true });
                     v-if="isAllowedToPerformPremiumAction()"
                     v-model="taskBody.estimated_time"
                     @submit="submit()"></EstimatedTimeSection>
+                <InternalWorkField
+                    id="taskIsInternal"
+                    v-model="taskBody.is_internal"
+                    label="Internal"
+                    description="Not counted as client work in utilization, even on a client project."></InternalWorkField>
             </FieldGroup>
         </template>
         <template #footer>

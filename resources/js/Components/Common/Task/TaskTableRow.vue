@@ -10,6 +10,7 @@ import { ref, inject, type ComputedRef } from 'vue';
 import { isAllowedToPerformPremiumAction } from '@/utils/billing';
 import EstimatedTimeProgress from '@/packages/ui/src/EstimatedTimeProgress.vue';
 import UpgradeBadge from '@/packages/ui/src/UpgradeBadge.vue';
+import Badge from '@/packages/ui/src/Badge.vue';
 import { formatHumanReadableDuration } from '../../../packages/ui/src/utils/time';
 import type { Organization } from '@/packages/api/src';
 
@@ -40,6 +41,9 @@ const showTaskEditModal = ref(false);
             <span class="overflow-ellipsis overflow-hidden">
                 {{ task.name }}
             </span>
+            <Badge v-if="task.is_internal" class="shrink-0" data-testid="task_internal_chip"
+                >Internal</Badge
+            >
         </div>
         <div
             class="whitespace-nowrap px-3 py-4 text-sm text-text-secondary flex space-x-1 items-center font-medium">
