@@ -23,6 +23,7 @@ use App\Http\Controllers\Api\V1\Resourcing\MemberLeaveController;
 use App\Http\Controllers\Api\V1\Resourcing\PlanController;
 use App\Http\Controllers\Api\V1\Resourcing\PlanTrackingController;
 use App\Http\Controllers\Api\V1\Resourcing\PlanVersionController;
+use App\Http\Controllers\Api\V1\Resourcing\TeamController;
 use App\Http\Controllers\Api\V1\TagController;
 use App\Http\Controllers\Api\V1\TaskController;
 use App\Http\Controllers\Api\V1\TimeEntryController;
@@ -170,6 +171,7 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::get('/projects/{project}/plan/versions/{version}', [PlanVersionController::class, 'show'])->name('plan-versions.show');
             Route::put('/plan-versions/{version}', [PlanVersionController::class, 'update'])->name('plan-versions.update')->middleware('check-organization-blocked');
             Route::get('/projects/{project}/plan/tracking', [PlanTrackingController::class, 'show'])->name('plan.tracking');
+            Route::get('/resourcing/team', [TeamController::class, 'index'])->name('team.index');
         });
 
         // Chart routes
