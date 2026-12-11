@@ -1454,6 +1454,7 @@ const TimeEntryResource = z
         end: z.union([z.string(), z.null()]),
         duration: z.union([z.number(), z.null()]),
         description: z.union([z.string(), z.null()]),
+        notes: z.union([z.string(), z.null()]).optional(),
         task_id: z.union([z.string(), z.null()]),
         project_id: z.union([z.string(), z.null()]),
         organization_id: z.string(),
@@ -1473,6 +1474,7 @@ const TimeEntryStoreRequest = z
         billable: z.boolean(),
         type: TimeEntryType.optional(),
         description: z.union([z.string(), z.null()]).optional(),
+        notes: z.union([z.string(), z.null()]).optional(),
         tags: z.union([z.array(z.string()), z.null()]).optional(),
     })
     .passthrough();
@@ -1503,6 +1505,7 @@ const TimeEntryUpdateRequest = z
         billable: z.boolean(),
         type: TimeEntryType,
         description: z.union([z.string(), z.null()]),
+        notes: z.union([z.string(), z.null()]),
         tags: z.union([z.array(z.string()), z.null()]),
     })
     .partial()
