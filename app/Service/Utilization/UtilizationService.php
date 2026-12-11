@@ -213,6 +213,57 @@ class UtilizationService
     }
 
     /**
+     * Capacity, firm planned billable time and tracked billable time per member and ISO week (weekly digest, U-D11).
+     * Same rules as the monthly report: planned billable = firm lines on billable projects that are not internal,
+     * tracked billable = billable entries that are not internal, in the week of the member's user timezone.
+     * Needs a fixed number of queries.
+     *
+     * @param  non-empty-list<string>  $weekKeys  Sorted week keys (Y-m-d of the monday)
+     * @return array<string, array<string, array{capacity: int, planned_billable: int, actual_billable: int}>> Keyed by member ID, then by week key; every member of the filters and every week is set
+     */
+    public function weeklyFigures(Organization $organization, UtilizationFiltersDto $filters, array $weekKeys): array
+    {
+        $members = $this->members($organization, $filters);
+        if ($members->isEmpty()) {
+            return [];
+        }
+        $memberIds = array_values(array_map(fn (Member $member): string => $member->getKey(), $members->all()));
+        $wantedWeeks = array_flip($weekKeys);
+        $firstWeek = $weekKeys[0];
+        $lastWeek = $weekKeys[count($weekKeys) - 1];
+
+        $capacities = $this->capacityService->capacitiesFor($members, $weekKeys);
+        $result = [];
+        foreach ($memberIds as $memberId) {
+            foreach ($weekKeys as $weekKey) {
+                $result[$memberId][$weekKey] = [
+                    'capacity' => isset($capacities[$memberId][$weekKey]) ? $capacities[$memberId][$weekKey]->seconds : 0,
+                    'planned_billable' => 0,
+                    'actual_billable' => 0,
+                ];
+            }
+        }
+
+        foreach ($this->plannedRows($memberIds, $firstWeek, $lastWeek) as $row) {
+            if ($row['is_tentative'] || $row['is_internal'] || ! $row['is_billable'] || ! isset($wantedWeeks[$row['week_key']])) {
+                continue;
+            }
+            $result[$row['member_id']][$row['week_key']]['planned_billable'] += $row['seconds'];
+        }
+
+        $rangeStart = Carbon::parse($firstWeek, 'UTC');
+        $rangeEnd = Carbon::parse($lastWeek, 'UTC')->addDays(6);
+        foreach ($this->actualRows($members, $rangeStart, $rangeEnd) as $row) {
+            if ($row['category'] !== self::CATEGORY_BILLABLE || ! isset($wantedWeeks[$row['week_key']])) {
+                continue;
+            }
+            $result[$row['member_id']][$row['week_key']]['actual_billable'] += $row['seconds'];
+        }
+
+        return $result;
+    }
+
+    /**
      * Months from the first to the last month, both included.
      *
      * @return non-empty-list<string>
