@@ -1,10 +1,12 @@
 # Google Calendar on Advoc8 Solidtime
 
-Each user connects their own Google account from Calendar → Google Calendar.
+Each user connects their own Google account from the Google Calendar toolbar.
 Select a calendar to see timed events for the dates currently shown in Solidtime.
-Unlogged events appear as grey, dashed **Not logged** blocks in the calendar grid,
-including when the Google Calendar panel is collapsed. Click a block (or choose
-**Log time** in the panel), review the description and times, choose a project/task, and save.
+Unlogged events appear as grey, dashed **Not logged** blocks in the calendar grid.
+Use the searchable calendar picker to switch calendars, Refresh to fetch updates,
+and Show events to hide or reveal previews without disconnecting. Account controls
+and privacy details are inside the picker. Click a grey block, review the description
+and times, choose a project/task, and save.
 
 Events remain private to the connected user until saved as normal time entries.
 Managers cannot list another user's calendars or events, including during administrator

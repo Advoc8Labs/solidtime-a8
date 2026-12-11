@@ -25,6 +25,13 @@ const event = {
 };
 function render() {
     return mount(GoogleCalendarPanel, {
+        global: {
+            stubs: {
+                Popover: { template: '<div><slot /></div>' },
+                PopoverTrigger: { template: '<div><slot /></div>' },
+                PopoverContent: { template: '<div><slot /></div>' },
+            },
+        },
         props: { start: '2026-12-01T00:00:00Z', end: '2026-12-08T00:00:00Z', refreshKey: 0 },
     });
 }
@@ -44,19 +51,20 @@ describe('private Google calendar panel', () => {
         vi.mocked(axios.get).mockRejectedValue({ response: { status: 403 } });
         const wrapper = render();
         await flushPromises();
-        expect(wrapper.find('details').exists()).toBe(false);
+        expect(wrapper.find('section').exists()).toBe(false);
     });
-    it('does not create time entries while loading and emits only after Log time', async () => {
+    it('shows a compact summary and hides previews without disconnecting', async () => {
         const wrapper = render();
         await flushPromises();
-        expect(wrapper.text()).toContain('Private meeting');
-        expect(wrapper.emitted('select')).toBeUndefined();
+        expect(wrapper.text()).toContain('1 not logged');
+        expect(wrapper.text()).not.toContain('Private meeting');
         expect(wrapper.emitted('events')?.at(-1)).toEqual([[event]]);
-        await wrapper
-            .findAll('button')
-            .find((button) => button.text() === 'Log time')!
-            .trigger('click');
-        expect(wrapper.emitted('select')?.[0]).toEqual([event]);
+        await wrapper.find('input[type="checkbox"]').setValue(false);
+        expect(wrapper.emitted('events')?.at(-1)).toEqual([[]]);
+        expect(wrapper.text()).toContain('Events hidden');
+        expect(axios.delete).not.toHaveBeenCalled();
+        await wrapper.find('input[type="checkbox"]').setValue(true);
+        expect(wrapper.emitted('events')?.at(-1)).toEqual([[event]]);
         wrapper.unmount();
     });
     it('clears private events after disconnecting', async () => {
@@ -72,7 +80,7 @@ describe('private Google calendar panel', () => {
         expect(wrapper.emitted('events')?.at(-1)).toEqual([[]]);
         wrapper.unmount();
     });
-    it('disables importing events already logged', async () => {
+    it('excludes already logged events from the preview count', async () => {
         vi.mocked(axios.get).mockImplementation(async (url) => ({
             data: url.endsWith('/status')
                 ? { connected: true }
@@ -82,13 +90,33 @@ describe('private Google calendar panel', () => {
         }));
         const wrapper = render();
         await flushPromises();
-        expect(
-            wrapper
-                .findAll('button')
-                .find((button) => button.text() === 'Logged')!
-                .attributes('disabled')
-        ).toBeDefined();
+        expect(wrapper.text()).toContain('0 not logged');
         expect(wrapper.emitted('events')?.at(-1)).toEqual([[]]);
+        wrapper.unmount();
+    });
+    it('filters calendar choices and loads the chosen calendar', async () => {
+        vi.mocked(axios.get).mockImplementation(async (url) => ({
+            data: url.endsWith('/status')
+                ? { connected: true }
+                : url.endsWith('/calendars')
+                  ? {
+                        calendars: [
+                            { id: 'primary', name: 'Work', primary: true },
+                            { id: 'team', name: 'Team calendar', primary: false },
+                        ],
+                    }
+                  : { events: [event] },
+        }));
+        const wrapper = render();
+        await flushPromises();
+        await wrapper.find('input[type="search"]').setValue('team');
+        expect(wrapper.findAll('button[aria-pressed]')).toHaveLength(1);
+        await wrapper.find('button[aria-pressed]').trigger('click');
+        await flushPromises();
+        expect(axios.get).toHaveBeenLastCalledWith(
+            '/integrations/google-calendar/events',
+            expect.objectContaining({ params: expect.objectContaining({ calendar_id: 'team' }) })
+        );
         wrapper.unmount();
     });
 });

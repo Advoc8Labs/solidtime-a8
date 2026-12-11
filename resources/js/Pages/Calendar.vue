@@ -157,8 +157,7 @@ function onRefresh() {
             :start="calendarStart?.utc().format('YYYY-MM-DDTHH:mm:ss[Z]')"
             :end="calendarEnd?.utc().format('YYYY-MM-DDTHH:mm:ss[Z]')"
             :refresh-key="googleRefreshKey"
-            @events="googleEvents = $event"
-            @select="selectGoogleEvent" />
+            @events="googleEvents = $event" />
         <TimeEntryCreateModal
             v-model:show="showGoogleEntry"
             :initial-description="selectedGoogleEvent?.title"
