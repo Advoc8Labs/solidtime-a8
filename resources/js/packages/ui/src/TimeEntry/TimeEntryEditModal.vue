@@ -27,6 +27,7 @@ import { InformationCircleIcon } from '@heroicons/vue/20/solid';
 import { Coffee } from '@lucide/vue';
 import type { Tag, Task } from '@/packages/api/src';
 import TimePickerSimple from '@/packages/ui/src/Input/TimePickerSimple.vue';
+import TextareaInput from '@/packages/ui/src/Input/TextareaInput.vue';
 import { useBreaksEnabled } from '@/packages/ui/src/utils/useBreaksEnabled';
 
 // Breaks may have been disabled after this entry was created, so an existing break can still be
@@ -147,6 +148,15 @@ const billableProxy = computed({
     set: (value: string) => {
         if (editableTimeEntry.value) {
             editableTimeEntry.value.billable = value === 'true';
+        }
+    },
+});
+
+const notesProxy = computed({
+    get: () => editableTimeEntry.value?.notes ?? '',
+    set: (value: string | number) => {
+        if (editableTimeEntry.value) {
+            editableTimeEntry.value.notes = String(value);
         }
     },
 });
@@ -298,6 +308,14 @@ const typeProxy = computed({
                         </div>
                     </Field>
                 </div>
+                <Field>
+                    <FieldLabel for="timeEntryNotes">Notes</FieldLabel>
+                    <TextareaInput
+                        id="timeEntryNotes"
+                        v-model="notesProxy"
+                        :rows="4"
+                        placeholder="Add notes, links or details" />
+                </Field>
             </div>
         </template>
         <template #footer>

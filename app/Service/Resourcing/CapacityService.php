@@ -110,6 +110,77 @@ class CapacityService
     }
 
     /**
+     * Available seconds of many members per calendar month (utilization, U-D3): the same rules as the weekly capacity,
+     * counted per day. A day is available if it is a working day of the member, inside the availability window, not on
+     * leave, and not an organization holiday (FTE only). Each available day is worth weekly capacity ÷ working days per
+     * week. Needs at most two queries (leaves and holidays), independent of the number of members and months.
+     *
+     * @param  iterable<Member>  $members
+     * @param  list<string>  $monthKeys  Months (Y-m)
+     * @return array<string, array<string, int>> Keyed by member ID, then by month key; every member and month is set
+     */
+    public function capacitiesByMonth(iterable $members, array $monthKeys): array
+    {
+        $memberList = [];
+        foreach ($members as $member) {
+            $memberList[] = $member;
+        }
+        $monthKeys = array_values(array_unique($monthKeys));
+        sort($monthKeys);
+        if (count($memberList) === 0 || count($monthKeys) === 0) {
+            return [];
+        }
+
+        $rangeStart = Carbon::parse($monthKeys[0].'-01', 'UTC');
+        $rangeEnd = Carbon::parse($monthKeys[count($monthKeys) - 1].'-01', 'UTC')->endOfMonth()->startOfDay();
+
+        $leaveDays = $this->leaveDaysByMember($memberList, $rangeStart, $rangeEnd);
+        $holidayDays = $this->holidayDaysByOrganization($memberList, $rangeStart, $rangeEnd);
+
+        $result = [];
+        foreach ($memberList as $member) {
+            $memberId = $member->getKey();
+            $weeklyCapacity = $member->effectiveWeeklyCapacity();
+            $isoWorkingDays = [];
+            foreach ($member->effectiveWorkingDays() as $weekday) {
+                // ISO day numbers: 1 is monday, 7 is sunday
+                $isoWorkingDays[$weekday->carbonWeekDay() === 0 ? 7 : $weekday->carbonWeekDay()] = true;
+            }
+            $workingDaysPerWeek = count($isoWorkingDays);
+            $availableFrom = $member->available_from?->format(WeekService::DATE_FORMAT);
+            $availableUntil = $member->available_until?->format(WeekService::DATE_FORMAT);
+            $memberLeaveDays = $leaveDays[$memberId] ?? [];
+            $memberHolidayDays = $member->employment_type === EmploymentType::Fte
+                ? ($holidayDays[$member->organization_id] ?? [])
+                : [];
+
+            foreach ($monthKeys as $monthKey) {
+                $current = Carbon::parse($monthKey.'-01', 'UTC');
+                $daysInMonth = $current->daysInMonth;
+                $available = 0;
+                for ($i = 0; $i < $daysInMonth; $i++) {
+                    $day = $current->format(WeekService::DATE_FORMAT);
+                    $isoDay = $current->dayOfWeekIso;
+                    $current->addDay();
+                    if (! isset($isoWorkingDays[$isoDay])) {
+                        continue;
+                    }
+                    if (($availableFrom !== null && $day < $availableFrom) || ($availableUntil !== null && $day > $availableUntil)) {
+                        continue;
+                    }
+                    if (isset($memberLeaveDays[$day]) || isset($memberHolidayDays[$day])) {
+                        continue;
+                    }
+                    $available++;
+                }
+                $result[$memberId][$monthKey] = $workingDaysPerWeek === 0 ? 0 : intdiv($weeklyCapacity * $available, $workingDaysPerWeek);
+            }
+        }
+
+        return $result;
+    }
+
+    /**
      * Days covered by a leave, per member, limited to the range.
      *
      * @param  list<Member>  $members

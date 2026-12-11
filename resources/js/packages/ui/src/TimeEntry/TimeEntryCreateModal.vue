@@ -20,6 +20,8 @@ import { useBillableRatesLock } from '@/packages/ui/src/utils/useBillableRatesLo
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '..';
 import { Button } from '@/packages/ui/src/Buttons';
 import TimeRangeFields from '@/packages/ui/src/TimeEntry/TimeRangeFields.vue';
+import TextareaInput from '@/packages/ui/src/Input/TextareaInput.vue';
+import { Field, FieldLabel } from '../field';
 import type { Tag, Task } from '@/packages/api/src';
 
 const show = defineModel<boolean>('show', { default: false });
@@ -57,6 +59,7 @@ watch(show, (value) => {
 
 const timeEntryDefaultValues = {
     description: '',
+    notes: '',
     project_id: null,
     task_id: null,
     tags: [],
@@ -239,6 +242,14 @@ const billableProxy = computed({
                 v-model:end="localEnd"
                 show-hint
                 class="pt-4"></TimeRangeFields>
+            <Field class="pt-4">
+                <FieldLabel for="timeEntryNotes">Notes</FieldLabel>
+                <TextareaInput
+                    id="timeEntryNotes"
+                    v-model="timeEntry.notes"
+                    :rows="3"
+                    placeholder="Add notes, links or details" />
+            </Field>
         </template>
         <template #footer>
             <SecondaryButton tabindex="2" @click="show = false"> Cancel</SecondaryButton>

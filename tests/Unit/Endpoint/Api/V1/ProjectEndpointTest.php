@@ -1297,6 +1297,182 @@ class ProjectEndpointTest extends ApiEndpointTestAbstract
         $this->assertTrue($project->is_public);
     }
 
+    public function test_store_endpoint_creates_internal_project(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'projects:create',
+        ]);
+        $projectFake = Project::factory()->forOrganization($data->organization)->make();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.projects.store', [$data->organization->getKey()]), [
+            'name' => $projectFake->name,
+            'color' => $projectFake->color,
+            'client_id' => null,
+            'is_billable' => false,
+            'is_internal' => true,
+        ]);
+
+        // Assert
+        $response->assertStatus(201);
+        $response->assertJsonPath('data.is_internal', true);
+        $project = Project::query()->findOrFail($response->json('data.id'));
+        $this->assertTrue($project->is_internal);
+    }
+
+    public function test_store_endpoint_creates_non_internal_project_by_default_if_is_internal_is_not_given(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'projects:create',
+        ]);
+        $projectFake = Project::factory()->forOrganization($data->organization)->make();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.projects.store', [$data->organization->getKey()]), [
+            'name' => $projectFake->name,
+            'color' => $projectFake->color,
+            'client_id' => null,
+            'is_billable' => $projectFake->is_billable,
+        ]);
+
+        // Assert
+        $response->assertStatus(201);
+        $response->assertJsonPath('data.is_internal', false);
+        $project = Project::query()->findOrFail($response->json('data.id'));
+        $this->assertFalse($project->is_internal);
+    }
+
+    public function test_store_endpoint_fails_if_is_internal_is_not_boolean(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'projects:create',
+        ]);
+        $projectFake = Project::factory()->forOrganization($data->organization)->make();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.projects.store', [$data->organization->getKey()]), [
+            'name' => $projectFake->name,
+            'color' => $projectFake->color,
+            'client_id' => null,
+            'is_billable' => $projectFake->is_billable,
+            'is_internal' => 'pitch',
+        ]);
+
+        // Assert
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['is_internal']);
+    }
+
+    public function test_update_endpoint_can_mark_a_project_as_internal_and_back(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'projects:update',
+        ]);
+        $project = Project::factory()->forOrganization($data->organization)->create();
+        $this->assertBillableRateServiceIsUnused();
+        Passport::actingAs($data->user);
+        $body = [
+            'name' => $project->name,
+            'color' => $project->color,
+            'is_billable' => $project->is_billable,
+            'client_id' => null,
+        ];
+
+        // Act
+        $responseInternal = $this->putJson(route('api.v1.projects.update', [$data->organization->getKey(), $project->getKey()]), [
+            ...$body,
+            'is_internal' => true,
+        ]);
+        $this->assertTrue($project->refresh()->is_internal);
+        $responseClient = $this->putJson(route('api.v1.projects.update', [$data->organization->getKey(), $project->getKey()]), [
+            ...$body,
+            'is_internal' => false,
+        ]);
+
+        // Assert
+        $responseInternal->assertStatus(200);
+        $responseInternal->assertJsonPath('data.is_internal', true);
+        $responseClient->assertStatus(200);
+        $responseClient->assertJsonPath('data.is_internal', false);
+        $this->assertFalse($project->refresh()->is_internal);
+    }
+
+    public function test_update_endpoint_keeps_is_internal_if_it_is_not_given(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'projects:update',
+        ]);
+        $project = Project::factory()->forOrganization($data->organization)->create(['is_internal' => true]);
+        $this->assertBillableRateServiceIsUnused();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.projects.update', [$data->organization->getKey(), $project->getKey()]), [
+            'name' => $project->name,
+            'color' => $project->color,
+            'is_billable' => $project->is_billable,
+            'client_id' => null,
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $response->assertJsonPath('data.is_internal', true);
+        $this->assertTrue($project->refresh()->is_internal);
+    }
+
+    public function test_update_endpoint_fails_to_mark_a_project_as_internal_for_employees(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Employee);
+        $project = Project::factory()->forOrganization($data->organization)->isPublic()->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.projects.update', [$data->organization->getKey(), $project->getKey()]), [
+            'name' => $project->name,
+            'color' => $project->color,
+            'is_billable' => $project->is_billable,
+            'client_id' => null,
+            'is_internal' => true,
+        ]);
+
+        // Assert
+        $response->assertForbidden();
+        $this->assertFalse($project->refresh()->is_internal);
+    }
+
+    public function test_update_endpoint_fails_if_is_internal_is_not_boolean(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'projects:update',
+        ]);
+        $project = Project::factory()->forOrganization($data->organization)->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.projects.update', [$data->organization->getKey(), $project->getKey()]), [
+            'name' => $project->name,
+            'color' => $project->color,
+            'is_billable' => $project->is_billable,
+            'client_id' => null,
+            'is_internal' => 'pitch',
+        ]);
+
+        // Assert
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['is_internal']);
+        $this->assertFalse($project->refresh()->is_internal);
+    }
+
     public function test_update_endpoint_ignores_estimated_time_if_pro_features_are_disabled(): void
     {
         // Arrange

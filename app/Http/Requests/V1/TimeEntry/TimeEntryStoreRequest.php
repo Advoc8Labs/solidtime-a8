@@ -104,6 +104,12 @@ class TimeEntryStoreRequest extends BaseFormRequest
                 'string',
                 'max:5000',
             ],
+            // Notes of time entry (longer free text)
+            'notes' => [
+                'nullable',
+                'string',
+                'max:20000',
+            ],
             // List of tag IDs
             'tags' => [
                 'nullable',

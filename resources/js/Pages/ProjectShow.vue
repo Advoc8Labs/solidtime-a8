@@ -173,6 +173,9 @@ const billableRatesLocked = computed(() => !canUseBillableRates());
                     </Badge>
                     <Badge v-if="!project?.is_billable"> Non-Billable </Badge>
                     <Badge>{{ project?.is_public ? 'Public' : 'Private' }}</Badge>
+                    <Badge v-if="project?.is_internal" data-testid="project_internal_chip"
+                        >Internal</Badge
+                    >
                 </div>
             </nav>
             <div>

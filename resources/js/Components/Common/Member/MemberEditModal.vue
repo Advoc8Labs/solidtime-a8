@@ -30,6 +30,11 @@ import {
     memberResourcingFormData,
 } from '@/Components/Common/Resourcing/memberResourcingForm';
 import { canViewResourcingCosts } from '@/utils/permissions';
+import MemberUtilizationFields from '@/Components/Common/Utilization/MemberUtilizationFields.vue';
+import {
+    memberUtilizationBody,
+    memberUtilizationFormData,
+} from '@/Components/Common/Utilization/utilizationSettings';
 
 const { updateMember } = useMembersStore();
 const { organization } = useOrganizationQuery(getCurrentOrganizationId()!);
@@ -48,11 +53,14 @@ const memberBody = ref<UpdateMemberBody>({
 
 // Capacity, type and availability for resourcing, saved together with the role and billable rate
 const resourcingForm = ref(memberResourcingFormData(props.member));
+// Utilization target and contract cap, saved together with the rest
+const utilizationForm = ref(memberUtilizationFormData(props.member));
 const showCostRate = canViewResourcingCosts();
 watch(show, (isShown) => {
     // The modal stays mounted, start from the latest member data every time it opens
     if (isShown) {
         resourcingForm.value = memberResourcingFormData(props.member);
+        utilizationForm.value = memberUtilizationFormData(props.member);
     }
 });
 const resourcingValid = computed(() =>
@@ -75,6 +83,7 @@ async function submit() {
     await updateMember(props.member.id, {
         ...memberBody.value,
         ...memberResourcingBody(resourcingForm.value, showCostRate),
+        ...memberUtilizationBody(utilizationForm.value),
     });
     show.value = false;
     showBillableRateModal.value = false;
@@ -238,6 +247,15 @@ const roleDescription = computed(() => {
                     <MemberResourcingFields
                         v-model="resourcingForm"
                         :show-cost-rate="showCostRate"></MemberResourcingFields>
+                </div>
+                <div class="pt-5 pb-5">
+                    <h3 class="text-sm font-semibold text-text-primary mb-3">Utilization</h3>
+                    <MemberUtilizationFields
+                        v-model="utilizationForm"
+                        :employment-type="resourcingForm.employment_type"
+                        :job-title="resourcingForm.job_title"
+                        :department="resourcingForm.department"
+                        :active="show"></MemberUtilizationFields>
                 </div>
                 <div class="pt-5">
                     <h3 class="text-sm font-semibold text-text-primary">Leave</h3>

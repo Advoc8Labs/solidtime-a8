@@ -328,4 +328,21 @@ class PermissionStoreTest extends TestCase
             fn (string $permission): bool => str_starts_with($permission, 'resourcing:')
         )));
     }
+
+    public function test_planning_roles_see_everyone_s_utilization_and_employees_only_their_own(): void
+    {
+        // Act & Assert
+        foreach ([Role::Owner, Role::Admin, Role::Manager] as $role) {
+            $permissions = PermissionStore::permissionsForRole($role->value);
+            $this->assertContains('utilization:view:own', $permissions);
+            $this->assertContains('utilization:view:all', $permissions);
+        }
+        $employee = PermissionStore::permissionsForRole(Role::Employee->value);
+        $this->assertContains('utilization:view:own', $employee);
+        $this->assertNotContains('utilization:view:all', $employee);
+        $this->assertSame([], array_values(array_filter(
+            PermissionStore::permissionsForRole(Role::Placeholder->value),
+            fn (string $permission): bool => str_starts_with($permission, 'utilization:')
+        )));
+    }
 }

@@ -2881,6 +2881,88 @@ class TimeEntryEndpointTest extends ApiEndpointTestAbstract
         });
     }
 
+    public function test_store_endpoint_saves_notes(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'time-entries:create:own',
+        ]);
+        $timeEntryFake = TimeEntry::factory()->forOrganization($data->organization)->make();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.time-entries.store', [$data->organization->getKey()]), [
+            'billable' => false,
+            'start' => $timeEntryFake->start->toIso8601ZuluString(),
+            'end' => $timeEntryFake->start->copy()->addHour()->toIso8601ZuluString(),
+            'member_id' => $data->member->getKey(),
+            'notes' => "Call with the client\nAgreed on the next steps",
+        ]);
+
+        // Assert
+        $response->assertStatus(201);
+        $response->assertJsonPath('data.notes', "Call with the client\nAgreed on the next steps");
+        $this->assertDatabaseHas(TimeEntry::class, [
+            'id' => $response->json('data.id'),
+            'notes' => "Call with the client\nAgreed on the next steps",
+        ]);
+    }
+
+    public function test_store_endpoint_validation_fails_if_notes_are_too_long(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'time-entries:create:own',
+        ]);
+        $timeEntryFake = TimeEntry::factory()->forOrganization($data->organization)->make();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.time-entries.store', [$data->organization->getKey()]), [
+            'billable' => false,
+            'start' => $timeEntryFake->start->toIso8601ZuluString(),
+            'member_id' => $data->member->getKey(),
+            'notes' => str_repeat('a', 20001),
+        ]);
+
+        // Assert
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['notes']);
+    }
+
+    public function test_update_endpoint_updates_and_clears_notes(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'time-entries:update:own',
+        ]);
+        $timeEntry = TimeEntry::factory()->forOrganization($data->organization)->forMember($data->member)->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.time-entries.update', [$data->organization->getKey(), $timeEntry->getKey()]), [
+            'notes' => 'Waiting for feedback',
+        ]);
+        $responseUnchanged = $this->putJson(route('api.v1.time-entries.update', [$data->organization->getKey(), $timeEntry->getKey()]), [
+            'billable' => false,
+        ]);
+        $responseCleared = $this->putJson(route('api.v1.time-entries.update', [$data->organization->getKey(), $timeEntry->getKey()]), [
+            'notes' => null,
+        ]);
+
+        // Assert
+        $this->assertResponseCode($response, 200);
+        $response->assertJsonPath('data.notes', 'Waiting for feedback');
+        $this->assertResponseCode($responseUnchanged, 200);
+        $responseUnchanged->assertJsonPath('data.notes', 'Waiting for feedback');
+        $this->assertResponseCode($responseCleared, 200);
+        $responseCleared->assertJsonPath('data.notes', null);
+        $this->assertDatabaseHas(TimeEntry::class, [
+            'id' => $timeEntry->getKey(),
+            'notes' => null,
+        ]);
+    }
+
     public function test_update_endpoint_removes_task_if_project_is_changed_without_setting_a_new_task(): void
     {
         // Arrange

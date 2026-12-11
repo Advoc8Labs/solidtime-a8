@@ -32,10 +32,12 @@ import {
     canManageBilling,
     canUpdateOrganization,
     canViewAllResourcing,
+    canViewAllUtilization,
     canViewClients,
     canViewGoals,
     canViewInvoices,
     canViewMembers,
+    canViewOwnUtilization,
     canViewProjects,
     canViewReport,
     canViewTags,
@@ -243,11 +245,17 @@ const page = usePage<{
                                         route: 'reporting.shared',
                                         show: canViewReport(),
                                     },
+                                    {
+                                        title: 'Utilization',
+                                        route: 'reporting.utilization',
+                                        show: canViewAllUtilization() || canViewOwnUtilization(),
+                                    },
                                 ]"
                                 :current="
                                     route().current('reporting') ||
                                     route().current('reporting.detailed') ||
-                                    route().current('reporting.shared')
+                                    route().current('reporting.shared') ||
+                                    route().current('reporting.utilization')
                                 "
                                 :href="route('reporting')">
                             </NavigationSidebarItem>
