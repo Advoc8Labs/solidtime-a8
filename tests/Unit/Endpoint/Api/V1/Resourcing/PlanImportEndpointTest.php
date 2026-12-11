@@ -154,7 +154,7 @@ class PlanImportEndpointTest extends ApiEndpointTestAbstract
 
         // Act
         $response = $this->postJson(route('api.v1.resourcing.plan.import.preview', [$data->organization->getKey(), $project->getKey()]), [
-            'csv' => str_repeat('a', 1024 * 1024 + 1),
+            'csv' => str_repeat('a', 5 * 1024 * 1024 + 1),
         ]);
 
         // Assert
