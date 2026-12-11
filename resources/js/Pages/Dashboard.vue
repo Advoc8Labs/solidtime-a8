@@ -39,7 +39,7 @@ const { data: utilizationReport } = useUtilizationMonthQuery(() => {
     return {
         month: today.slice(0, 7),
         memberId: utilizationMode.value === 'own' ? getCurrentMembershipId() : undefined,
-        includePlaceholders: false,
+        includePlaceholders: true,
     };
 });
 
