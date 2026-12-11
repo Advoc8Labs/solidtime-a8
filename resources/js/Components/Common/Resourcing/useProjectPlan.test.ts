@@ -31,12 +31,16 @@ vi.mock('@/packages/api/src', () => ({
             body,
         })),
         shiftAllocation: vi.fn(),
+        shiftProjectPlan: vi.fn(),
+        stretchAllocation: vi.fn(),
     },
 }));
 
 const H = 3600;
 const upsert = vi.mocked(api.upsertPlanCells);
 const shiftAllocation = vi.mocked(api.shiftAllocation);
+const shiftProjectPlan = vi.mocked(api.shiftProjectPlan);
+const stretchAllocation = vi.mocked(api.stretchAllocation);
 
 function line(weeks: Record<string, number>): PlanLine {
     const entries = Object.entries(weeks).map(([week_start, seconds]) => ({ week_start, seconds }));
@@ -70,6 +74,8 @@ beforeEach(() => {
     vi.useFakeTimers();
     upsert.mockClear();
     shiftAllocation.mockReset();
+    shiftProjectPlan.mockReset();
+    stretchAllocation.mockReset();
     addNotification.mockClear();
 });
 
@@ -148,6 +154,48 @@ describe('usePlanEditor', () => {
         await vi.advanceTimersByTimeAsync(400);
         await undone;
         expect(upsert.mock.calls[0]![0]).toEqual({
+            cells: [
+                { allocation_id: 'a', week_start: '2026-12-07', seconds: 8 * H },
+                { allocation_id: 'a', week_start: '2026-12-14', seconds: 0 },
+            ],
+        });
+    });
+
+    it('shifts everyone and undoes by shifting back', async () => {
+        const { editor } = setup({ '2026-12-07': 8 * H });
+        const project = { starts_on: '2026-12-21' };
+        shiftProjectPlan.mockResolvedValue({
+            data: [line({ '2026-12-21': 8 * H })],
+            project,
+        } as never);
+        await editor.shiftAll(2);
+        expect(shiftProjectPlan.mock.calls[0]![0]).toEqual({ weeks: 2 });
+        expect(addNotification).toHaveBeenCalledWith(
+            'success',
+            'Moved everyone 2 weeks later',
+            undefined,
+            expect.objectContaining({ label: 'Undo' })
+        );
+        await editor.undo();
+        expect(shiftProjectPlan.mock.calls[1]![0]).toEqual({ weeks: -2 });
+        expect(editor.undoCount.value).toBe(0);
+    });
+
+    it('fits lines into new dates as one undoable change', async () => {
+        const { editor, plan } = setup({ '2026-12-07': 8 * H });
+        stretchAllocation.mockResolvedValueOnce({
+            data: line({ '2026-12-07': 4 * H, '2026-12-14': 4 * H }),
+        } as never);
+        await editor.fitAll(plan.value.lines, '2026-12-07', '2026-12-20');
+        expect(stretchAllocation.mock.calls[0]![0]).toEqual({
+            starts_on: '2026-12-07',
+            ends_on: '2026-12-20',
+        });
+        expect(editor.undoCount.value).toBe(1);
+        const undone = editor.undo();
+        await vi.advanceTimersByTimeAsync(400);
+        await undone;
+        expect(upsert.mock.calls.at(-1)![0]).toEqual({
             cells: [
                 { allocation_id: 'a', week_start: '2026-12-07', seconds: 8 * H },
                 { allocation_id: 'a', week_start: '2026-12-14', seconds: 0 },

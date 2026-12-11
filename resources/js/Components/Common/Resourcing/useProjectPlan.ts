@@ -376,6 +376,67 @@ export function usePlanEditor(
         refresh();
     }
 
+    /**
+     * "Shift everyone" (R7 Dates moved): moves every line and the project window by whole weeks. Undo shifts back.
+     */
+    async function shiftAll(weeks: number, withUndo = true) {
+        await flush();
+        const response = await handleApiRequestNotifications(
+            () => api.shiftProjectPlan({ weeks }, params({ project: toValue(projectId) })),
+            undefined,
+            'Failed to shift the plan'
+        );
+        updateCache((old) => ({ ...mergeLines(old, response.data), project: response.project }));
+        if (withUndo) {
+            const n = Math.abs(weeks);
+            pushUndo(
+                {
+                    label: `Moved everyone ${n} week${n === 1 ? '' : 's'} ${weeks > 0 ? 'later' : 'earlier'}`,
+                    undo: () => shiftAll(-weeks, false).then(() => undefined),
+                },
+                true
+            );
+        }
+        refresh();
+        return response;
+    }
+
+    /**
+     * "Fit to new dates" (R7 Dates moved): stretches each given line over `startsOn`–`endsOn`, keeping its total.
+     * One undo entry restores every line's weeks.
+     */
+    async function fitAll(lines: PlanLine[], startsOn: string, endsOn: string) {
+        await flush();
+        const restore: PlanCell[] = [];
+        try {
+            for (const line of lines) {
+                const before = lineById(line.id) ?? line;
+                const response = await handleApiRequestNotifications(
+                    () =>
+                        api.stretchAllocation(
+                            { starts_on: startsOn, ends_on: endsOn },
+                            params({ allocation: line.id })
+                        ),
+                    undefined,
+                    `Failed to fit ${lineName(line)} to the new dates`
+                );
+                mergeChangedLines([response.data]);
+                restore.push(...restoreLineCells(line.id, before, response.data));
+            }
+        } finally {
+            if (restore.length > 0) {
+                pushUndo(
+                    {
+                        label: `Fitted ${lines.length} line${lines.length === 1 ? '' : 's'} to the new dates`,
+                        undo: () => editCells(restore),
+                    },
+                    true
+                );
+            }
+            refresh();
+        }
+    }
+
     // Save what is still queued when the tab goes away.
     onScopeDispose(() => {
         void flush();
@@ -397,6 +458,8 @@ export function usePlanEditor(
         createLine,
         remove,
         updateWindow,
+        shiftAll,
+        fitAll,
     };
 }
 

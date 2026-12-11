@@ -18,6 +18,10 @@ import PlanEmptyState from './PlanEmptyState.vue';
 import PlanProjectWindow from './PlanProjectWindow.vue';
 import ShowMoneyToggle from './ShowMoneyToggle.vue';
 import { useShowMoneySetting } from './useShowMoney';
+import PlanVersionBanner from './PlanVersionBanner.vue';
+import PlanHistoryPanel from './PlanHistoryPanel.vue';
+import PlanShiftDialog from './PlanShiftDialog.vue';
+import { usePlanShiftFlow } from './usePlanVersions';
 import {
     WEEKS_PER_PAGE,
     mondayOf,
@@ -91,6 +95,9 @@ const pageLabel = computed(() => {
 });
 
 const editor = usePlanEditor(() => props.projectId, plan);
+// R7: changing the project dates on a plan with lines asks what to do with the hours.
+const shiftFlow = usePlanShiftFlow(plan, editor);
+const { show: showShiftDialog } = shiftFlow;
 
 function formatMoney(cents: number): string {
     return (
@@ -256,10 +263,22 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
                 <PlanProjectWindow
                     :project="plan.project"
                     :readonly="readonly"
-                    @save="(body) => editor.updateWindow(body).catch(ignore)" />
+                    :latest-version="plan.latest_version"
+                    @save="shiftFlow.save" />
                 <div class="flex-1"></div>
                 <span v-if="editor.saving.value" class="text-xs text-text-tertiary">Saving…</span>
+                <PlanHistoryPanel
+                    v-if="plan.latest_version"
+                    :project-id="projectId"
+                    :show-money="showMoney"
+                    :format-money="formatMoney" />
             </div>
+
+            <PlanVersionBanner
+                :plan="plan"
+                :show-money="showMoney"
+                :format-money="formatMoney"
+                :flush="editor.flush" />
 
             <PlanEmptyState
                 v-if="plan.lines.length === 0"
@@ -351,6 +370,14 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
                     <template v-if="canPlan">Ctrl/⌘+Z undoes.</template>
                 </p>
             </template>
+
+            <PlanShiftDialog
+                v-if="canPlan"
+                v-model:show="showShiftDialog"
+                :change="shiftFlow.change.value"
+                :fit-count="shiftFlow.fitCount.value"
+                :busy="shiftFlow.busy.value"
+                @confirm="shiftFlow.confirm" />
 
             <PlanAddModal
                 v-if="canPlan"

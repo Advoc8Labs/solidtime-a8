@@ -6,12 +6,15 @@ import PrimaryButton from '@/packages/ui/src/Buttons/PrimaryButton.vue';
 import { Field, FieldLabel } from '@/packages/ui/src/field';
 import ResourcingDateInput from '@/Components/Common/Resourcing/ResourcingDateInput.vue';
 import { getDayJsInstance } from '@/packages/ui/src/utils/time';
-import type { PlanProject, UpdateProjectPlanBody } from '@/packages/api/src';
+import type { PlanProject, PlanVersionSummary, UpdateProjectPlanBody } from '@/packages/api/src';
 import { weeksBetween } from './planGrid';
+import { planStatusLabel } from './planVersions';
 
 const props = defineProps<{
     project: PlanProject;
     readonly: boolean;
+    /** Shown in the status chip as "Approved · v2". */
+    latestVersion?: PlanVersionSummary | null;
 }>();
 
 const emit = defineEmits<{
@@ -32,16 +35,7 @@ watch(open, (isOpen) => {
     isEstimate.value = props.project.plan_status === 'estimate';
 });
 
-const statusLabel = computed(() => {
-    switch (props.project.plan_status) {
-        case 'estimate':
-            return 'Estimate';
-        case 'approved':
-            return 'Approved';
-        default:
-            return 'Draft';
-    }
-});
+const statusLabel = computed(() => planStatusLabel(props.project.plan_status, props.latestVersion));
 
 const windowLabel = computed(() => {
     const { starts_on: from, ends_on: to } = props.project;
@@ -82,6 +76,7 @@ function save() {
                       ? 'bg-amber-500/15 text-amber-500'
                       : 'bg-secondary text-text-secondary'
             "
+            data-testid="plan_status_chip"
             >{{ statusLabel }}</span
         >
         <Popover v-if="!readonly" v-model:open="open">
