@@ -22,9 +22,10 @@ import { Button } from '@/packages/ui/src/Buttons';
 import TimeRangeFields from '@/packages/ui/src/TimeEntry/TimeRangeFields.vue';
 import type { Tag, Task } from '@/packages/api/src';
 
-const show = defineModel('show', { default: false });
+const show = defineModel<boolean>('show', { default: false });
 const { locked: billableRatesLocked } = useBillableRatesLock();
 const saving = ref(false);
+const saveError = ref('');
 
 const props = defineProps<{
     enableEstimatedTime: boolean;
@@ -36,6 +37,7 @@ const props = defineProps<{
     projects: Project[];
     tasks: Task[];
     clients: Client[];
+    initialDescription?: string;
     start?: string;
     end?: string;
     currency: string;
@@ -111,12 +113,44 @@ watch(localEnd, (value) => {
     timeEntry.value.end = getLocalizedDayJs(value).utc().format();
 });
 
+watch(show, (value) => {
+    if (value) {
+        saveError.value = '';
+        timeEntry.value = {
+            ...timeEntryDefaultValues,
+            description: props.initialDescription ?? '',
+        };
+        localStart.value = getLocalizedDayJs(props.start ?? timeEntryDefaultValues.start).format();
+        localEnd.value = getLocalizedDayJs(props.end ?? timeEntryDefaultValues.end).format();
+        // Assign explicitly too, when opening again with unchanged times.
+        timeEntry.value.start = getLocalizedDayJs(localStart.value).utc().format();
+        timeEntry.value.end = getLocalizedDayJs(localEnd.value).utc().format();
+    }
+});
+
 async function submit() {
-    await props.createTimeEntry({ ...timeEntry.value });
-    timeEntry.value = { ...timeEntryDefaultValues };
-    localStart.value = getLocalizedDayJs(timeEntryDefaultValues.start).format();
-    localEnd.value = getLocalizedDayJs(timeEntryDefaultValues.end).format();
-    show.value = false;
+    if (saving.value) return;
+    saving.value = true;
+    saveError.value = '';
+    try {
+        await props.createTimeEntry({ ...timeEntry.value });
+        timeEntry.value = { ...timeEntryDefaultValues };
+        localStart.value = getLocalizedDayJs(timeEntryDefaultValues.start).format();
+        localEnd.value = getLocalizedDayJs(timeEntryDefaultValues.end).format();
+        show.value = false;
+    } catch (cause) {
+        const error = cause as {
+            response?: { data?: { message?: string; errors?: Record<string, string[]> } };
+        };
+        saveError.value =
+            Object.values(error.response?.data?.errors ?? {})
+                .flat()
+                .join(' ') ||
+            error.response?.data?.message ||
+            'Could not save the time entry. Please try again.';
+    } finally {
+        saving.value = false;
+    }
 }
 
 const billableProxy = computed({
@@ -136,6 +170,7 @@ const billableProxy = computed({
         </template>
 
         <template #content>
+            <p v-if="saveError" role="alert" class="text-sm text-red-500 pb-3">{{ saveError }}</p>
             <div class="sm:flex items-end space-y-2 sm:space-y-0 sm:space-x-4">
                 <div class="flex-1">
                     <TextInput
