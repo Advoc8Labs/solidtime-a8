@@ -341,6 +341,11 @@ function commitEdit(): boolean {
 function onEditKeydown(event: KeyboardEvent) {
     if (!editing.value) return;
     const { row, col } = editing.value;
+    // The input sits inside the cell, so keys must not bubble to onCellKeydown: once the edit
+    // is committed `editing` is null there and Enter/Tab would reopen the editor or move twice.
+    if (event.key === 'Enter' || event.key === 'Tab' || event.key === 'Escape') {
+        event.stopPropagation();
+    }
     if (event.key === 'Enter') {
         event.preventDefault();
         commitEdit();
@@ -353,7 +358,6 @@ function onEditKeydown(event: KeyboardEvent) {
         move(0, event.shiftKey ? -1 : 1, false);
     } else if (event.key === 'Escape') {
         event.preventDefault();
-        event.stopPropagation();
         cancelEdit();
     }
 }

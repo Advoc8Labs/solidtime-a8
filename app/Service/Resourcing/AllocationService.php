@@ -237,10 +237,10 @@ class AllocationService
         DB::transaction(function () use ($allocation): void {
             $current = $this->weeksOf([$allocation->getKey()])[$allocation->getKey()] ?? [];
             $firstWeek = array_key_first($current);
-            $lastWeek = array_key_last($current);
-            if ($firstWeek === null || $lastWeek === null) {
+            if ($firstWeek === null) {
                 return;
             }
+            $lastWeek = (string) array_key_last($current);
             $weekKeys = $this->weekService->weekKeysBetween(Carbon::parse($firstWeek, 'UTC'), Carbon::parse($lastWeek, 'UTC'));
             $this->replaceWeeks([$allocation->getKey() => $this->weekService->evenSplitOverWeeks(array_sum($current), $weekKeys)]);
         });

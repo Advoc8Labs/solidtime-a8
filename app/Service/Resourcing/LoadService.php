@@ -38,7 +38,7 @@ class LoadService
             return [];
         }
         sort($weekKeys);
-        $memberIds = $memberList->map(fn (Member $member): string => $member->getKey())->values()->all();
+        $memberIds = array_values($memberList->map(fn (Member $member): string => $member->getKey())->all());
 
         $planned = $this->plannedSeconds($memberIds, $weekKeys[0], $weekKeys[count($weekKeys) - 1]);
         $unplanned = $this->trackedSeconds($memberList, $weekKeys, null);

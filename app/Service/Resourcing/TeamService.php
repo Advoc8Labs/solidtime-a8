@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace App\Service\Resourcing;
 
 use App\Enums\PlanStatus;
+use App\Models\AllocationWeek;
 use App\Models\Member;
 use App\Models\Organization;
 use App\Models\ProjectAllocation;
 use App\Service\Dto\Resourcing\TeamFiltersDto;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 
@@ -122,7 +123,8 @@ class TeamService
     {
         $firstWeek = $weekKeys[0];
         $lastWeek = $weekKeys[count($weekKeys) - 1];
-        $weeksInRange = function (HasMany|Builder $query) use ($firstWeek, $lastWeek): void {
+        $weeksInRange = function (Builder|Relation $query) use ($firstWeek, $lastWeek): void {
+            /** @var Builder<AllocationWeek> $query */
             $query->where('week_start', '>=', $firstWeek)
                 ->where('week_start', '<=', $lastWeek)
                 ->where('seconds', '>', 0);

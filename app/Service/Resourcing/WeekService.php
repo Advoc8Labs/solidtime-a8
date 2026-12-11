@@ -109,7 +109,7 @@ class WeekService
         $split = array_fill(0, $weeks, $perWeek);
         $split[$weeks - 1] = $seconds - $perWeek * ($weeks - 1);
 
-        return $split;
+        return array_values($split);
     }
 
     /**

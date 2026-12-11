@@ -5,32 +5,19 @@ declare(strict_types=1);
 namespace App\Http\Resources\V1\Resourcing;
 
 use App\Http\Resources\V1\BaseResource;
+use App\Service\Dto\Resourcing\TeamViewDto;
 use App\Service\Resourcing\TeamService;
 use Illuminate\Http\Request;
 
 /**
  * The Team view: people × weeks, sorted most free first, with the visible weeks and the unassigned roles.
  *
- * @phpstan-import-type TeamPerson from TeamService
  * @phpstan-import-type TeamUnassignedRole from TeamService
  *
- * @property list<TeamPerson> $resource
+ * @property TeamViewDto $resource
  */
 class TeamResource extends BaseResource
 {
-    /**
-     * @param  list<TeamPerson>  $people
-     * @param  list<string>  $weekKeys
-     * @param  list<TeamUnassignedRole>  $unassignedRoles
-     */
-    public function __construct(
-        array $people,
-        private readonly array $weekKeys,
-        private readonly array $unassignedRoles,
-    ) {
-        parent::__construct($people);
-    }
-
     /**
      * Transform the resource into an array.
      *
@@ -39,7 +26,7 @@ class TeamResource extends BaseResource
     public function toArray(Request $request): array
     {
         $people = [];
-        foreach ($this->resource as $person) {
+        foreach ($this->resource->people as $person) {
             $people[] = [
                 'member_id' => $person['member_id'],
                 'name' => $person['name'],
@@ -68,9 +55,9 @@ class TeamResource extends BaseResource
     {
         return [
             /** Visible weeks (mondays, Y-m-d) */
-            'weeks' => $this->weekKeys,
+            'weeks' => $this->resource->weekKeys,
             /** Role-only lines with planned time in the visible weeks */
-            'unassigned_roles' => $this->unassignedRoles,
+            'unassigned_roles' => $this->resource->unassignedRoles,
         ];
     }
 }

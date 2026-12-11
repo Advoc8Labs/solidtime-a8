@@ -8,6 +8,7 @@ use App\Http\Requests\V1\Resourcing\TeamIndexRequest;
 use App\Http\Resources\V1\Resourcing\TeamResource;
 use App\Models\Organization;
 use App\Service\Dto\Resourcing\TeamFiltersDto;
+use App\Service\Dto\Resourcing\TeamViewDto;
 use App\Service\Resourcing\TeamService;
 use App\Service\Resourcing\WeekService;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -42,11 +43,11 @@ class TeamController extends ResourcingController
             minFreeSeconds: $request->getMinFreeSeconds(),
         );
 
-        return new TeamResource(
-            $teamService->people($organization, $viewer, $weekKeys, $filters),
-            $weekKeys,
-            $teamService->unassignedRoles($organization, $viewer, $weekKeys, $filters),
-        );
+        return new TeamResource(new TeamViewDto(
+            people: $teamService->people($organization, $viewer, $weekKeys, $filters),
+            weekKeys: $weekKeys,
+            unassignedRoles: $teamService->unassignedRoles($organization, $viewer, $weekKeys, $filters),
+        ));
     }
 
     /**

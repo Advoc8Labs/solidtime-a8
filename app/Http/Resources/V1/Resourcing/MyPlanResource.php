@@ -64,13 +64,13 @@ class MyPlanResource extends BaseResource
         }
 
         return [
-            /** @var string $week_start Monday of the week (Y-m-d) */
+            /** Monday of the week (Y-m-d) */
             'week_start' => $this->resource->weekStart,
-            /** @var int $capacity_seconds Capacity of the member in the week */
+            /** Capacity of the member in the week */
             'capacity_seconds' => $this->resource->capacitySeconds,
             /** Plan lines of the member with planned time in the week, most time left first */
             'lines' => $lines,
-            /** @var int $unplanned_logged_seconds Tracked seconds in the week on projects without a line in the week, or without a project */
+            /** Tracked seconds in the week on projects without a line in the week, or without a project */
             'unplanned_logged_seconds' => $this->resource->unplannedLoggedSeconds,
             /** The next weeks: planned time over all lines and capacity */
             'coming_up' => $comingUp,

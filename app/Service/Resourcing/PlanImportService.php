@@ -409,7 +409,7 @@ class PlanImportService
             // Numeric: 1/4/2027 (mdy) or 4/1/2027 (dmy), the year is optional
             [$first, $second] = [(int) $matches[1], (int) $matches[2]];
             [$month, $day] = $dateFormat === self::DATE_FORMAT_DMY ? [$second, $first] : [$first, $second];
-            $year = isset($matches[3]) && $matches[3] !== '' ? $this->fullYear($matches[3]) : null;
+            $year = isset($matches[3]) ? $this->fullYear($matches[3]) : null;
             if ($month > 12) {
                 return ['error' => sprintf('"%s" is not a valid date as %s. Check the date format.', trim($header), $dateFormat === self::DATE_FORMAT_DMY ? 'day/month/year' : 'month/day/year')];
             }
@@ -417,12 +417,12 @@ class PlanImportService
             // Jan 4, Jan 4 2027, January 4, 2027, Jan-4-27
             $month = $this->monthNumber($matches[1]);
             $day = (int) $matches[2];
-            $year = isset($matches[3]) && $matches[3] !== '' ? $this->fullYear($matches[3]) : null;
+            $year = isset($matches[3]) ? $this->fullYear($matches[3]) : null;
         } elseif (preg_match('/^(\d{1,2})(?:st|nd|rd|th)?[\s\-\/]?([a-z]{3,9})\.?(?:,?[\s\-\/]+(\d{4}|\d{2}))?$/u', $text, $matches) === 1) {
             // 4 Jan, 4 Jan 2027, 4-Jan-27
             $day = (int) $matches[1];
             $month = $this->monthNumber($matches[2]);
-            $year = isset($matches[3]) && $matches[3] !== '' ? $this->fullYear($matches[3]) : null;
+            $year = isset($matches[3]) ? $this->fullYear($matches[3]) : null;
         } else {
             return null;
         }
@@ -551,7 +551,7 @@ class PlanImportService
                 $project->save();
             }
 
-            return array_values(array_map('strval', array_keys($touched)));
+            return array_map('strval', array_keys($touched));
         });
     }
 

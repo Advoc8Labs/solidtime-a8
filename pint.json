@@ -6,5 +6,8 @@
         "strict_param": true,
         "no_unused_imports": true,
         "void_return": true
-    }
+    },
+    "exclude": [
+        "docker"
+    ]
 }
