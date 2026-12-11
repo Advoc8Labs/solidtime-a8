@@ -332,17 +332,18 @@ class PlanTrackingEndpointTest extends ApiEndpointTestAbstract
             ->withWeeks(Carbon::parse('2026-12-21'), 1, 8 * self::HOUR)->create();
         PlanVersion::factory()->forProject($smallProject)->create();
         PlanVersion::factory()->forProject($bigProject)->create();
+        // The versions above have empty snapshots, so compare with the live plan to see every line
         Passport::actingAs($data->user);
         // Warm up caches of the first request (permissions, membership)
-        $this->getJson($this->url($data->organization, $smallProject));
+        $this->getJson($this->url($data->organization, $smallProject, 'live'));
 
         // Act
         DB::flushQueryLog();
         DB::enableQueryLog();
-        $smallResponse = $this->getJson($this->url($data->organization, $smallProject));
+        $smallResponse = $this->getJson($this->url($data->organization, $smallProject, 'live'));
         $smallQueries = count(DB::getQueryLog());
         DB::flushQueryLog();
-        $bigResponse = $this->getJson($this->url($data->organization, $bigProject));
+        $bigResponse = $this->getJson($this->url($data->organization, $bigProject, 'live'));
         $bigQueries = count(DB::getQueryLog());
         DB::disableQueryLog();
 
