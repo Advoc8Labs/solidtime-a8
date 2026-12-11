@@ -233,6 +233,7 @@ class UtilizationService
         $lastWeek = $weekKeys[count($weekKeys) - 1];
 
         $capacities = $this->capacityService->capacitiesFor($members, $weekKeys);
+        /** @var array<string, array<string, array{capacity: int, planned_billable: int, actual_billable: int}>> $result */
         $result = [];
         foreach ($memberIds as $memberId) {
             foreach ($weekKeys as $weekKey) {
@@ -248,7 +249,12 @@ class UtilizationService
             if ($row['is_tentative'] || $row['is_internal'] || ! $row['is_billable'] || ! isset($wantedWeeks[$row['week_key']])) {
                 continue;
             }
-            $result[$row['member_id']][$row['week_key']]['planned_billable'] += $row['seconds'];
+            if (! isset($result[$row['member_id']][$row['week_key']])) {
+                continue;
+            }
+            $figures = $result[$row['member_id']][$row['week_key']];
+            $figures['planned_billable'] += $row['seconds'];
+            $result[$row['member_id']][$row['week_key']] = $figures;
         }
 
         $rangeStart = Carbon::parse($firstWeek, 'UTC');
@@ -257,7 +263,12 @@ class UtilizationService
             if ($row['category'] !== self::CATEGORY_BILLABLE || ! isset($wantedWeeks[$row['week_key']])) {
                 continue;
             }
-            $result[$row['member_id']][$row['week_key']]['actual_billable'] += $row['seconds'];
+            if (! isset($result[$row['member_id']][$row['week_key']])) {
+                continue;
+            }
+            $figures = $result[$row['member_id']][$row['week_key']];
+            $figures['actual_billable'] += $row['seconds'];
+            $result[$row['member_id']][$row['week_key']] = $figures;
         }
 
         return $result;

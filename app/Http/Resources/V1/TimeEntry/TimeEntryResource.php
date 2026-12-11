@@ -35,7 +35,7 @@ class TimeEntryResource extends BaseResource
             'duration' => (int) $this->resource->getDuration()?->totalSeconds,
             /** @var string|null $description Description of time entry */
             'description' => $this->resource->description,
-            /** @var string|null $notes Notes of time entry (longer free text) */
+            /** Notes of time entry (longer free text) */
             'notes' => $this->resource->notes,
             /** ID of task */
             'task_id' => $this->resource->task_id,
