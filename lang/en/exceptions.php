@@ -23,6 +23,8 @@ use App\Exceptions\Api\ThisPlaceholderCanNotBeInvitedUseTheMergeToolInsteadExcep
 use App\Exceptions\Api\TimeEntryCanNotBeRestartedApiException;
 use App\Exceptions\Api\TimeEntryMemberCanNotBeChangedWhileRunningApiException;
 use App\Exceptions\Api\TimeEntryStillRunningApiException;
+use App\Exceptions\Api\TimesheetDayHasRunningTimeEntryApiException;
+use App\Exceptions\Api\TimesheetDayLockedApiException;
 use App\Exceptions\Api\UserIsAlreadyMemberOfOrganizationApiException;
 use App\Exceptions\Api\UserIsAlreadyMemberOfProjectApiException;
 use App\Exceptions\Api\UserNotPlaceholderApiException;
@@ -57,6 +59,8 @@ return [
         InvitationForTheEmailAlreadyExistsApiException::KEY => 'The email has already been invited to the organization. Please wait for the user to accept the invitation or resend the invitation email.',
         OverlappingTimeEntryApiException::KEY => 'Overlapping time entries are not allowed.',
         UserResendEmailVerificationNoPendingEmailApiException::KEY => 'Resend email not possible, no pending email.',
+        TimesheetDayLockedApiException::KEY => 'This day is submitted or approved in the timesheet. Withdraw it, or ask the approver to return it, before changing its time.',
+        TimesheetDayHasRunningTimeEntryApiException::KEY => 'Stop the running timer before submitting the day it started on.',
     ],
     'unknown_error_in_admin_panel' => 'An unknown error occurred. Please check the logs.',
 ];

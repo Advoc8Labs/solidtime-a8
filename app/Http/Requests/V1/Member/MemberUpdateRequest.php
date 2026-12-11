@@ -27,7 +27,7 @@ class MemberUpdateRequest extends BaseFormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, array<string|ValidationRule|\Illuminate\Contracts\Validation\Rule>>
+     * @return array<string, array<string|ValidationRule|\Illuminate\Contracts\Validation\Rule|\Closure>>
      */
     public function rules(): array
     {
@@ -99,6 +99,32 @@ class MemberUpdateRequest extends BaseFormRequest
                 ],
                 $this->availableUntilOrderRules()
             ),
+            // Member who approves this member's timesheet, null for nobody. Has to be another member of the organization, not a placeholder.
+            'timesheet_approver_member_id' => [
+                'nullable',
+                'string',
+                'uuid',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (! is_string($value)) {
+                        return;
+                    }
+                    $member = $this->route('member');
+                    if ($member instanceof Member && $member->getKey() === $value) {
+                        $fail('A member can not approve their own timesheet.');
+
+                        return;
+                    }
+                    /** @var Member|null $approver */
+                    $approver = Member::query()
+                        ->where('organization_id', $this->organization->getKey())
+                        ->whereKey($value)
+                        ->with('user')
+                        ->first();
+                    if ($approver === null || $approver->user->is_placeholder) {
+                        $fail('The approver has to be a member of the organization.');
+                    }
+                },
+            ],
         ];
     }
 
@@ -173,6 +199,13 @@ class MemberUpdateRequest extends BaseFormRequest
             fn (Weekday $day): string => $day->value,
             array_filter(Weekday::cases(), fn (Weekday $day): bool => in_array($day, $selected, true))
         ));
+    }
+
+    public function getTimesheetApproverMemberId(): ?string
+    {
+        $input = $this->input('timesheet_approver_member_id');
+
+        return is_string($input) ? $input : null;
     }
 
     public function getCostRate(): ?int

@@ -12,6 +12,7 @@ use App\Exceptions\Api\PdfRendererIsNotConfiguredException;
 use App\Exceptions\Api\TimeEntryCanNotBeRestartedApiException;
 use App\Exceptions\Api\TimeEntryMemberCanNotBeChangedWhileRunningApiException;
 use App\Exceptions\Api\TimeEntryStillRunningApiException;
+use App\Exceptions\Api\TimesheetDayLockedApiException;
 use App\Http\Requests\V1\TimeEntry\TimeEntryAggregateExportRequest;
 use App\Http\Requests\V1\TimeEntry\TimeEntryAggregateRequest;
 use App\Http\Requests\V1\TimeEntry\TimeEntryDestroyMultipleRequest;
@@ -37,6 +38,7 @@ use App\Service\ReportExport\TimeEntriesReportExport;
 use App\Service\TimeEntryAggregationService;
 use App\Service\TimeEntryFilter;
 use App\Service\TimeEntryService;
+use App\Service\Timesheet\TimesheetService;
 use App\Service\TimezoneService;
 use Gotenberg\Exceptions\GotenbergApiErrored;
 use Gotenberg\Exceptions\NoOutputFileInResponse;
@@ -602,6 +604,7 @@ class TimeEntryController extends Controller
      *
      * @throws AuthorizationException
      * @throws TimeEntryStillRunningApiException
+     * @throws TimesheetDayLockedApiException
      *
      * @operationId createTimeEntry
      */
@@ -628,6 +631,7 @@ class TimeEntryController extends Controller
 
     /**
      * @throws TimeEntryStillRunningApiException
+     * @throws TimesheetDayLockedApiException
      */
     private function storeTimeEntry(Organization $organization, Member $member, TimeEntryStoreRequest $request): JsonResource
     {
@@ -640,6 +644,8 @@ class TimeEntryController extends Controller
         $start = Carbon::parse($request->input('start'));
         $end = $request->input('end') !== null ? Carbon::parse($request->input('end')) : null;
         $this->assertNoOverlap($organization, $member, $start, $end);
+        // Fork: submitted and approved timesheet days are locked
+        app(TimesheetService::class)->assertUnlocked($member, $start);
 
         $project = $request->input('project_id') !== null ? Project::findOrFail((string) $request->input('project_id')) : null;
         $client = $project?->client;
@@ -673,7 +679,7 @@ class TimeEntryController extends Controller
      *
      * To stop a running timer, set `end` to the stop time (UTC). Times the user gives in their own timezone must be converted to UTC first.
      *
-     * @throws AuthorizationException|TimeEntryCanNotBeRestartedApiException|TimeEntryMemberCanNotBeChangedWhileRunningApiException
+     * @throws AuthorizationException|TimeEntryCanNotBeRestartedApiException|TimeEntryMemberCanNotBeChangedWhileRunningApiException|TimesheetDayLockedApiException
      *
      * @operationId updateTimeEntry
      */
@@ -698,6 +704,9 @@ class TimeEntryController extends Controller
         $effectiveStart = $request->has('start') ? Carbon::parse($request->input('start')) : $timeEntry->start;
         $effectiveEnd = $request->has('end') ? ($request->input('end') !== null ? Carbon::parse($request->input('end')) : null) : $timeEntry->end;
         $this->assertNoOverlap($organization, $effectiveMember, $effectiveStart, $effectiveEnd, $timeEntry);
+        // Fork: submitted and approved timesheet days are locked, both where the entry is and where it would move to
+        app(TimesheetService::class)->assertUnlocked($timeEntry->member, $timeEntry->start);
+        app(TimesheetService::class)->assertUnlocked($effectiveMember, $effectiveStart);
 
         // The new member could already have a running time entry
         if ($effectiveEnd === null && $newMember !== null && $newMember->getKey() !== $timeEntry->member_id) {
@@ -845,6 +854,14 @@ class TimeEntryController extends Controller
 
                 continue;
             }
+            // Fork: submitted and approved timesheet days are locked
+            $timesheetService = app(TimesheetService::class);
+            if ($timesheetService->isTimeEntryLocked($timeEntry)
+                || ($newMember !== null && $timesheetService->isLockedAt($newMember, $timeEntry->start))) {
+                $error->push($id);
+
+                continue;
+            }
             $oldProject = $timeEntry->project;
             $oldTask = $timeEntry->task;
             $wasBillable = $timeEntry->billable;
@@ -893,6 +910,7 @@ class TimeEntryController extends Controller
      * Delete time entry
      *
      * @throws AuthorizationException
+     * @throws TimesheetDayLockedApiException
      *
      * @operationId deleteTimeEntry
      */
@@ -904,6 +922,8 @@ class TimeEntryController extends Controller
         } else {
             $this->checkPermission($organization, 'time-entries:delete:all', $timeEntry);
         }
+        // Fork: submitted and approved timesheet days are locked
+        app(TimesheetService::class)->assertUnlocked($timeEntry->member, $timeEntry->start);
 
         $project = $timeEntry->project;
         $task = $timeEntry->task;
@@ -962,6 +982,12 @@ class TimeEntryController extends Controller
 
                 continue;
 
+            }
+            // Fork: submitted and approved timesheet days are locked
+            if (app(TimesheetService::class)->isTimeEntryLocked($timeEntry)) {
+                $error->push($id);
+
+                continue;
             }
 
             $project = $timeEntry->project;

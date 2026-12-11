@@ -19,6 +19,7 @@ use App\Models\ProjectMember;
 use App\Models\Tag;
 use App\Models\Task;
 use App\Models\TimeEntry;
+use App\Models\TimesheetDay;
 use App\Models\User;
 use App\Service\AuthenticationContract;
 use App\Service\BillingContract;
@@ -84,6 +85,7 @@ class AppServiceProvider extends ServiceProvider
             'tag' => Tag::class,
             'task' => Task::class,
             'time-entry' => TimeEntry::class,
+            'timesheet-day' => TimesheetDay::class,
             'user' => User::class,
         ]);
         Model::unguard();

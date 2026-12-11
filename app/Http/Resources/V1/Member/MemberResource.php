@@ -62,6 +62,8 @@ class MemberResource extends BaseResource
             'available_from' => $this->formatDate($this->resource->available_from),
             /** Last day the member is available (format: Y-m-d), null means no limit */
             'available_until' => $this->formatDate($this->resource->available_until),
+            /** ID of the member who approves this member's timesheet, null for nobody */
+            'timesheet_approver_member_id' => $this->resource->timesheet_approver_member_id,
         ];
         if ($this->showCostRate) {
             /** Cost rate in cents per hour, only included with the resourcing:view-costs permission */
