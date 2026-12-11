@@ -127,13 +127,13 @@ class PlanImportEndpointTest extends ApiEndpointTestAbstract
         $response->assertJsonPath('data.weeks', ['2027-02-01', '2027-02-08']);
     }
 
-    public function test_preview_rejects_files_over_one_megabyte(): void
+    public function test_preview_rejects_files_over_five_megabytes(): void
     {
         // Arrange
         $data = $this->createUserWithRole(Role::Manager);
         $project = $this->project($data->organization);
         Passport::actingAs($data->user);
-        $file = UploadedFile::fake()->create('sheet.csv', 1025, 'text/csv');
+        $file = UploadedFile::fake()->create('sheet.csv', 5121, 'text/csv');
 
         // Act
         $response = $this->post(route('api.v1.resourcing.plan.import.preview', [$data->organization->getKey(), $project->getKey()]), [
@@ -145,7 +145,7 @@ class PlanImportEndpointTest extends ApiEndpointTestAbstract
         $response->assertJsonValidationErrors(['file']);
     }
 
-    public function test_preview_rejects_csv_text_over_one_megabyte(): void
+    public function test_preview_rejects_csv_text_over_five_megabytes(): void
     {
         // Arrange
         $data = $this->createUserWithRole(Role::Manager);
