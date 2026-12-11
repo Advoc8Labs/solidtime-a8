@@ -137,6 +137,22 @@ export type UpdateAllocationBody = ZodiosBodyByAlias<SolidTimeApi, 'updateAlloca
 export type ShiftAllocationBody = ZodiosBodyByAlias<SolidTimeApi, 'shiftAllocation'>;
 export type StretchAllocationBody = ZodiosBodyByAlias<SolidTimeApi, 'stretchAllocation'>;
 export type SplitAllocationBody = ZodiosBodyByAlias<SolidTimeApi, 'splitAllocation'>;
+export type ProjectPlanTrackingResponse = ZodiosResponseByAlias<
+    SolidTimeApi,
+    'getProjectPlanTracking'
+>;
+export type ProjectPlanTracking = ProjectPlanTrackingResponse['data'];
+export type PlanTrackingCompare = ProjectPlanTracking['compare'];
+export type PlanTrackingStatus = ProjectPlanTracking['status'];
+export type PlanTrackingKpis = ProjectPlanTracking['kpis'];
+export type PlanTrackingAttentionItem = ProjectPlanTracking['attention'][0];
+export type PlanTrackingAttentionType = PlanTrackingAttentionItem['type'];
+export type PlanTrackingFix = PlanTrackingAttentionItem['fix'];
+export type PlanTrackingFixAction = PlanTrackingFix['action'];
+export type PlanTrackingWeek = ProjectPlanTracking['weeks'][0];
+export type PlanTrackingPerson = ProjectPlanTracking['people'][0];
+export type PlanTrackingPersonStatus = PlanTrackingPerson['status'];
+export type PlanTrackingMoney = NonNullable<ProjectPlanTracking['money']>;
 
 export type GoalIndexResponse = ZodiosResponseByAlias<SolidTimeApi, 'getGoals'>;
 export type Goal = GoalIndexResponse['data'][0];

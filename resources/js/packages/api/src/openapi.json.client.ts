@@ -718,6 +718,118 @@ const PlanResource = z
         unsaved_change_count: z.union([z.number().int(), z.null()]),
     })
     .passthrough();
+const PlanTrackingResource = z
+    .object({
+        project: PlanProjectResource,
+        compare: z.enum(['latest', 'baseline', 'live']),
+        compared_to: z.enum(['latest', 'baseline', 'live']),
+        version: z.union([
+            z
+                .object({
+                    id: z.string(),
+                    number: z.number().int(),
+                    kind: z.enum(['baseline', 'change']),
+                    reason: z.union([z.string(), z.null()]),
+                    client_signoff: z.enum(['not_needed', 'pending', 'approved']),
+                    created_at: z.union([z.string(), z.null()]),
+                })
+                .passthrough(),
+            z.null(),
+        ]),
+        has_baseline: z.boolean(),
+        current_week: z.string(),
+        status: z.enum(['not_started', 'over_budget', 'behind', 'ahead', 'on_track']),
+        sentence: z.string(),
+        kpis: z
+            .object({
+                plan_to_date_seconds: z.number().int(),
+                actual_to_date_seconds: z.number().int(),
+                total_plan_seconds: z.number().int(),
+                remaining_seconds: z.number().int(),
+                projected_finish_seconds: z.number().int(),
+            })
+            .passthrough(),
+        attention: z.array(
+            z
+                .object({
+                    type: z.enum([
+                        'over_capacity',
+                        'unplanned_time',
+                        'under_burn',
+                        'past_end',
+                        'unassigned_role',
+                        'leave_conflict',
+                    ]),
+                    allocation_id: z.union([z.string(), z.null()]),
+                    member_id: z.union([z.string(), z.null()]),
+                    member_name: z.union([z.string(), z.null()]),
+                    role_label: z.union([z.string(), z.null()]),
+                    weeks: z.array(z.string()),
+                    detail: z.string(),
+                    fix: z
+                        .object({
+                            action: z.enum([
+                                'upsert_cells',
+                                'create_allocation',
+                                'open_row_menu',
+                                'stretch',
+                                'find_someone',
+                            ]),
+                            params: z.record(z.unknown()),
+                        })
+                        .passthrough(),
+                })
+                .passthrough()
+        ),
+        weeks: z.array(
+            z
+                .object({
+                    week_start: z.string(),
+                    planned_seconds: z.number().int(),
+                    actual_seconds: z.number().int(),
+                    baseline_seconds: z.number().int().optional(),
+                })
+                .passthrough()
+        ),
+        people: z.array(
+            z
+                .object({
+                    allocation_id: z.union([z.string(), z.null()]),
+                    member_id: z.union([z.string(), z.null()]),
+                    name: z.string(),
+                    role_label: z.union([z.string(), z.null()]),
+                    planned_total: z.number().int(),
+                    planned_to_date: z.number().int(),
+                    actual_to_date: z.number().int(),
+                    variance: z.number().int(),
+                    status: z.enum([
+                        'not_started',
+                        'over_budget',
+                        'behind',
+                        'ahead',
+                        'on_track',
+                        'unplanned',
+                    ]),
+                    planned_billable: z.number().int().optional(),
+                    actual_billable: z.number().int().optional(),
+                    planned_cost: z.number().int().optional(),
+                    actual_cost: z.number().int().optional(),
+                })
+                .passthrough()
+        ),
+        money: z
+            .object({
+                planned_billable: z.number().int(),
+                actual_billable: z.number().int(),
+                planned_cost: z.number().int(),
+                actual_cost: z.number().int(),
+                margin: z.number().int(),
+                planned_margin: z.number().int(),
+            })
+            .passthrough()
+            .optional(),
+    })
+    .passthrough();
 const PlanUpdateRequest = z
     .object({
         starts_on: z.union([z.string(), z.null()]),
@@ -1172,6 +1284,7 @@ export const schemas = {
     PlanLineResource,
     PlanMemberWeek,
     PlanResource,
+    PlanTrackingResource,
     PlanUpdateRequest,
     PlanCellsRequest,
     PlanShiftRequest,
@@ -4513,6 +4626,54 @@ the download endpoint to get the download URL once the export is completed.`,
             },
         ],
         response: z.object({ data: z.array(PlanLineResource) }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/projects/:project/plan/tracking',
+        alias: 'getProjectPlanTracking',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'project',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'compare',
+                type: 'Query',
+                schema: z.union([z.enum(['latest', 'baseline', 'live']), z.null()]).optional(),
+            },
+        ],
+        response: z.object({ data: PlanTrackingResource }).passthrough(),
         errors: [
             {
                 status: 401,

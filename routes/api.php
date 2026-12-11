@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\V1\Resourcing\AllocationController;
 use App\Http\Controllers\Api\V1\Resourcing\HolidayController;
 use App\Http\Controllers\Api\V1\Resourcing\MemberLeaveController;
 use App\Http\Controllers\Api\V1\Resourcing\PlanController;
+use App\Http\Controllers\Api\V1\Resourcing\PlanTrackingController;
 use App\Http\Controllers\Api\V1\TagController;
 use App\Http\Controllers\Api\V1\TaskController;
 use App\Http\Controllers\Api\V1\TimeEntryController;
@@ -161,6 +162,7 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::post('/allocations/{allocation}/stretch', [AllocationController::class, 'stretch'])->name('allocations.stretch')->middleware('check-organization-blocked');
             Route::post('/allocations/{allocation}/spread', [AllocationController::class, 'spread'])->name('allocations.spread')->middleware('check-organization-blocked');
             Route::post('/allocations/{allocation}/split', [AllocationController::class, 'split'])->name('allocations.split')->middleware('check-organization-blocked');
+            Route::get('/projects/{project}/plan/tracking', [PlanTrackingController::class, 'show'])->name('plan.tracking');
         });
 
         // Chart routes

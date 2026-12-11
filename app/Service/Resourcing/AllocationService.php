@@ -336,7 +336,38 @@ class AllocationService
      */
     public function billRates(Organization $organization, Project $project, Collection $allocations): array
     {
-        $memberIds = $allocations->pluck('member_id')->filter()->unique()->values()->all();
+        $members = [];
+        foreach ($allocations as $allocation) {
+            if ($allocation->member !== null) {
+                $members[] = $allocation->member;
+            }
+        }
+        $memberRates = $this->billRatesOfMembers($organization, $project, $members);
+
+        $rates = [];
+        foreach ($allocations as $allocation) {
+            $member = $allocation->member;
+            $rates[$allocation->getKey()] = $member === null ? null : ($memberRates[$member->getKey()] ?? null);
+        }
+
+        return $rates;
+    }
+
+    /**
+     * Billable rate of each member on the project, with the same precedence as time entries:
+     * project member, project, member, organization. Null if the project is not billable. Needs at most one query.
+     *
+     * @param  iterable<Member>  $members
+     * @return array<string, int|null> Keyed by member ID
+     */
+    public function billRatesOfMembers(Organization $organization, Project $project, iterable $members): array
+    {
+        /** @var array<string, Member> $memberList */
+        $memberList = [];
+        foreach ($members as $member) {
+            $memberList[$member->getKey()] = $member;
+        }
+        $memberIds = array_keys($memberList);
         $projectMemberRates = count($memberIds) === 0 ? [] : ProjectMember::query()
             ->whereBelongsTo($project, 'project')
             ->whereIn('member_id', $memberIds)
@@ -344,14 +375,13 @@ class AllocationService
             ->all();
 
         $rates = [];
-        foreach ($allocations as $allocation) {
-            $member = $allocation->member;
-            if (! $project->is_billable || $member === null) {
-                $rates[$allocation->getKey()] = null;
+        foreach ($memberList as $memberId => $member) {
+            if (! $project->is_billable) {
+                $rates[$memberId] = null;
 
                 continue;
             }
-            $rates[$allocation->getKey()] = $projectMemberRates[$member->getKey()]
+            $rates[$memberId] = $projectMemberRates[$memberId]
                 ?? $project->billable_rate
                 ?? $member->billable_rate
                 ?? $organization->billable_rate;
