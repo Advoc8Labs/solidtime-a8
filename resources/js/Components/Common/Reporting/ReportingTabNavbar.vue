@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
-import { canViewReport } from '@/utils/permissions';
+import { canViewAllUtilization, canViewOwnUtilization, canViewReport } from '@/utils/permissions';
 import { computed } from 'vue';
 import { TabBar, TabBarItem } from '@/packages/ui/src';
 
 const props = defineProps<{
-    active: 'reporting' | 'detailed' | 'shared';
+    active: 'reporting' | 'detailed' | 'shared' | 'utilization';
 }>();
 
 const showSharedReports = computed(() => canViewReport());
+const showUtilization = computed(() => canViewAllUtilization() || canViewOwnUtilization());
 
 const tabs = computed(() => {
     const items = [
@@ -20,6 +21,13 @@ const tabs = computed(() => {
             value: 'shared',
             label: 'Shared',
             href: route('reporting.shared'),
+        });
+    }
+    if (showUtilization.value) {
+        items.push({
+            value: 'utilization',
+            label: 'Utilization',
+            href: route('reporting.utilization'),
         });
     }
     return items;
