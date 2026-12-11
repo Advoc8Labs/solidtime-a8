@@ -64,6 +64,7 @@ const range = ref<WeekRange>(
 // Filters exclude people. "My projects" is on by default, but off when the page is opened with a search.
 const filters = reactive<TeamFilters>({
     mine: urlSearch.mine ?? !urlHasSearch,
+    placeholders: true,
     type: null,
     department: null,
 });
@@ -223,6 +224,14 @@ function openBooking(person: TeamPerson, monday: string, freeHours: number) {
                         name="teamFilterMine"
                         class="rounded border-input-border bg-transparent text-accent-500 focus:ring-ring" />
                     My projects
+                </label>
+                <label class="flex items-center gap-2 text-text-primary">
+                    <input
+                        v-model="filters.placeholders"
+                        type="checkbox"
+                        name="teamFilterPlaceholders"
+                        class="rounded border-input-border bg-transparent text-accent-500 focus:ring-ring" />
+                    Placeholders
                 </label>
                 <Select v-model="typeValue">
                     <SelectTrigger size="sm" class="w-36" aria-label="Type">

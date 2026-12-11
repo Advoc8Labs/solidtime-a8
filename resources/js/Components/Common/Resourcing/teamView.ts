@@ -219,6 +219,8 @@ export type TeamSearch = {
 
 export type TeamFilters = {
     mine: boolean;
+    /** Placeholder members (people without an account, often freelancers and crew) */
+    placeholders: boolean;
     type: MemberEmploymentType | null;
     department: string | null;
 };
@@ -250,6 +252,7 @@ export function buildTeamQuery(
         from: range.from,
         to: range.to,
         mine: filters.mine ? 'true' : 'false',
+        include_placeholders: filters.placeholders ? 'true' : 'false',
     };
     if (filters.type !== null) {
         query.type = filters.type;

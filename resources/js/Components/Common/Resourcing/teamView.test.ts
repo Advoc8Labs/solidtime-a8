@@ -174,13 +174,14 @@ describe('search and match highlighting', () => {
         expect(
             buildTeamQuery(
                 { from: '2027-01-04', to: '2027-02-01' },
-                { mine: false, type: 'freelance', department: ' Studio ' },
+                { mine: false, placeholders: false, type: 'freelance', department: ' Studio ' },
                 { role: ' Designer ', hoursPerWeek: 15 }
             )
         ).toEqual({
             from: '2027-01-04',
             to: '2027-02-01',
             mine: 'false',
+            include_placeholders: 'false',
             type: 'freelance',
             department: 'Studio',
             role: 'Designer',
@@ -189,10 +190,15 @@ describe('search and match highlighting', () => {
         expect(
             buildTeamQuery(
                 { from: '2027-01-04', to: '2027-02-01' },
-                { mine: true, type: null, department: null },
+                { mine: true, placeholders: true, type: null, department: null },
                 { role: '', hoursPerWeek: null }
             )
-        ).toEqual({ from: '2027-01-04', to: '2027-02-01', mine: 'true' });
+        ).toEqual({
+            from: '2027-01-04',
+            to: '2027-02-01',
+            mine: 'true',
+            include_placeholders: 'true',
+        });
     });
 
     it('highlights matches and dims the others only while searching', () => {
