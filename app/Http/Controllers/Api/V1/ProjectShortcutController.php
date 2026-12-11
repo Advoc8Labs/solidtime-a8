@@ -9,6 +9,7 @@ use App\Http\Resources\V1\ProjectShortcut\ProjectShortcutsResource;
 use App\Models\Organization;
 use App\Models\PinnedProject;
 use App\Models\Project;
+use App\Service\Dto\ProjectShortcutsDto;
 use App\Service\ProjectShortcutService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
@@ -96,9 +97,9 @@ class ProjectShortcutController extends Controller
     {
         $member = $this->member($organization);
 
-        return new ProjectShortcutsResource([
-            'pinned' => $shortcutService->pinnedProjectIds($member),
-            'recent' => $shortcutService->recentProjectIds($member),
-        ]);
+        return new ProjectShortcutsResource(new ProjectShortcutsDto(
+            pinnedProjectIds: $shortcutService->pinnedProjectIds($member),
+            recentProjectIds: $shortcutService->recentProjectIds($member),
+        ));
     }
 }
