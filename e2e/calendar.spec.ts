@@ -832,10 +832,23 @@ test.describe('Drag-to-Move Events', () => {
         const eventBox = await event.boundingBox();
         const originalY = eventBox!.y;
 
+        // Grab the event body, not its start-resize handle: the handle covers the
+        // top ~10px, which is most of a 10-minute event, so hovering the centre
+        // would start a resize instead of a drag. The end handle is hidden for
+        // running entries, so the bottom of the event is the body.
+        const grabX = eventBox!.x + eventBox!.width / 2;
+        const grabY = eventBox!.y + eventBox!.height - 3;
+
+        // Drag 100px, staying inside the viewport. Late in the day the entry sits
+        // at the bottom of the viewport, so drag upwards there; a pointer released
+        // outside the viewport never reaches the page.
+        const viewportHeight = page.viewportSize()!.height;
+        const dragDelta = grabY + 100 < viewportHeight - 10 ? 100 : -100;
+
         // Try to drag
-        await event.hover();
+        await page.mouse.move(grabX, grabY);
         await page.mouse.down();
-        await page.mouse.move(eventBox!.x, eventBox!.y + 100, { steps: 10 });
+        await page.mouse.move(grabX, grabY + dragDelta, { steps: 10 });
         await page.mouse.up();
 
         // Wait a bit for any potential update

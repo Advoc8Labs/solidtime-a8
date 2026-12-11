@@ -25,6 +25,9 @@ env:
 name: Build - On Premise
 jobs:
   build:
+    # Publishes solidtime's own release (Docker image) with their tags and keys, which this fork has no access to.
+    # The A8 Time deploy builds from the root Dockerfile instead.
+    if: github.repository == 'solidtime-io/solidtime'
     strategy:
       matrix:
         include:
