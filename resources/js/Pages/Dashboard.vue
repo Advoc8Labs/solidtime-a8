@@ -7,18 +7,41 @@ import TeamActivityCard from '@/Components/Dashboard/TeamActivityCard.vue';
 import ThisWeekOverview from '@/Components/Dashboard/ThisWeekOverview.vue';
 import ActivityGraphCard from '@/Components/Dashboard/ActivityGraphCard.vue';
 import MainContainer from '@/packages/ui/src/MainContainer.vue';
-import { canViewMembers } from '@/utils/permissions';
+import { canViewAllUtilization, canViewMembers, canViewOwnUtilization } from '@/utils/permissions';
 import { useQueryClient } from '@tanstack/vue-query';
 import MyPlanCard from '@/Components/Dashboard/MyPlanCard.vue';
 import { hasPlanContent } from '@/Components/Dashboard/myPlan';
 import { useMyResourcingQuery } from '@/utils/useMyResourcing';
 import { computed } from 'vue';
+import UtilizationCard from '@/Components/Dashboard/UtilizationCard.vue';
+import { useUtilizationMonthQuery } from '@/utils/useUtilization';
+import { getCurrentMembershipId } from '@/utils/useUser';
+import { getLocalizedDayJs } from '@/packages/ui/src/utils/time';
 
 const queryClient = useQueryClient();
 
 // Disabled without resourcing:view:own; the card is hidden without lines or upcoming hours
 const { data: myPlan } = useMyResourcingQuery();
 const showMyPlan = computed(() => hasPlanContent(myPlan.value));
+
+// Utilization card (U-D12): the team for utilization:view:all, otherwise the own row for utilization:view:own
+const today = getLocalizedDayJs().format('YYYY-MM-DD');
+const utilizationMode = computed<'team' | 'own' | null>(() => {
+    if (canViewAllUtilization()) {
+        return 'team';
+    }
+    return canViewOwnUtilization() && getCurrentMembershipId() ? 'own' : null;
+});
+const { data: utilizationReport } = useUtilizationMonthQuery(() => {
+    if (utilizationMode.value === null) {
+        return null;
+    }
+    return {
+        month: today.slice(0, 7),
+        memberId: utilizationMode.value === 'own' ? getCurrentMembershipId() : undefined,
+        includePlaceholders: false,
+    };
+});
 
 const refreshDashboardData = () => {
     // Invalidate all dashboard queries to trigger refetching
@@ -33,6 +56,7 @@ const refreshDashboardData = () => {
     queryClient.invalidateQueries({ queryKey: ['weeklyHistory'] });
     queryClient.invalidateQueries({ queryKey: ['timeEntries'] });
     queryClient.invalidateQueries({ queryKey: ['myResourcing'] });
+    queryClient.invalidateQueries({ queryKey: ['utilizationMonth'] });
 };
 </script>
 
@@ -47,6 +71,15 @@ const refreshDashboardData = () => {
             v-if="showMyPlan && myPlan"
             class="pt-3 sm:pt-5 pb-4 sm:pb-6 border-b border-default-background-separator">
             <MyPlanCard :plan="myPlan"></MyPlanCard>
+        </MainContainer>
+
+        <MainContainer
+            v-if="utilizationMode && utilizationReport"
+            class="grid gap-2 sm:gap-4 grid-cols-1 md:grid-cols-2 xl:grid-cols-3 pt-3 sm:pt-5 pb-4 sm:pb-6 border-b border-default-background-separator items-stretch">
+            <UtilizationCard
+                :mode="utilizationMode"
+                :report="utilizationReport"
+                :today="today"></UtilizationCard>
         </MainContainer>
 
         <MainContainer

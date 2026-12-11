@@ -148,4 +148,29 @@ class KernelTest extends TestCase
         $this->assertCount(1, $events);
         $this->assertFalse($events[0]->filtersPass(app()));
     }
+
+    public function test_utilization_digest_runs_every_hour_and_can_be_turned_off(): void
+    {
+        // Arrange
+        config([
+            'scheduling.tasks.utilization_send_digest' => true,
+        ]);
+
+        // Act
+        $schedule = app()->make(Kernel::class)->resolveConsoleSchedule();
+        $events = collect($schedule->events())->filter(fn ($event) => str_contains($event->command, 'utilization:send-digest'))->values();
+
+        // Assert
+        $this->assertCount(1, $events);
+        $this->assertSame('0 * * * *', $events[0]->expression);
+        $this->assertTrue($events[0]->filtersPass(app()));
+
+        // Act
+        config([
+            'scheduling.tasks.utilization_send_digest' => false,
+        ]);
+
+        // Assert
+        $this->assertFalse($events[0]->filtersPass(app()));
+    }
 }
