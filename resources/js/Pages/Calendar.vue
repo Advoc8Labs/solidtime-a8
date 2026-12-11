@@ -60,7 +60,6 @@ async function importGoogleEvent(entry: Omit<CreateTimeEntryBody, 'member_id'>):
     );
     googleRefreshKey.value++;
     onRefresh();
-    queryClient.invalidateQueries({ queryKey: ['goals'] });
 }
 
 // Optional deep link (e.g. "Fix in calendar") that opens the calendar on a specific day
