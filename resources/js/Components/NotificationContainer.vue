@@ -8,7 +8,9 @@
                 :key="notification.uuid"
                 :type="notification.type"
                 :title="notification.title"
-                :message="notification.message"></Notification>
+                :message="notification.message"
+                :action="notification.action"
+                @action="removeNotification(notification.uuid)"></Notification>
         </div>
     </div>
     <DialogModal :show="showActionBlockedModal">
@@ -59,5 +61,7 @@ import { Link } from '@inertiajs/vue3';
 import PrimaryButton from '../packages/ui/src/Buttons/PrimaryButton.vue';
 import SecondaryButton from '../packages/ui/src/Buttons/SecondaryButton.vue';
 
-const { notifications, showActionBlockedModal } = storeToRefs(useNotificationsStore());
+const notificationsStore = useNotificationsStore();
+const { notifications, showActionBlockedModal } = storeToRefs(notificationsStore);
+const { removeNotification } = notificationsStore;
 </script>
