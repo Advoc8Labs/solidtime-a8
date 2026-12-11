@@ -9,8 +9,16 @@ import ActivityGraphCard from '@/Components/Dashboard/ActivityGraphCard.vue';
 import MainContainer from '@/packages/ui/src/MainContainer.vue';
 import { canViewMembers } from '@/utils/permissions';
 import { useQueryClient } from '@tanstack/vue-query';
+import MyPlanCard from '@/Components/Dashboard/MyPlanCard.vue';
+import { hasPlanContent } from '@/Components/Dashboard/myPlan';
+import { useMyResourcingQuery } from '@/utils/useMyResourcing';
+import { computed } from 'vue';
 
 const queryClient = useQueryClient();
+
+// Disabled without resourcing:view:own; the card is hidden without lines or upcoming hours
+const { data: myPlan } = useMyResourcingQuery();
+const showMyPlan = computed(() => hasPlanContent(myPlan.value));
 
 const refreshDashboardData = () => {
     // Invalidate all dashboard queries to trigger refetching
@@ -24,6 +32,7 @@ const refreshDashboardData = () => {
     queryClient.invalidateQueries({ queryKey: ['totalWeeklyBillableAmount'] });
     queryClient.invalidateQueries({ queryKey: ['weeklyHistory'] });
     queryClient.invalidateQueries({ queryKey: ['timeEntries'] });
+    queryClient.invalidateQueries({ queryKey: ['myResourcing'] });
 };
 </script>
 
@@ -32,6 +41,12 @@ const refreshDashboardData = () => {
         <MainContainer
             class="pt-5 sm:pt-8 pb-4 sm:pb-6 border-b border-default-background-separator">
             <TimeTracker @change="refreshDashboardData"></TimeTracker>
+        </MainContainer>
+
+        <MainContainer
+            v-if="showMyPlan && myPlan"
+            class="pt-3 sm:pt-5 pb-4 sm:pb-6 border-b border-default-background-separator">
+            <MyPlanCard :plan="myPlan"></MyPlanCard>
         </MainContainer>
 
         <MainContainer

@@ -76,6 +76,30 @@ class LoadService
     }
 
     /**
+     * Tracked seconds of the members per project per week over all projects, in one query (the "My plan" card).
+     *
+     * @param  iterable<Member>  $members
+     * @param  list<string>  $weekKeys  Mondays of the weeks (Y-m-d)
+     * @return array<string, array<string, array<string, int>>> Keyed by member ID, then by project ID (an empty string for
+     *                                                          time without a project), then by week key; weeks without tracked time are missing
+     */
+    public function actualSecondsByProject(iterable $members, array $weekKeys): array
+    {
+        $memberList = $this->memberCollection($members);
+        if ($memberList->isEmpty() || count($weekKeys) === 0) {
+            return [];
+        }
+        sort($weekKeys);
+
+        $result = [];
+        foreach ($this->trackedRows($memberList, $weekKeys, null, true) as $row) {
+            $result[$row['member_id']][$row['project_id'] ?? ''][$row['week_key']] = $row['seconds'];
+        }
+
+        return $result;
+    }
+
+    /**
      * @param  iterable<Member>  $members
      * @return Collection<int, Member>
      */
@@ -137,6 +161,30 @@ class LoadService
      */
     private function trackedSeconds(Collection $members, array $weekKeys, ?Project $project): array
     {
+        $result = [];
+        foreach ($this->trackedRows($members, $weekKeys, $project, false) as $row) {
+            $result[$row['member_id']][$row['week_key']] = $row['seconds'];
+        }
+        foreach ($result as &$weeks) {
+            ksort($weeks);
+        }
+        unset($weeks);
+
+        return $result;
+    }
+
+    /**
+     * Tracked seconds per member (and per project with $byProject) per ISO week in the timezone of the member's user,
+     * in one query. Break entries do not count, a running time entry counts until now. With a project, only time on that
+     * project counts. Without a project: with $byProject all time counts, else only time that is not covered by a plan
+     * line of the member (on a project without a line for the member, or without project).
+     *
+     * @param  Collection<int, Member>  $members  With user loaded
+     * @param  non-empty-list<string>  $weekKeys  Sorted mondays of the weeks (Y-m-d)
+     * @return list<array{member_id: string, project_id: string|null, week_key: string, seconds: int}> Only the asked weeks
+     */
+    private function trackedRows(Collection $members, array $weekKeys, ?Project $project, bool $byProject): array
+    {
         $values = [];
         $bindings = [];
         foreach ($members as $member) {
@@ -155,6 +203,7 @@ class LoadService
         $rangeEnd = Carbon::parse($weekKeys[count($weekKeys) - 1], 'UTC')->addWeek()->addDay();
 
         $sql = 'select time_entries.member_id as member_id,'.
+            ($byProject ? ' time_entries.project_id as project_id,' : ' null as project_id,').
             ' to_char(date_trunc(\'week\', (time_entries.start AT TIME ZONE \'UTC\' AT TIME ZONE member_timezones.timezone) + make_interval(secs => member_timezones.shift)), \'YYYY-MM-DD\') as week_key,'.
             ' round(sum(extract(epoch from (coalesce(time_entries."end", CAST(? AS timestamp)) - time_entries.start)))) as seconds'.
             ' from time_entries'.
@@ -171,26 +220,29 @@ class LoadService
         if ($project !== null) {
             $sql .= ' and time_entries.project_id = CAST(? AS uuid)';
             $allBindings[] = $project->getKey();
-        } else {
+        } elseif (! $byProject) {
             $sql .= ' and not exists (select 1 from project_allocations where project_allocations.project_id = time_entries.project_id and project_allocations.member_id = time_entries.member_id)';
         }
-        $sql .= ' group by time_entries.member_id, week_key';
+        $sql .= $byProject
+            ? ' group by time_entries.member_id, time_entries.project_id, week_key'
+            : ' group by time_entries.member_id, week_key';
 
         $rows = DB::select($sql, $allBindings);
 
         $wanted = array_flip($weekKeys);
         $result = [];
         foreach ($rows as $row) {
-            /** @var object{member_id: string, week_key: string, seconds: int|string|float|null} $row */
+            /** @var object{member_id: string, project_id: string|null, week_key: string, seconds: int|string|float|null} $row */
             if (! isset($wanted[$row->week_key])) {
                 continue;
             }
-            $result[$row->member_id][$row->week_key] = (int) $row->seconds;
+            $result[] = [
+                'member_id' => $row->member_id,
+                'project_id' => $row->project_id,
+                'week_key' => $row->week_key,
+                'seconds' => (int) $row->seconds,
+            ];
         }
-        foreach ($result as &$weeks) {
-            ksort($weeks);
-        }
-        unset($weeks);
 
         return $result;
     }

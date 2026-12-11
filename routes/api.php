@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\Resourcing\AllocationController;
 use App\Http\Controllers\Api\V1\Resourcing\HolidayController;
 use App\Http\Controllers\Api\V1\Resourcing\MemberLeaveController;
+use App\Http\Controllers\Api\V1\Resourcing\MyPlanController;
 use App\Http\Controllers\Api\V1\Resourcing\PlanController;
 use App\Http\Controllers\Api\V1\Resourcing\PlanTrackingController;
 use App\Http\Controllers\Api\V1\Resourcing\PlanVersionController;
@@ -172,6 +173,7 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::put('/plan-versions/{version}', [PlanVersionController::class, 'update'])->name('plan-versions.update')->middleware('check-organization-blocked');
             Route::get('/projects/{project}/plan/tracking', [PlanTrackingController::class, 'show'])->name('plan.tracking');
             Route::get('/resourcing/team', [TeamController::class, 'index'])->name('team.index');
+            Route::get('/resourcing/me', [MyPlanController::class, 'show'])->name('me');
         });
 
         // Chart routes

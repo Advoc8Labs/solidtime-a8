@@ -171,6 +171,10 @@ export type TeamPerson = ResourcingTeamResponse['data'][0];
 export type TeamWeek = TeamPerson['weeks'][string];
 export type TeamProject = TeamWeek['projects'][0];
 export type TeamUnassignedRole = ResourcingTeamResponse['unassigned_roles'][0];
+export type MyResourcingResponse = ZodiosResponseByAlias<SolidTimeApi, 'getMyResourcing'>;
+export type MyResourcing = MyResourcingResponse['data'];
+export type MyResourcingLine = MyResourcing['lines'][0];
+export type MyResourcingWeek = MyResourcing['coming_up'][0];
 
 export type GoalIndexResponse = ZodiosResponseByAlias<SolidTimeApi, 'getGoals'>;
 export type Goal = GoalIndexResponse['data'][0];

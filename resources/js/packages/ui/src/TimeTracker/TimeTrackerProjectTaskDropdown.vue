@@ -16,8 +16,17 @@ import { PlusCircleIcon, MinusIcon } from '@heroicons/vue/16/solid';
 import ProjectCreateModal from '@/packages/ui/src/Project/ProjectCreateModal.vue';
 import { twMerge } from 'tailwind-merge';
 import { Button } from '@/packages/ui/src/Buttons';
+import type { PlannedProjectHint } from '@/packages/ui/src/TimeTracker/types';
 
 const NO_PROJECT_ID = '';
+// Rows of the optional "Planned for you this week" group repeat projects of the normal list,
+// so they get their own IDs (prefix + project ID) to keep highlighting and keyboard navigation unique.
+const PLANNED_GROUP_ID = 'planned_for_you';
+const PLANNED_ID_PREFIX = 'planned:';
+
+function projectIdOfRow(rowId: string): string {
+    return rowId.startsWith(PLANNED_ID_PREFIX) ? rowId.slice(PLANNED_ID_PREFIX.length) : rowId;
+}
 
 const task = defineModel<string | null>('task', {
     default: null,
@@ -43,7 +52,7 @@ watch(open, (isOpen) => {
     }
 });
 
-type ProjectWithTasks = Project & { expanded: boolean; tasks: Task[] };
+type ProjectWithTasks = Project & { expanded: boolean; tasks: Task[]; plannedHint?: string };
 
 type ClientWithProjectsWithTasks = Client & { projects: ProjectWithTasks[] };
 
@@ -66,6 +75,8 @@ const props = withDefaults(
         variant?: 'input' | 'ghost' | 'outline';
         align?: 'center' | 'end' | 'start';
         size?: 'default' | 'xs' | 'sm' | 'lg' | 'icon';
+        /** Optional: projects shown first in a "Planned for you this week" group, in this order */
+        plannedProjects?: PlannedProjectHint[];
     }>(),
     {
         emptyPlaceholder: 'No Project',
@@ -73,6 +84,7 @@ const props = withDefaults(
         variant: 'ghost',
         align: 'center',
         size: 'sm',
+        plannedProjects: () => [],
     }
 );
 
@@ -95,7 +107,9 @@ const flatRows = computed<FlatRow[]>(() => {
     const rows: FlatRow[] = [];
     for (const client of filteredResults.value) {
         // The "No Project" group renders its project inline without a client header.
-        if (client.id !== 'no_project_no_client') {
+        if (client.id === PLANNED_GROUP_ID) {
+            rows.push({ kind: 'client', key: 'client-' + client.id, name: client.name });
+        } else if (client.id !== 'no_project_no_client') {
             rows.push({ kind: 'client', key: 'client-' + client.id, name: client.name });
         }
         for (const projectWithTasks of client.projects) {
@@ -231,6 +245,13 @@ function updateFilteredResults() {
         });
     }
 
+    if (searchValue.value.length === 0 && props.plannedProjects.length > 0) {
+        const plannedGroup = plannedProjectsGroup();
+        if (plannedGroup.projects.length > 0) {
+            tempFilteredClients.push(plannedGroup);
+        }
+    }
+
     const searchTerm = searchValue.value?.toLowerCase()?.trim() || '';
     const groupIndexByKey = new Map<string, number>();
 
@@ -280,6 +301,13 @@ function updateFilteredResults() {
 
     // sort tempFilteredClients by client name
     tempFilteredClients.sort((a, b) => {
+        // The planned group comes first, above the No Project entry
+        if (a.id === PLANNED_GROUP_ID) {
+            return -1;
+        }
+        if (b.id === PLANNED_GROUP_ID) {
+            return 1;
+        }
         // Make sure No Project entry is always on top
         if (a.id === 'no_project_no_client') {
             return -1;
@@ -307,6 +335,37 @@ function updateFilteredResults() {
     filteredResults.value = tempFilteredClients;
 }
 
+function plannedProjectsGroup(): ClientWithProjectsWithTasks {
+    const projectsById = new Map<string, Project>();
+    for (const projectItem of props.projects) {
+        projectsById.set(projectItem.id, projectItem);
+    }
+    const plannedProjects: ProjectWithTasks[] = [];
+    for (const planned of props.plannedProjects) {
+        const plannedProject = projectsById.get(planned.projectId);
+        if (!plannedProject || plannedProject.is_archived) {
+            continue;
+        }
+        plannedProjects.push({
+            ...plannedProject,
+            id: PLANNED_ID_PREFIX + plannedProject.id,
+            expanded: false,
+            tasks: [],
+            plannedHint: planned.hint,
+        });
+    }
+    return {
+        id: PLANNED_GROUP_ID,
+        name: 'Planned for you this week',
+        color: 'var(--theme-color-icon-default)',
+        created_at: '',
+        updated_at: '',
+        value: '',
+        is_archived: false,
+        projects: plannedProjects,
+    };
+}
+
 // Recompute filtered results when search value changes while open
 watch(searchValue, () => {
     if (open.value) {
@@ -318,8 +377,8 @@ async function addClientIfNoneExists() {
     setProjectAndClientBasedOnHighlightedItem();
 }
 
-function isProjectSelected(project: Project) {
-    return project.value === project.id;
+function isProjectSelected(rowProject: Project) {
+    return project.value === projectIdOfRow(rowProject.id);
 }
 
 function initializeHighlightedItem() {
@@ -548,7 +607,8 @@ function selectTask(taskId: string) {
     emit('changed', project.value, task.value);
 }
 
-function selectProject(projectId: string) {
+function selectProject(rowId: string) {
+    const projectId = projectIdOfRow(rowId);
     project.value = projectId === NO_PROJECT_ID ? props.noProjectValue : projectId;
     task.value = null;
     open.value = false;
@@ -637,6 +697,11 @@ const showCreateProject = ref(false);
                                         :color="row.project.color"
                                         @mouseenter="setHighlightItemId(row.project.id)">
                                         <template #actions>
+                                            <span
+                                                v-if="row.project.plannedHint"
+                                                class="px-3 text-xs text-text-tertiary whitespace-nowrap shrink-0"
+                                                >{{ row.project.plannedHint }}</span
+                                            >
                                             <button
                                                 v-if="row.project.tasks.length > 0"
                                                 tabindex="-1"

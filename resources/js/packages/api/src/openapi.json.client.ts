@@ -669,6 +669,37 @@ const PlanVersionResource = z
         created_at: z.union([z.string(), z.null()]),
     })
     .passthrough();
+const MyPlanResource = z
+    .object({
+        week_start: z.string(),
+        capacity_seconds: z.number().int(),
+        lines: z.array(
+            z
+                .object({
+                    allocation_id: z.string(),
+                    project_id: z.string(),
+                    project_name: z.string(),
+                    project_color: z.string(),
+                    client_name: z.union([z.string(), z.null()]),
+                    planned_seconds: z.number().int(),
+                    logged_seconds: z.number().int(),
+                    left_seconds: z.number().int(),
+                    is_tentative: z.boolean(),
+                })
+                .passthrough()
+        ),
+        unplanned_logged_seconds: z.number().int(),
+        coming_up: z.array(
+            z
+                .object({
+                    week_start: z.string(),
+                    planned_seconds: z.number().int(),
+                    capacity_seconds: z.number().int(),
+                })
+                .passthrough()
+        ),
+    })
+    .passthrough();
 const PlanMemberWeek = z
     .object({
         capacity_seconds: z.number().int(),
@@ -1401,6 +1432,7 @@ export const schemas = {
     PlanProjectResource,
     PlanLineResource,
     PlanMemberWeek,
+    MyPlanResource,
     PlanResource,
     PlanTrackingResource,
     PlanUpdateRequest,
@@ -5523,6 +5555,44 @@ the download endpoint to get the download URL once the export is completed.`,
                 unassigned_roles: z.array(TeamUnassignedRole),
             })
             .passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/resourcing/me',
+        alias: 'getMyResourcing',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'week',
+                type: 'Query',
+                schema: z.union([z.string(), z.null()]).optional(),
+            },
+        ],
+        response: z.object({ data: MyPlanResource }).passthrough(),
         errors: [
             {
                 status: 401,
