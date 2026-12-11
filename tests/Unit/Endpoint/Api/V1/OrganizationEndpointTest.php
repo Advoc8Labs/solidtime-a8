@@ -122,6 +122,7 @@ class OrganizationEndpointTest extends ApiEndpointTestAbstract
             ->where('data.name', $organizationFake->name)
             ->where('data.is_personal', false)
             ->where('data.currency', config('app.localization.default_currency'))
+            ->where('data.utilization_digest_enabled', false)
             ->etc()
         );
 
@@ -377,6 +378,104 @@ class OrganizationEndpointTest extends ApiEndpointTestAbstract
             'id' => $data->organization->getKey(),
             'breaks_enabled' => false,
         ]);
+    }
+
+    public function test_update_endpoint_can_enable_and_disable_the_utilization_digest(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'organizations:update',
+        ]);
+        $this->assertBillableRateServiceIsUnused();
+        Passport::actingAs($data->user);
+
+        // Act
+        $responseEnable = $this->putJson(route('api.v1.organizations.update', [$data->organization->getKey()]), [
+            'utilization_digest_enabled' => true,
+        ]);
+        $this->assertTrue($data->organization->refresh()->utilization_digest_enabled);
+        $responseDisable = $this->putJson(route('api.v1.organizations.update', [$data->organization->getKey()]), [
+            'utilization_digest_enabled' => false,
+        ]);
+
+        // Assert
+        $responseEnable->assertStatus(200);
+        $responseEnable->assertJsonPath('data.utilization_digest_enabled', true);
+        $responseDisable->assertStatus(200);
+        $responseDisable->assertJsonPath('data.utilization_digest_enabled', false);
+        $this->assertFalse($data->organization->refresh()->utilization_digest_enabled);
+    }
+
+    public function test_update_endpoint_keeps_the_utilization_digest_setting_if_it_is_not_part_of_the_request(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'organizations:update',
+        ]);
+        $data->organization->utilization_digest_enabled = true;
+        $data->organization->save();
+        $this->assertBillableRateServiceIsUnused();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.organizations.update', [$data->organization->getKey()]), [
+            'name' => 'Renamed',
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $response->assertJsonPath('data.utilization_digest_enabled', true);
+        $this->assertTrue($data->organization->refresh()->utilization_digest_enabled);
+    }
+
+    public function test_update_endpoint_fails_if_the_utilization_digest_setting_is_not_a_boolean(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'organizations:update',
+        ]);
+        $this->assertBillableRateServiceIsUnused();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.organizations.update', [$data->organization->getKey()]), [
+            'utilization_digest_enabled' => 'weekly',
+        ]);
+
+        // Assert
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['utilization_digest_enabled']);
+    }
+
+    public function test_update_endpoint_fails_to_enable_the_utilization_digest_for_employees(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Employee);
+        $this->assertBillableRateServiceIsUnused();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.organizations.update', [$data->organization->getKey()]), [
+            'utilization_digest_enabled' => true,
+        ]);
+
+        // Assert
+        $response->assertForbidden();
+        $this->assertFalse($data->organization->refresh()->utilization_digest_enabled);
+    }
+
+    public function test_show_endpoint_returns_the_utilization_digest_setting_disabled_by_default(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Employee);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->getJson(route('api.v1.organizations.show', [$data->organization->getKey()]));
+
+        // Assert
+        $response->assertStatus(200);
+        $response->assertJsonPath('data.utilization_digest_enabled', false);
     }
 
     public function test_show_endpoint_returns_breaks_enabled_setting_for_members_with_role_employee(): void

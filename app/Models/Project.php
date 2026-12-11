@@ -29,6 +29,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property int|null $billable_rate
  * @property bool $is_public
  * @property bool $is_billable
+ * @property bool $is_internal Internal work (pitches, admin): not client work in utilization
  * @property-read bool $is_archived
  * @property int|null $estimated_time
  * @property int $spent_time
@@ -74,6 +75,7 @@ class Project extends Model implements AuditableContract
         'ends_on' => 'date',
         'plan_status' => PlanStatus::class,
         'approved_at' => 'datetime',
+        'is_internal' => 'boolean',
     ];
 
     /**
@@ -83,6 +85,7 @@ class Project extends Model implements AuditableContract
      */
     protected $attributes = [
         'is_billable' => false,
+        'is_internal' => false,
         'plan_status' => 'none',
     ];
 

@@ -20,6 +20,7 @@ use App\Models\Tag;
 use App\Models\Task;
 use App\Models\TimeEntry;
 use App\Models\User;
+use App\Models\UtilizationTargetDefault;
 use App\Service\AuthenticationContract;
 use App\Service\BillingContract;
 use App\Service\IpLookup\IpLookupServiceContract;
@@ -84,6 +85,7 @@ class AppServiceProvider extends ServiceProvider
             'task' => Task::class,
             'time-entry' => TimeEntry::class,
             'user' => User::class,
+            'utilization-target-default' => UtilizationTargetDefault::class,
         ]);
         Model::unguard();
 

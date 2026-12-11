@@ -82,6 +82,9 @@ class OrganizationController extends Controller
         if ($request->getBreaksEnabled() !== null) {
             $organization->breaks_enabled = $request->getBreaksEnabled();
         }
+        if ($request->getUtilizationDigestEnabled() !== null) {
+            $organization->utilization_digest_enabled = $request->getUtilizationDigestEnabled();
+        }
         $oldBillableRate = $organization->billable_rate;
         if ($request->has('billable_rate') && $canUseBillableRates) {
             $organization->billable_rate = $request->getBillableRate();
