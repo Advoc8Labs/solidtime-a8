@@ -82,12 +82,21 @@ class ProjectStoreRequest extends BaseFormRequest
             'is_public' => [
                 'boolean',
             ],
+            // Internal work (pitches, admin): time on it never counts as billable utilization
+            'is_internal' => [
+                'boolean',
+            ],
         ];
     }
 
     public function getIsPublic(): bool
     {
         return $this->has('is_public') && $this->boolean('is_public');
+    }
+
+    public function getIsInternal(): bool
+    {
+        return $this->has('is_internal') && $this->boolean('is_internal');
     }
 
     public function getBillableRate(): ?int

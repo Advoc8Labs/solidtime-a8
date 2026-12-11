@@ -63,6 +63,7 @@ export type Member = MemberIndexResponse['data'][0];
 
 export type UpdateMemberBody = ZodiosBodyByAlias<SolidTimeApi, 'updateMember'>;
 export type MemberEmploymentType = Member['employment_type'];
+export type MemberContractCapPeriod = NonNullable<Member['contract_cap_period']>;
 
 export type MemberLeave = ZodiosResponseByAlias<SolidTimeApi, 'getMemberLeaves'>['data'][0];
 export type MemberLeaveKind = MemberLeave['kind'];
@@ -71,6 +72,20 @@ export type UpdateMemberLeaveBody = ZodiosBodyByAlias<SolidTimeApi, 'updateMembe
 
 export type Holiday = ZodiosResponseByAlias<SolidTimeApi, 'getHolidays'>['data'][0];
 export type CreateHolidayBody = ZodiosBodyByAlias<SolidTimeApi, 'createHoliday'>;
+
+export type UtilizationTargetDefault = ZodiosResponseByAlias<
+    SolidTimeApi,
+    'getUtilizationTargetDefaults'
+>['data'][0];
+export type UtilizationTargetKind = UtilizationTargetDefault['kind'];
+export type CreateUtilizationTargetDefaultBody = ZodiosBodyByAlias<
+    SolidTimeApi,
+    'createUtilizationTargetDefault'
+>;
+export type UpdateUtilizationTargetDefaultBody = ZodiosBodyByAlias<
+    SolidTimeApi,
+    'updateUtilizationTargetDefault'
+>;
 
 export type InviteMemberBody = ZodiosBodyByAlias<SolidTimeApi, 'invite'>;
 export type MemberRole = InviteMemberBody['role'];

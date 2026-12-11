@@ -60,6 +60,15 @@ class Task extends Model implements AuditableContract
     ];
 
     /**
+     * Set default values for attributes.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'is_internal' => false,
+    ];
+
+    /**
      * The attributes that are computed. (f.e. for performance reasons)
      * These attributes can be regenerated at any time.
      *

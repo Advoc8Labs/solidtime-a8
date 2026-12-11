@@ -100,6 +100,7 @@ class Organization extends Model implements AuditableContract
      * @var array<string, mixed>
      */
     protected $attributes = [
+        'utilization_digest_enabled' => false,
     ];
 
     public function getAuditOwnerOrganizationId(): ?string

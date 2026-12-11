@@ -33,6 +33,7 @@ use App\Http\Controllers\Api\V1\TimeZoneController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\UserMembershipController;
 use App\Http\Controllers\Api\V1\UserTimeEntryController;
+use App\Http\Controllers\Api\V1\Utilization\UtilizationTargetDefaultController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -242,6 +243,14 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::get('/holidays', [HolidayController::class, 'index'])->name('holidays.index');
             Route::post('/holidays', [HolidayController::class, 'store'])->name('holidays.store')->middleware('check-organization-blocked');
             Route::delete('/holidays/{holiday}', [HolidayController::class, 'destroy'])->name('holidays.destroy');
+        });
+
+        // Utilization: default targets by job title, department or employment type
+        Route::name('utilization-target-defaults.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/utilization-target-defaults', [UtilizationTargetDefaultController::class, 'index'])->name('index');
+            Route::post('/utilization-target-defaults', [UtilizationTargetDefaultController::class, 'store'])->name('store')->middleware('check-organization-blocked');
+            Route::put('/utilization-target-defaults/{utilizationTargetDefault}', [UtilizationTargetDefaultController::class, 'update'])->name('update')->middleware('check-organization-blocked');
+            Route::delete('/utilization-target-defaults/{utilizationTargetDefault}', [UtilizationTargetDefaultController::class, 'destroy'])->name('destroy');
         });
 
     });

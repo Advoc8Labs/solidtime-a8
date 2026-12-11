@@ -334,6 +334,7 @@ const InvoiceSettingUpdateRequest = z
     .partial()
     .passthrough();
 const EmploymentType = z.enum(['fte', 'freelance', 'crew']);
+const ContractCapPeriod = z.enum(['month', 'contract']);
 const MemberResource = z
     .object({
         id: z.string(),
@@ -350,6 +351,9 @@ const MemberResource = z
         working_days: z.union([z.array(z.string()), z.null()]),
         available_from: z.union([z.string(), z.null()]),
         available_until: z.union([z.string(), z.null()]),
+        utilization_target: z.union([z.number(), z.null()]),
+        contract_cap_seconds: z.union([z.number(), z.null()]),
+        contract_cap_period: z.union([ContractCapPeriod, z.null()]),
         cost_rate: z.union([z.number(), z.null()]).optional(),
     })
     .passthrough();
@@ -375,6 +379,9 @@ const MemberUpdateRequest = z
         cost_rate: z.union([z.number(), z.null()]),
         available_from: z.union([z.string(), z.null()]),
         available_until: z.union([z.string(), z.null()]),
+        utilization_target: z.union([z.number().int().gte(0).lte(200), z.null()]),
+        contract_cap_seconds: z.union([z.number().int().gte(0).lte(2147483647), z.null()]),
+        contract_cap_period: z.union([ContractCapPeriod, z.null()]),
     })
     .partial()
     .passthrough();
@@ -418,6 +425,32 @@ const HolidayResource = z
     })
     .passthrough();
 const HolidayStoreRequest = z.object({ date: z.string(), name: z.string().max(255) }).passthrough();
+const UtilizationTargetKind = z.enum(['job_title', 'department', 'employment_type']);
+const UtilizationTargetDefaultResource = z
+    .object({
+        id: z.string(),
+        kind: UtilizationTargetKind,
+        value: z.string(),
+        target: z.number().int(),
+        created_at: z.union([z.string(), z.null()]),
+        updated_at: z.union([z.string(), z.null()]),
+    })
+    .passthrough();
+const UtilizationTargetDefaultStoreRequest = z
+    .object({
+        kind: UtilizationTargetKind,
+        value: z.string().max(255),
+        target: z.number().int().gte(0).lte(200),
+    })
+    .passthrough();
+const UtilizationTargetDefaultUpdateRequest = z
+    .object({
+        kind: UtilizationTargetKind,
+        value: z.string().max(255),
+        target: z.number().int().gte(0).lte(200),
+    })
+    .partial()
+    .passthrough();
 const MemberMergeIntoRequest = z.object({ member_id: z.string() }).partial().passthrough();
 const NumberFormat = z.enum([
     'point-comma',
@@ -460,6 +493,7 @@ const OrganizationResource = z
         employees_can_manage_tasks: z.boolean(),
         prevent_overlapping_time_entries: z.boolean(),
         breaks_enabled: z.boolean(),
+        utilization_digest_enabled: z.boolean(),
         currency: z.string(),
         currency_symbol: z.string(),
         number_format: NumberFormat,
@@ -478,6 +512,7 @@ const OrganizationUpdateRequest = z
         employees_can_manage_tasks: z.boolean(),
         prevent_overlapping_time_entries: z.boolean(),
         breaks_enabled: z.boolean(),
+        utilization_digest_enabled: z.boolean(),
         number_format: NumberFormat,
         currency_format: CurrencyFormat,
         date_format: DateFormat,
@@ -498,6 +533,7 @@ const ProjectResource = z
         estimated_time: z.union([z.number(), z.null()]),
         spent_time: z.number().int(),
         is_public: z.boolean(),
+        is_internal: z.boolean(),
     })
     .passthrough();
 const ProjectStoreRequest = z
@@ -509,6 +545,7 @@ const ProjectStoreRequest = z
         client_id: z.union([z.string(), z.null()]).optional(),
         estimated_time: z.union([z.number(), z.null()]).optional(),
         is_public: z.boolean().optional(),
+        is_internal: z.boolean().optional(),
     })
     .passthrough();
 const ProjectUpdateRequest = z
@@ -518,6 +555,7 @@ const ProjectUpdateRequest = z
         is_billable: z.boolean(),
         is_archived: z.boolean().optional(),
         is_public: z.boolean().optional(),
+        is_internal: z.boolean().optional(),
         client_id: z.union([z.string(), z.null()]).optional(),
         billable_rate: z.union([z.number(), z.null()]).optional(),
         estimated_time: z.union([z.number(), z.null()]).optional(),
@@ -1325,6 +1363,7 @@ const TaskResource = z
         is_done: z.boolean(),
         project_id: z.string(),
         estimated_time: z.union([z.number(), z.null()]),
+        is_internal: z.boolean(),
         spent_time: z.number().int(),
         created_at: z.string(),
         updated_at: z.string(),
@@ -1335,6 +1374,7 @@ const TaskStoreRequest = z
         name: z.string().min(1).max(255),
         project_id: z.string(),
         estimated_time: z.union([z.number(), z.null()]).optional(),
+        is_internal: z.boolean().optional(),
     })
     .passthrough();
 const TaskUpdateRequest = z
@@ -1342,6 +1382,7 @@ const TaskUpdateRequest = z
         name: z.string().min(1).max(255),
         is_done: z.boolean().optional(),
         estimated_time: z.union([z.number(), z.null()]).optional(),
+        is_internal: z.boolean().optional(),
     })
     .passthrough();
 const start = z.union([z.string(), z.null()]).optional();
@@ -1473,6 +1514,7 @@ export const schemas = {
     InvoiceSettingResource,
     InvoiceSettingUpdateRequest,
     EmploymentType,
+    ContractCapPeriod,
     MemberResource,
     Role,
     Weekday,
@@ -1483,6 +1525,10 @@ export const schemas = {
     MemberLeaveUpdateRequest,
     HolidayResource,
     HolidayStoreRequest,
+    UtilizationTargetKind,
+    UtilizationTargetDefaultResource,
+    UtilizationTargetDefaultStoreRequest,
+    UtilizationTargetDefaultUpdateRequest,
     MemberMergeIntoRequest,
     NumberFormat,
     CurrencyFormat,
@@ -4725,6 +4771,178 @@ the download endpoint to get the download URL once the export is completed.`,
             },
             {
                 name: 'holiday',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.void(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/utilization-target-defaults',
+        alias: 'getUtilizationTargetDefaults',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: z.array(UtilizationTargetDefaultResource) }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/utilization-target-defaults',
+        alias: 'createUtilizationTargetDefault',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: UtilizationTargetDefaultStoreRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: UtilizationTargetDefaultResource }).passthrough(),
+        errors: [
+            {
+                status: 400,
+                description: `API exception`,
+                schema: z
+                    .object({ error: z.boolean(), key: z.string(), message: z.string() })
+                    .passthrough(),
+            },
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'put',
+        path: '/v1/organizations/:organization/utilization-target-defaults/:utilizationTargetDefault',
+        alias: 'updateUtilizationTargetDefault',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: UtilizationTargetDefaultUpdateRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'utilizationTargetDefault',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: UtilizationTargetDefaultResource }).passthrough(),
+        errors: [
+            {
+                status: 400,
+                description: `API exception`,
+                schema: z
+                    .object({ error: z.boolean(), key: z.string(), message: z.string() })
+                    .passthrough(),
+            },
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'delete',
+        path: '/v1/organizations/:organization/utilization-target-defaults/:utilizationTargetDefault',
+        alias: 'deleteUtilizationTargetDefault',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'utilizationTargetDefault',
                 type: 'Path',
                 schema: z.string(),
             },

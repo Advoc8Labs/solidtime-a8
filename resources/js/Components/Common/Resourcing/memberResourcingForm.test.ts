@@ -29,6 +29,9 @@ function member(overrides: Partial<Member> = {}): Member {
         working_days: null,
         available_from: null,
         available_until: null,
+        utilization_target: null,
+        contract_cap_seconds: null,
+        contract_cap_period: null,
         ...overrides,
     };
 }

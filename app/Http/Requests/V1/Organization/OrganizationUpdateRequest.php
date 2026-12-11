@@ -55,6 +55,10 @@ class OrganizationUpdateRequest extends BaseFormRequest
             'breaks_enabled' => [
                 'boolean',
             ],
+            // Send the weekly utilization email to owners and admins
+            'utilization_digest_enabled' => [
+                'boolean',
+            ],
             'number_format' => [
                 Rule::enum(NumberFormat::class),
             ],
@@ -133,5 +137,10 @@ class OrganizationUpdateRequest extends BaseFormRequest
     public function getBreaksEnabled(): ?bool
     {
         return $this->has('breaks_enabled') ? $this->boolean('breaks_enabled') : null;
+    }
+
+    public function getUtilizationDigestEnabled(): ?bool
+    {
+        return $this->has('utilization_digest_enabled') ? $this->boolean('utilization_digest_enabled') : null;
     }
 }

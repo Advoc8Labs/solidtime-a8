@@ -209,6 +209,8 @@ return [
     'task_name_already_exists' => 'A task with the same name already exists in the project.',
     'invitation_already_exists' => 'The email has already been invited to the organization. Please wait for the user to accept the invitation or resend the invitation email.',
     'holiday_date_already_exists' => 'The organization already has a holiday on this date.',
+    'utilization_target_default_already_exists' => 'The organization already has a utilization target for this value.',
+    'utilization_target_default_invalid_employment_type' => 'The value has to be an employment type (fte, freelance, crew).',
 
     'entities' => [
         'organization' => 'organization',

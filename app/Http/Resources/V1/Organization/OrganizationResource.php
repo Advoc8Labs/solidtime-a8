@@ -62,6 +62,8 @@ class OrganizationResource extends BaseResource
             'prevent_overlapping_time_entries' => $this->resource->prevent_overlapping_time_entries,
             /** Whether members of the organization can track breaks */
             'breaks_enabled' => $this->resource->breaks_enabled,
+            /** Whether owners and admins get the weekly utilization email */
+            'utilization_digest_enabled' => $this->resource->utilization_digest_enabled,
             /** Currency code (ISO 4217) */
             'currency' => $this->resource->currency,
             /** @var string $currency_symbol Currency symbol */
