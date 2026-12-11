@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import FullCalendarEventContent from './FullCalendarEventContent.vue';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '..';
-import type { DayEvent, ActivityBox } from './calendarTypes';
+import type { DayEvent, ActivityBox, PreviewCalendarEvent, CalendarPreview } from './calendarTypes';
 import type { WindowActivityInPeriod } from './activityTypes';
 
 const props = defineProps<{
@@ -11,6 +11,7 @@ const props = defineProps<{
 
     // Events
     dayEvents: DayEvent[];
+    previewEvents?: DayEvent<PreviewCalendarEvent>[];
     getEventStyle: (dayEvent: DayEvent, dayStr: string) => Record<string, string>;
     getEventOpacityClass: (dayEvent: DayEvent, dayStr: string) => string;
     getEventDurationSeconds: (dayEvent: DayEvent, dayStr: string) => number;
@@ -68,6 +69,7 @@ const emit = defineEmits<{
         edge: 'start' | 'end'
     ): void;
     (e: 'activity-pointerdown', event: PointerEvent): void;
+    (e: 'preview-select', event: CalendarPreview): void;
 }>();
 </script>
 
@@ -86,6 +88,25 @@ const emit = defineEmits<{
                 'fc-events-inset': hasActivityStatus && !isDayView,
                 'fc-events-inset-expanded': hasActivityStatus && isDayView,
             }">
+            <button
+                v-for="preview in previewEvents"
+                :key="preview.event.key"
+                type="button"
+                class="fc-calendar-preview absolute pointer-events-auto rounded-sm border border-dashed border-gray-300 bg-gray-100 text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-400 text-left text-xs overflow-hidden px-1 py-0.5 hover:bg-gray-200 dark:hover:bg-gray-700 focus-visible:ring-2 focus-visible:ring-ring"
+                :style="{
+                    top: `${preview.top}px`,
+                    height: `${preview.height}px`,
+                    left: preview.left,
+                    width: preview.width,
+                }"
+                :aria-label="`${preview.event.title} — Google Calendar, not logged. Log time`"
+                :title="`${preview.event.title} — Private · Not logged. Click to log time.`"
+                @pointerdown.stop
+                @contextmenu.stop.prevent
+                @click.stop="emit('preview-select', preview.event)">
+                <span class="block font-medium truncate">{{ preview.event.title }}</span>
+                <span class="block text-[10px]">Not logged · Google Calendar</span>
+            </button>
             <div
                 v-for="dayEvent in dayEvents"
                 :key="dayEvent.event.id"

@@ -51,6 +51,7 @@ describe('private Google calendar panel', () => {
         await flushPromises();
         expect(wrapper.text()).toContain('Private meeting');
         expect(wrapper.emitted('select')).toBeUndefined();
+        expect(wrapper.emitted('events')?.at(-1)).toEqual([[event]]);
         await wrapper
             .findAll('button')
             .find((button) => button.text() === 'Log time')!
@@ -68,6 +69,7 @@ describe('private Google calendar panel', () => {
         await flushPromises();
         expect(wrapper.text()).not.toContain('Private meeting');
         expect(wrapper.text()).toContain('Connect Google Calendar');
+        expect(wrapper.emitted('events')?.at(-1)).toEqual([[]]);
         wrapper.unmount();
     });
     it('disables importing events already logged', async () => {
@@ -86,6 +88,7 @@ describe('private Google calendar panel', () => {
                 .find((button) => button.text() === 'Logged')!
                 .attributes('disabled')
         ).toBeDefined();
+        expect(wrapper.emitted('events')?.at(-1)).toEqual([[]]);
         wrapper.unmount();
     });
 });
