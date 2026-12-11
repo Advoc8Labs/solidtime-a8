@@ -11,6 +11,8 @@ const props = defineProps<{
     current?: boolean;
     href: string;
     subItems?: { title: string; route: string; show: boolean }[];
+    // Fork: a count shown on the right of the link
+    badge?: number;
 }>();
 
 const open = useSessionStorage('nav-collapse-state-' + props.title, true);
@@ -24,7 +26,8 @@ const open = useSessionStorage('nav-collapse-state-' + props.title, true);
             :title
             :icon
             :current
-            :href></NavigationSidebarLink>
+            :href
+            :badge></NavigationSidebarLink>
         <CollapsibleRoot v-else v-model:open="open"
             ><CollapsibleTrigger class="w-full group py-0.5">
                 <div

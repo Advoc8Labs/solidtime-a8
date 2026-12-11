@@ -27,11 +27,11 @@ class TimesheetReviewEntryResource extends BaseResource
             'id' => $this->resource->id,
             /** Start (UTC) */
             'start' => $this->formatDateTime($this->resource->start),
-            /** End (UTC), null while running */
+            /** @var string|null $end End (UTC), null while running */
             'end' => $this->formatDateTime($this->resource->end),
             /** Duration in seconds, null while running */
             'duration' => $this->resource->end !== null ? (int) $this->resource->start->diffInSeconds($this->resource->end) : null,
-            /** Description */
+            /** @var string|null $description Description */
             'description' => $this->resource->description,
             /** Type: work or break */
             'type' => $this->resource->type->value,

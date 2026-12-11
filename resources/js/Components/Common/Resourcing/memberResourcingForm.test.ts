@@ -29,6 +29,7 @@ function member(overrides: Partial<Member> = {}): Member {
         working_days: null,
         available_from: null,
         available_until: null,
+        timesheet_approver_member_id: null,
         ...overrides,
     };
 }

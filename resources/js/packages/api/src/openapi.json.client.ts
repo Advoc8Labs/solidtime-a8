@@ -351,6 +351,7 @@ const MemberResource = z
         available_from: z.union([z.string(), z.null()]),
         available_until: z.union([z.string(), z.null()]),
         cost_rate: z.union([z.number(), z.null()]).optional(),
+        timesheet_approver_member_id: z.union([z.string(), z.null()]),
     })
     .passthrough();
 const Role = z.enum(['owner', 'admin', 'manager', 'employee', 'placeholder']);
@@ -375,6 +376,7 @@ const MemberUpdateRequest = z
         cost_rate: z.union([z.number(), z.null()]),
         available_from: z.union([z.string(), z.null()]),
         available_until: z.union([z.string(), z.null()]),
+        timesheet_approver_member_id: z.union([z.string(), z.null()]),
     })
     .partial()
     .passthrough();
@@ -673,6 +675,80 @@ const ProjectShortcutsResource = z
     .object({ pinned_project_ids: z.array(z.string()), recent_project_ids: z.array(z.string()) })
     .passthrough();
 const PinnedProjectStoreRequest = z.object({ project_id: z.string().uuid() }).passthrough();
+const TimesheetDayStatus = z.enum(['submitted', 'approved', 'returned']);
+const TimesheetDayResource = z
+    .object({
+        id: z.string(),
+        member_id: z.string(),
+        member_name: z.string(),
+        date: z.string(),
+        status: TimesheetDayStatus,
+        tracked_seconds: z.number().int(),
+        submitted_at: z.union([z.string(), z.null()]),
+        reviewed_at: z.union([z.string(), z.null()]),
+        reviewed_by_name: z.union([z.string(), z.null()]),
+        comment: z.union([z.string(), z.null()]),
+    })
+    .passthrough();
+const MyTimesheetResource = z
+    .object({
+        approver_member_id: z.union([z.string(), z.null()]),
+        approver_name: z.union([z.string(), z.null()]),
+        days: z.array(TimesheetDayResource),
+    })
+    .passthrough();
+const TimesheetSummaryResource = z
+    .object({
+        approver_name: z.union([z.string(), z.null()]),
+        is_approver: z.boolean(),
+        can_approve_all: z.boolean(),
+        pending_review_count: z.number().int(),
+    })
+    .passthrough();
+const TimesheetReviewEntryResource = z
+    .object({
+        id: z.string(),
+        start: z.string(),
+        end: z.union([z.string(), z.null()]),
+        duration: z.union([z.number().int(), z.null()]),
+        description: z.union([z.string(), z.null()]),
+        type: z.string(),
+        billable: z.boolean(),
+        project_id: z.union([z.string(), z.null()]),
+        project_name: z.union([z.string(), z.null()]),
+        project_color: z.union([z.string(), z.null()]),
+        task_name: z.union([z.string(), z.null()]),
+    })
+    .passthrough();
+const TimesheetDatesRequest = z.object({ dates: z.array(z.string()).min(1).max(31) }).passthrough();
+const TimesheetApprovalDecisionRequest = z
+    .object({
+        day_ids: z.array(z.string().uuid()).min(1).max(200),
+        comment: z.union([z.string(), z.null()]).optional(),
+    })
+    .passthrough();
+const NotificationListResource = z
+    .object({
+        notifications: z.array(
+            z
+                .object({
+                    id: z.string(),
+                    kind: z.string(),
+                    title: z.string(),
+                    body: z.string(),
+                    path: z.string(),
+                    read_at: z.union([z.string(), z.null()]),
+                    created_at: z.union([z.string(), z.null()]),
+                })
+                .passthrough()
+        ),
+        unread_count: z.number().int(),
+    })
+    .passthrough();
+const NotificationReadRequest = z
+    .object({ ids: z.array(z.string().uuid()).max(100) })
+    .partial()
+    .passthrough();
 const MyPlanResource = z
     .object({
         week_start: z.string(),
@@ -1515,6 +1591,15 @@ export const schemas = {
     PlanMemberWeek,
     ProjectShortcutsResource,
     PinnedProjectStoreRequest,
+    TimesheetDayStatus,
+    TimesheetDayResource,
+    MyTimesheetResource,
+    TimesheetSummaryResource,
+    TimesheetReviewEntryResource,
+    TimesheetDatesRequest,
+    TimesheetApprovalDecisionRequest,
+    NotificationListResource,
+    NotificationReadRequest,
     MyPlanResource,
     PlanResource,
     PlanTrackingResource,
@@ -6380,6 +6465,409 @@ const endpointsPart3 = makeApi([
 ]);
 
 const endpointsPart4 = makeApi([
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/notifications',
+        alias: 'getMyNotifications',
+        description: `The latest notifications of the current user in the organization, newest first, and the number of unread ones.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: NotificationListResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/notifications/read',
+        alias: 'markMyNotificationsRead',
+        description: `Marks the given notifications of the current user as read, or all of them in the organization when no IDs are given.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: NotificationReadRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.void(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/timesheet/days',
+        alias: 'getMyTimesheetDays',
+        description: `Submitted, approved and returned days of the current member in the range, and who approves their timesheet.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'start',
+                type: 'Query',
+                schema: z.string(),
+            },
+            {
+                name: 'end',
+                type: 'Query',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: MyTimesheetResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/timesheet/summary',
+        alias: 'getMyTimesheetSummary',
+        description: `Who approves the timesheet of the current member and how many days wait for their own review.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: TimesheetSummaryResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/timesheet/submit',
+        alias: 'submitTimesheetDays',
+        description: `Submits the given days of the current member for approval. Submitted and approved days are skipped.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: TimesheetDatesRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: MyTimesheetResource }).passthrough(),
+        errors: [
+            {
+                status: 400,
+                description: `API exception`,
+                schema: z
+                    .object({ error: z.boolean(), key: z.string(), message: z.string() })
+                    .passthrough(),
+            },
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/timesheet/withdraw',
+        alias: 'withdrawTimesheetDays',
+        description: `Withdraws submitted days of the current member that are not reviewed yet.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: TimesheetDatesRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: MyTimesheetResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/timesheet-approvals',
+        alias: 'getTimesheetApprovals',
+        description: `Days the current member can review, by status (default: submitted).`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'status',
+                type: 'Query',
+                schema: TimesheetDayStatus.optional(),
+            },
+            {
+                name: 'start',
+                type: 'Query',
+                schema: z.string().optional(),
+            },
+            {
+                name: 'end',
+                type: 'Query',
+                schema: z.string().optional(),
+            },
+            {
+                name: 'member_id',
+                type: 'Query',
+                schema: z.string().optional(),
+            },
+        ],
+        response: z.object({ data: TimesheetDayResource.array() }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/timesheet-approvals/entries',
+        alias: 'getTimesheetApprovalEntries',
+        description: `Time entries of a member in the range, for reviewing their timesheet.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'start',
+                type: 'Query',
+                schema: z.string(),
+            },
+            {
+                name: 'end',
+                type: 'Query',
+                schema: z.string(),
+            },
+            {
+                name: 'member_id',
+                type: 'Query',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: TimesheetReviewEntryResource.array() }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/timesheet-approvals/approve',
+        alias: 'approveTimesheetDays',
+        description: `Approves submitted days.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: TimesheetApprovalDecisionRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: TimesheetDayResource.array() }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/timesheet-approvals/return',
+        alias: 'returnTimesheetDays',
+        description: `Sends submitted or approved days back to the member, with an optional comment.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: TimesheetApprovalDecisionRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: TimesheetDayResource.array() }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
     {
         method: 'delete',
         path: '/v1/organizations/:organization/tags/:tag',

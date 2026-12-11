@@ -35,7 +35,7 @@ class TimesheetDayResource extends BaseResource
             'tracked_seconds' => $this->resource->tracked_seconds,
             /** When the day was last submitted */
             'submitted_at' => $this->formatDateTime($this->resource->submitted_at),
-            /** When the day was approved or returned */
+            /** @var string|null $reviewed_at When the day was approved or returned */
             'reviewed_at' => $this->formatDateTime($this->resource->reviewed_at),
             /** Name of the member who approved or returned the day */
             'reviewed_by_name' => $this->resource->reviewedBy?->user->name,
