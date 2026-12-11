@@ -16,6 +16,7 @@ use App\Exceptions\Api\OnlyOwnerCanChangeOwnership;
 use App\Exceptions\Api\OrganizationNeedsAtLeastOneOwner;
 use App\Models\Goal;
 use App\Models\Member;
+use App\Models\MemberLeave;
 use App\Models\Organization;
 use App\Models\Project;
 use App\Models\ProjectMember;
@@ -118,6 +119,12 @@ class MemberService
             ->where('member_id', '=', $member->getKey())
             ->delete();
 
+        // Leaves only describe the availability of the member, they are deleted together with the member
+        MemberLeave::query()
+            ->whereBelongsTo($organization, 'organization')
+            ->whereBelongsTo($member, 'member')
+            ->delete();
+
         $member->delete();
 
         if ($isPlaceholder) {
@@ -202,6 +209,14 @@ class MemberService
         Goal::query()
             ->whereBelongsTo($organization, 'organization')
             ->where('member_id', '=', $fromMember->getKey())
+            ->update([
+                'member_id' => $toMember->getKey(),
+            ]);
+
+        // Leaves: the availability belongs to the person, like time entries it moves along
+        MemberLeave::query()
+            ->whereBelongsTo($organization, 'organization')
+            ->whereBelongsTo($fromMember, 'member')
             ->update([
                 'member_id' => $toMember->getKey(),
             ]);

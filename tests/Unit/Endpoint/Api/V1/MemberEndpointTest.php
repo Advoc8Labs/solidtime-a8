@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Endpoint\Api\V1;
 
+use App\Enums\EmploymentType;
+use App\Enums\LeaveKind;
 use App\Enums\Role;
+use App\Enums\Weekday;
 use App\Events\MemberMadeToPlaceholder;
 use App\Events\MemberRemoved;
 use App\Http\Controllers\Api\V1\MemberController;
 use App\Models\Member;
+use App\Models\MemberLeave;
 use App\Models\Organization;
 use App\Models\OrganizationInvitation;
 use App\Models\Project;
@@ -19,6 +23,7 @@ use App\Service\BillableRateService;
 use Illuminate\Support\Facades\Event;
 use Laravel\Passport\Passport;
 use Mockery\MockInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 
 #[UsesClass(MemberController::class)]
@@ -1206,5 +1211,401 @@ class MemberEndpointTest extends ApiEndpointTestAbstract
         // Assert
         $response->assertOk();
         $this->assertSame(10000, $member->refresh()->billable_rate);
+    }
+
+    public function test_update_member_sets_resourcing_fields_and_returns_them_with_the_cost_rate_if_user_can_view_costs(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:update',
+            'resourcing:view-costs',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->role(Role::Employee)->create();
+        $this->assertBillableRateServiceIsUnused();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member->getKey()]), [
+            'employment_type' => EmploymentType::Freelance->value,
+            'job_title' => 'Video Editor',
+            'department' => 'Post production',
+            'weekly_capacity' => 32 * 3600,
+            // Unordered on purpose, it is stored from monday to sunday
+            'working_days' => [Weekday::Thursday->value, Weekday::Monday->value, Weekday::Tuesday->value],
+            'cost_rate' => 4500,
+            'available_from' => '2027-01-04',
+            'available_until' => '2027-03-31',
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $response->assertJsonPath('data.employment_type', 'freelance');
+        $response->assertJsonPath('data.job_title', 'Video Editor');
+        $response->assertJsonPath('data.department', 'Post production');
+        $response->assertJsonPath('data.weekly_capacity', 32 * 3600);
+        $response->assertJsonPath('data.working_days', ['monday', 'tuesday', 'thursday']);
+        $response->assertJsonPath('data.cost_rate', 4500);
+        $response->assertJsonPath('data.available_from', '2027-01-04');
+        $response->assertJsonPath('data.available_until', '2027-03-31');
+        $member->refresh();
+        $this->assertSame(EmploymentType::Freelance, $member->employment_type);
+        $this->assertSame('Video Editor', $member->job_title);
+        $this->assertSame('Post production', $member->department);
+        $this->assertSame(32 * 3600, $member->weekly_capacity);
+        $this->assertSame(['monday', 'tuesday', 'thursday'], $member->working_days);
+        $this->assertSame(4500, $member->cost_rate);
+        $this->assertSame('2027-01-04', $member->available_from?->toDateString());
+        $this->assertSame('2027-03-31', $member->available_until?->toDateString());
+    }
+
+    public function test_update_member_can_reset_resourcing_fields_to_null(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:update',
+            'resourcing:view-costs',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->role(Role::Employee)->create([
+            'job_title' => 'Designer',
+            'department' => 'Studio',
+            'weekly_capacity' => 20 * 3600,
+            'working_days' => ['monday'],
+            'cost_rate' => 3000,
+            'available_from' => '2027-01-04',
+            'available_until' => '2027-03-31',
+        ]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member->getKey()]), [
+            'job_title' => null,
+            'department' => '',
+            'weekly_capacity' => null,
+            'working_days' => null,
+            'cost_rate' => null,
+            'available_from' => null,
+            'available_until' => null,
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $member->refresh();
+        $this->assertNull($member->job_title);
+        $this->assertNull($member->department);
+        $this->assertNull($member->weekly_capacity);
+        $this->assertNull($member->working_days);
+        $this->assertNull($member->cost_rate);
+        $this->assertNull($member->available_from);
+        $this->assertNull($member->available_until);
+    }
+
+    public function test_update_member_does_not_change_resourcing_fields_that_are_not_part_of_the_request(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:update',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->role(Role::Employee)->create([
+            'employment_type' => EmploymentType::Crew->value,
+            'job_title' => 'Designer',
+            'weekly_capacity' => 20 * 3600,
+            'cost_rate' => 3000,
+        ]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member->getKey()]), [
+            'department' => 'Studio',
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $member->refresh();
+        $this->assertSame(EmploymentType::Crew, $member->employment_type);
+        $this->assertSame('Designer', $member->job_title);
+        $this->assertSame('Studio', $member->department);
+        $this->assertSame(20 * 3600, $member->weekly_capacity);
+        $this->assertSame(3000, $member->cost_rate);
+    }
+
+    public function test_update_member_fails_with_403_if_user_sets_the_cost_rate_without_the_view_costs_permission(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:update',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->role(Role::Employee)->create([
+            'cost_rate' => 3000,
+            'job_title' => 'Designer',
+        ]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member->getKey()]), [
+            'cost_rate' => 5000,
+            'job_title' => 'Editor',
+        ]);
+
+        // Assert
+        $response->assertStatus(403);
+        $member->refresh();
+        $this->assertSame(3000, $member->cost_rate);
+        $this->assertSame('Designer', $member->job_title);
+    }
+
+    public function test_update_member_fails_with_403_if_user_resets_the_cost_rate_without_the_view_costs_permission(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:update',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->role(Role::Employee)->create([
+            'cost_rate' => 3000,
+        ]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member->getKey()]), [
+            'cost_rate' => null,
+        ]);
+
+        // Assert
+        $response->assertStatus(403);
+        $this->assertSame(3000, $member->refresh()->cost_rate);
+    }
+
+    public function test_update_member_response_omits_the_cost_rate_if_user_can_not_view_costs(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:update',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->role(Role::Employee)->create([
+            'cost_rate' => 3000,
+        ]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member->getKey()]), [
+            'weekly_capacity' => 30 * 3600,
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $response->assertJsonPath('data.weekly_capacity', 30 * 3600);
+        $response->assertJsonMissingPath('data.cost_rate');
+        $this->assertSame(3000, $member->refresh()->cost_rate);
+    }
+
+    public function test_index_omits_the_cost_rate_if_user_can_not_view_costs(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:view',
+        ]);
+        Member::factory()->forOrganization($data->organization)->create([
+            'cost_rate' => 3000,
+        ]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->getJson(route('api.v1.members.index', $data->organization->getKey()));
+
+        // Assert
+        $response->assertStatus(200);
+        foreach ($response->json('data') as $member) {
+            $this->assertArrayNotHasKey('cost_rate', $member);
+            $this->assertArrayHasKey('weekly_capacity', $member);
+            $this->assertArrayHasKey('employment_type', $member);
+        }
+    }
+
+    public function test_index_includes_the_cost_rate_if_user_can_view_costs(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:view',
+            'resourcing:view-costs',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->create([
+            'cost_rate' => 3000,
+        ]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->getJson(route('api.v1.members.index', $data->organization->getKey()));
+
+        // Assert
+        $response->assertStatus(200);
+        $memberData = collect($response->json('data'))->firstWhere('id', $member->getKey());
+        $this->assertSame(3000, $memberData['cost_rate']);
+        $this->assertSame('fte', $memberData['employment_type']);
+    }
+
+    /**
+     * @return array<string, array{0: array<string, mixed>, 1: string}>
+     */
+    public static function invalidResourcingFieldsProvider(): array
+    {
+        return [
+            'unknown employment type' => [['employment_type' => 'contractor'], 'employment_type'],
+            'employment type null' => [['employment_type' => null], 'employment_type'],
+            'job title too long' => [['job_title' => str_repeat('a', 256)], 'job_title'],
+            'department too long' => [['department' => str_repeat('a', 256)], 'department'],
+            'negative capacity' => [['weekly_capacity' => -1], 'weekly_capacity'],
+            'capacity over 168 hours' => [['weekly_capacity' => 168 * 3600 + 1], 'weekly_capacity'],
+            'capacity not an integer' => [['weekly_capacity' => 'a lot'], 'weekly_capacity'],
+            'working days not an array' => [['working_days' => 'monday'], 'working_days'],
+            'working days empty' => [['working_days' => []], 'working_days'],
+            'unknown working day' => [['working_days' => ['monday', 'funday']], 'working_days.1'],
+            'duplicate working day' => [['working_days' => ['monday', 'monday']], 'working_days.0'],
+            'negative cost rate' => [['cost_rate' => -1], 'cost_rate'],
+            'invalid available from' => [['available_from' => '04.01.2027'], 'available_from'],
+            'available until before available from' => [['available_from' => '2027-02-01', 'available_until' => '2027-01-31'], 'available_until'],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     */
+    #[DataProvider('invalidResourcingFieldsProvider')]
+    public function test_update_member_fails_with_invalid_resourcing_fields(array $body, string $errorKey): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:update',
+            'resourcing:view-costs',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->role(Role::Employee)->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member->getKey()]), $body);
+
+        // Assert
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors([$errorKey]);
+    }
+
+    public function test_update_member_accepts_a_weekly_capacity_of_168_hours_and_the_same_day_for_available_from_and_until(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:update',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->role(Role::Employee)->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member->getKey()]), [
+            'weekly_capacity' => 168 * 3600,
+            'available_from' => '2027-01-04',
+            'available_until' => '2027-01-04',
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $this->assertSame(168 * 3600, $member->refresh()->weekly_capacity);
+    }
+
+    public function test_update_member_fails_if_available_until_is_before_the_stored_available_from(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:update',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->role(Role::Employee)->create([
+            'available_from' => '2027-02-01',
+        ]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member->getKey()]), [
+            'available_until' => '2027-01-31',
+        ]);
+
+        // Assert
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['available_until']);
+        $this->assertNull($member->refresh()->available_until);
+    }
+
+    public function test_update_member_can_set_available_until_if_available_from_is_reset_in_the_same_request(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:update',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->role(Role::Employee)->create([
+            'available_from' => '2027-02-01',
+        ]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member->getKey()]), [
+            'available_from' => null,
+            'available_until' => '2027-01-31',
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $member->refresh();
+        $this->assertNull($member->available_from);
+        $this->assertSame('2027-01-31', $member->available_until?->toDateString());
+    }
+
+    public function test_destroy_member_also_deletes_the_leaves_of_the_member(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:delete',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->role(Role::Employee)->create();
+        MemberLeave::factory()->forMember($member)->createMany(2);
+        $otherMemberLeave = MemberLeave::factory()->forMember($data->member)->create();
+        Passport::actingAs($data->user);
+        Event::fake([
+            MemberRemoved::class,
+        ]);
+
+        // Act
+        $response = $this->deleteJson(route('api.v1.members.destroy', [$data->organization->getKey(), $member->getKey()]));
+
+        // Assert
+        $response->assertStatus(204);
+        $this->assertDatabaseMissing(Member::class, [
+            'id' => $member->getKey(),
+        ]);
+        $this->assertSame(0, MemberLeave::query()->where('member_id', $member->getKey())->count());
+        $this->assertDatabaseHas(MemberLeave::class, [
+            'id' => $otherMemberLeave->getKey(),
+        ]);
+    }
+
+    public function test_merge_into_moves_the_leaves_of_the_source_member_to_the_destination_member(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:merge-into',
+        ]);
+        $userSource = User::factory()->placeholder()->create();
+        $memberSource = Member::factory()->forUser($userSource)->forOrganization($data->organization)->role(Role::Placeholder)->create();
+        $leave = MemberLeave::factory()->forMember($memberSource)->create([
+            'kind' => LeaveKind::Sick->value,
+        ]);
+        $memberDestination = Member::factory()->forOrganization($data->organization)->role(Role::Employee)->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.members.merge-into', [$data->organization->getKey(), $memberSource->getKey()]), [
+            'member_id' => $memberDestination->getKey(),
+        ]);
+
+        // Assert
+        $response->assertStatus(204);
+        $this->assertDatabaseMissing(Member::class, [
+            'id' => $memberSource->getKey(),
+        ]);
+        $this->assertSame($memberDestination->getKey(), $leave->refresh()->member_id);
     }
 }

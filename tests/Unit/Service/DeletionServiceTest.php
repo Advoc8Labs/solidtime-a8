@@ -14,7 +14,9 @@ use App\Models\Export;
 use App\Models\Goal;
 use App\Models\Import;
 use App\Models\Member;
+use App\Models\MemberLeave;
 use App\Models\Organization;
+use App\Models\OrganizationHoliday;
 use App\Models\Passport\Client as PassportClient;
 use App\Models\Passport\RefreshToken;
 use App\Models\Passport\Token;
@@ -118,6 +120,10 @@ class DeletionServiceTest extends TestCaseWithDatabase
         $goal2 = Goal::factory()->forMember($memberEmployee)->create();
         $goals = collect([$goal1, $goal2]);
 
+        MemberLeave::factory()->forMember($memberEmployee)->create();
+        MemberLeave::factory()->forMember($memberPlaceholder)->create();
+        OrganizationHoliday::factory()->forOrganization($organization)->createMany(2);
+
         $importWithFile = Import::factory()->forOrganization($organization)->forUser($userOwner)->completed()->create([
             'file_path' => 'import/'.$organization->getKey().'/'.Str::uuid(),
         ]);
@@ -168,6 +174,8 @@ class DeletionServiceTest extends TestCaseWithDatabase
         $this->assertSame(0, Task::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(0, Report::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(0, Goal::query()->whereBelongsTo($organization, 'organization')->count());
+        $this->assertSame(0, MemberLeave::query()->whereBelongsTo($organization, 'organization')->count());
+        $this->assertSame(0, OrganizationHoliday::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(0, Import::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame([], Storage::disk(config('filesystems.private'))->allFiles('import/'.$organization->getKey()));
         $this->assertSame(0, Export::query()->whereBelongsTo($organization, 'organization')->count());
@@ -186,6 +194,8 @@ class DeletionServiceTest extends TestCaseWithDatabase
         $this->assertSame(2, Task::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(2, Report::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(2, Goal::query()->whereBelongsTo($organization, 'organization')->count());
+        $this->assertSame(2, MemberLeave::query()->whereBelongsTo($organization, 'organization')->count());
+        $this->assertSame(2, OrganizationHoliday::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(2, Import::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertCount(1, Storage::disk(config('filesystems.private'))->allFiles('import/'.$organization->getKey()));
         $this->assertSame(2, Export::query()->whereBelongsTo($organization, 'organization')->count());

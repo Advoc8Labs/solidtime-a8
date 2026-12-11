@@ -222,7 +222,9 @@ Money in the UI: a "Show $" checkbox on the Plan and Tracking tabs, rendered onl
 **Existing files touched** (keep this list complete):
 - `app/Models/Member.php`, `app/Models/Project.php`
 - `app/Service/PermissionStore.php`
-- `app/Http/Requests/V1/Member/MemberUpdateRequest.php`, `app/Http/Resources/V1/Member/MemberResource.php`
+- `app/Http/Requests/V1/Member/MemberUpdateRequest.php`, `app/Http/Resources/V1/Member/MemberResource.php`, `app/Http/Resources/V1/Member/MemberCollection.php`, `app/Http/Controllers/Api/V1/MemberController.php`
+- `app/Service/MemberService.php`, `app/Service/DeletionService.php` (leaves and holidays on member removal, merge and organization deletion)
+- `lang/en/validation.php` (`holiday_date_already_exists`)
 - `routes/api.php`, `routes/web.php`
 - `resources/js/Pages/ProjectShow.vue`, `resources/js/Pages/Dashboard.vue`, `resources/js/Layouts/AppLayout.vue`
 - the member edit modal, the timer project dropdown, organization settings
@@ -236,7 +238,7 @@ Tasks are sized for one agent or PR each. "Needs" lists the tasks that must be m
 |---|---|---|---|---|
 | **R0** | Migrations §3.1–3.7, enums (`EmploymentType`, `LeaveKind`, `PlanStatus`, `PlanVersionKind`, `ClientSignoff`), models with relations and casts, factories, permissions §5 | – | migrations run up and down; factories make valid rows; PermissionStore test updated | review |
 | **R1** | `WeekService` + `CapacityService` + unit tests (leave across a week boundary, holiday for FTE but not freelancer, availability window, custom working days, even split keeps the exact total) | R0 | tests green | todo |
-| **R2** | Member capacity API: member fields, leaves, holidays endpoints + endpoint tests (incl. cost_rate hidden for employee) | R0 | tests green | todo |
+| **R2** | Member capacity API: member fields, leaves, holidays endpoints + endpoint tests (incl. cost_rate hidden for employee) | R0 | tests green | review |
 | **R3** | Edit member modal + holidays settings UI | R2 | can set type, capacity and leave in the UI; type-check and lint pass | todo |
 | **R4** | `AllocationService` + `LoadService` + allocation, cells and actions endpoints + `GET plan` + tests (batch upsert is idempotent, shift keeps the total, split adds up, auto-creates ProjectMember, one line per member) | R1 | tests green | todo |
 | **R5** | Plan tab UI: tab bar, `PlanGrid` (view, edit, multi-select fill, undo), add modal, row menu, capacity warnings, empty state (Add people only) | R4 | full flow in the browser; Playwright e2e covers adding a person, typing a total, editing a week and undo | todo |
@@ -275,4 +277,12 @@ Suggested first milestone, usable internally: **R0–R5 + R2/R3**. That's planni
 - R0: `Member::effectiveWeeklyCapacity()` (default 40h) and `Member::effectiveWorkingDays()` (default Mon–Fri) are the only places defaults live; services must use them.
 - R0: frontend permission helpers added to `resources/js/utils/permissions.ts` (`canPlanResourcing()` etc.).
 - Environment: the Claude cloud container cannot download PHP packages (GitHub zip downloads are blocked by its proxy), so PHP tests can't run there. GitHub Actions must be enabled on the fork for CI (phpunit, phpstan, pint, type-check, lint run on every push).
+- R2: leave and holiday routes are in their own group `resourcing-people.` (route names `api.v1.resourcing-people.leaves.*` and `.holidays.*`). Store and update routes get `check-organization-blocked`; delete routes don't, like the existing project, tag and client routes, so a blocked organization can still clean up.
+- R2: `GET /members/{member}/leaves` and `GET /holidays` are not paginated: they return every leave of the member (latest start first) and every holiday of the organization (by date). Both lists stay small.
+- R2: a member can view, add, edit and delete their **own** leaves without any permission; `members:update` is needed for anyone else's. The member must belong to the organization in the URL (403 otherwise), also for the user's own membership in another organization.
+- R2: setting `cost_rate` (to any value, null included) without `resourcing:view-costs` is rejected with 403 before anything is saved. That is stricter than `billable_rate`, which is silently ignored when the organization can't use billable rates; a missing permission is the `ChartController` 403 pattern. `MemberResource`/`MemberCollection` take a `showCostRate` flag, like `ProjectResource`'s `showBillableRate`, and leave the key out entirely without the permission.
+- R2: `working_days` must have 1–7 distinct Weekday values (an empty array is rejected, send null for the default); it is stored sorted Monday→Sunday. `weekly_capacity` is 0..604800 seconds. When only one of `available_from`/`available_until` (or `starts_on`/`ends_on` on a leave update) is sent, it is checked against the stored other date. Empty strings for `job_title`/`department` are stored as null.
+- R2: a holiday on a date the organization already has gives 422 (`date` error, `validation.holiday_date_already_exists`); a concurrent insert that hits the unique index is turned into the same 422. There is no update endpoint for holidays: delete and add again.
+- R2: removing a member deletes their leaves; merging a placeholder moves its leaves to the target member; deleting an organization deletes its leaves and holidays. Without this the restrict foreign keys from R0 made those actions fail. **R4 must do the same for `project_allocations.member_id`** (restrict on delete).
+- R2: the API client entries were hand-written (no running app for `zod:generate`). `Weekday` moved up in `openapi.json.client.ts` because `MemberUpdateRequest` uses it now. New types in `packages/api/src/index.ts`: `MemberLeave`, `MemberLeaveKind`, `MemberEmploymentType`, `Holiday`, `Create/UpdateMemberLeaveBody`, `CreateHolidayBody`.
 - _(add entries here)_

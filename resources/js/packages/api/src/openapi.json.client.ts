@@ -333,6 +333,7 @@ const InvoiceSettingUpdateRequest = z
     })
     .partial()
     .passthrough();
+const EmploymentType = z.enum(['fte', 'freelance', 'crew']);
 const MemberResource = z
     .object({
         id: z.string(),
@@ -342,13 +343,81 @@ const MemberResource = z
         role: z.string(),
         is_placeholder: z.boolean(),
         billable_rate: z.union([z.number(), z.null()]),
+        employment_type: EmploymentType,
+        job_title: z.union([z.string(), z.null()]),
+        department: z.union([z.string(), z.null()]),
+        weekly_capacity: z.union([z.number(), z.null()]),
+        working_days: z.union([z.array(z.string()), z.null()]),
+        available_from: z.union([z.string(), z.null()]),
+        available_until: z.union([z.string(), z.null()]),
+        cost_rate: z.union([z.number(), z.null()]).optional(),
     })
     .passthrough();
 const Role = z.enum(['owner', 'admin', 'manager', 'employee', 'placeholder']);
+const Weekday = z.enum([
+    'monday',
+    'tuesday',
+    'wednesday',
+    'thursday',
+    'friday',
+    'saturday',
+    'sunday',
+]);
 const MemberUpdateRequest = z
-    .object({ role: Role, billable_rate: z.union([z.number(), z.null()]) })
+    .object({
+        role: Role,
+        billable_rate: z.union([z.number(), z.null()]),
+        employment_type: EmploymentType,
+        job_title: z.union([z.string(), z.null()]),
+        department: z.union([z.string(), z.null()]),
+        weekly_capacity: z.union([z.number(), z.null()]),
+        working_days: z.union([z.array(Weekday), z.null()]),
+        cost_rate: z.union([z.number(), z.null()]),
+        available_from: z.union([z.string(), z.null()]),
+        available_until: z.union([z.string(), z.null()]),
+    })
     .partial()
     .passthrough();
+const LeaveKind = z.enum(['holiday', 'sick', 'other']);
+const MemberLeaveResource = z
+    .object({
+        id: z.string(),
+        member_id: z.string(),
+        starts_on: z.string(),
+        ends_on: z.string(),
+        kind: LeaveKind,
+        note: z.union([z.string(), z.null()]),
+        created_at: z.union([z.string(), z.null()]),
+        updated_at: z.union([z.string(), z.null()]),
+    })
+    .passthrough();
+const MemberLeaveStoreRequest = z
+    .object({
+        starts_on: z.string(),
+        ends_on: z.string(),
+        kind: LeaveKind,
+        note: z.union([z.string(), z.null()]).optional(),
+    })
+    .passthrough();
+const MemberLeaveUpdateRequest = z
+    .object({
+        starts_on: z.string(),
+        ends_on: z.string(),
+        kind: LeaveKind,
+        note: z.union([z.string(), z.null()]),
+    })
+    .partial()
+    .passthrough();
+const HolidayResource = z
+    .object({
+        id: z.string(),
+        date: z.string(),
+        name: z.string(),
+        created_at: z.union([z.string(), z.null()]),
+        updated_at: z.union([z.string(), z.null()]),
+    })
+    .passthrough();
+const HolidayStoreRequest = z.object({ date: z.string(), name: z.string().max(255) }).passthrough();
 const MemberMergeIntoRequest = z.object({ member_id: z.string() }).partial().passthrough();
 const NumberFormat = z.enum([
     'point-comma',
@@ -472,15 +541,6 @@ const ProjectMemberUpdateRequest = z
 const GoalComparison = z.enum(['at_least', 'less_than']);
 const GoalPeriod = z.enum(['day', 'week', 'month']);
 const GoalType = z.enum(['personal', 'organization']);
-const Weekday = z.enum([
-    'monday',
-    'tuesday',
-    'wednesday',
-    'thursday',
-    'friday',
-    'saturday',
-    'sunday',
-]);
 const GoalStatus = z.enum(['in_progress', 'achieved', 'on_track', 'exceeded']);
 const GoalResource = z
     .object({
@@ -911,9 +971,17 @@ export const schemas = {
     InvoiceDownloadRequest,
     InvoiceSettingResource,
     InvoiceSettingUpdateRequest,
+    EmploymentType,
     MemberResource,
     Role,
+    Weekday,
     MemberUpdateRequest,
+    LeaveKind,
+    MemberLeaveResource,
+    MemberLeaveStoreRequest,
+    MemberLeaveUpdateRequest,
+    HolidayResource,
+    HolidayStoreRequest,
     MemberMergeIntoRequest,
     NumberFormat,
     CurrencyFormat,
@@ -931,7 +999,6 @@ export const schemas = {
     GoalComparison,
     GoalPeriod,
     GoalType,
-    Weekday,
     GoalStatus,
     GoalResource,
     GoalFiltersRequest,
@@ -3824,6 +3891,305 @@ the download endpoint to get the download URL once the export is completed.`,
             },
             {
                 name: 'goal',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.void(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/members/:member/leaves',
+        alias: 'getMemberLeaves',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'member',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: z.array(MemberLeaveResource) }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/members/:member/leaves',
+        alias: 'createMemberLeave',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: MemberLeaveStoreRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'member',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: MemberLeaveResource }).passthrough(),
+        errors: [
+            {
+                status: 400,
+                description: `API exception`,
+                schema: z
+                    .object({ error: z.boolean(), key: z.string(), message: z.string() })
+                    .passthrough(),
+            },
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'put',
+        path: '/v1/organizations/:organization/member-leaves/:leave',
+        alias: 'updateMemberLeave',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: MemberLeaveUpdateRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'leave',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: MemberLeaveResource }).passthrough(),
+        errors: [
+            {
+                status: 400,
+                description: `API exception`,
+                schema: z
+                    .object({ error: z.boolean(), key: z.string(), message: z.string() })
+                    .passthrough(),
+            },
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'delete',
+        path: '/v1/organizations/:organization/member-leaves/:leave',
+        alias: 'deleteMemberLeave',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'leave',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.void(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/holidays',
+        alias: 'getHolidays',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: z.array(HolidayResource) }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/holidays',
+        alias: 'createHoliday',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: HolidayStoreRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: HolidayResource }).passthrough(),
+        errors: [
+            {
+                status: 400,
+                description: `API exception`,
+                schema: z
+                    .object({ error: z.boolean(), key: z.string(), message: z.string() })
+                    .passthrough(),
+            },
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'delete',
+        path: '/v1/organizations/:organization/holidays/:holiday',
+        alias: 'deleteHoliday',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'holiday',
                 type: 'Path',
                 schema: z.string(),
             },

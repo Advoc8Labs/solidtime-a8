@@ -13,7 +13,9 @@ use App\Models\Export;
 use App\Models\Goal;
 use App\Models\Import;
 use App\Models\Member;
+use App\Models\MemberLeave;
 use App\Models\Organization;
+use App\Models\OrganizationHoliday;
 use App\Models\OrganizationInvitation;
 use App\Models\Project;
 use App\Models\ProjectMember;
@@ -82,6 +84,10 @@ class DeletionService
 
         // Delete all goals
         Goal::query()->whereBelongsTo($organization, 'organization')->delete();
+
+        // Delete all member leaves and holidays (resourcing)
+        MemberLeave::query()->whereBelongsTo($organization, 'organization')->delete();
+        OrganizationHoliday::query()->whereBelongsTo($organization, 'organization')->delete();
 
         // Delete all imports, the stored import files are deleted after the transaction is committed,
         // since the deletion of files is not reversible via a database rollback

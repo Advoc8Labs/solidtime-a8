@@ -63,11 +63,14 @@ class MemberController extends Controller
             ->orderBy('id')
             ->paginate(config('app.pagination_per_page_default'));
 
-        return MemberCollection::make($members);
+        return new MemberCollection($members, $this->hasPermission($organization, 'resourcing:view-costs'));
     }
 
     /**
      * Update a member of the organization
+     *
+     * Setting the cost rate requires the resourcing:view-costs permission, the request is rejected otherwise.
+     * The cost rate is only part of the response with that permission.
      *
      * @throws AuthorizationException
      * @throws OrganizationNeedsAtLeastOneOwner
@@ -80,6 +83,10 @@ class MemberController extends Controller
     public function update(Organization $organization, Member $member, MemberUpdateRequest $request, BillableRateService $billableRateService, MemberService $memberService): JsonResource
     {
         $this->checkPermission($organization, 'members:update', $member);
+        $canViewCosts = $this->hasPermission($organization, 'resourcing:view-costs');
+        if ($request->has('cost_rate') && ! $canViewCosts) {
+            throw new AuthorizationException('You do not have permission to set the cost rate.');
+        }
 
         $oldBillableRate = $member->billable_rate;
         if ($request->has('billable_rate') && $this->canUseBillableRates($organization)) {
@@ -90,13 +97,46 @@ class MemberController extends Controller
             $allowOwnerChange = $this->hasPermission($organization, 'members:change-ownership');
             $memberService->changeRole($member, $organization, $newRole, $allowOwnerChange);
         }
+        $this->fillResourcingFields($member, $request);
         $member->save();
 
         if ($oldBillableRate !== $member->billable_rate) {
             $billableRateService->updateTimeEntriesBillableRateForMember($member);
         }
 
-        return new MemberResource($member);
+        return new MemberResource($member, $canViewCosts);
+    }
+
+    /**
+     * Sets the resourcing fields (capacity, type, availability, cost rate) that are part of the request.
+     * The permission to set the cost rate is checked before.
+     */
+    private function fillResourcingFields(Member $member, MemberUpdateRequest $request): void
+    {
+        if ($request->has('employment_type')) {
+            $member->employment_type = $request->getEmploymentType();
+        }
+        if ($request->has('job_title')) {
+            $member->job_title = $request->getJobTitle();
+        }
+        if ($request->has('department')) {
+            $member->department = $request->getDepartment();
+        }
+        if ($request->has('weekly_capacity')) {
+            $member->weekly_capacity = $request->getWeeklyCapacity();
+        }
+        if ($request->has('working_days')) {
+            $member->working_days = $request->getWorkingDays();
+        }
+        if ($request->has('cost_rate')) {
+            $member->cost_rate = $request->getCostRate();
+        }
+        if ($request->has('available_from')) {
+            $member->available_from = $request->getAvailableFrom();
+        }
+        if ($request->has('available_until')) {
+            $member->available_until = $request->getAvailableUntil();
+        }
     }
 
     /**

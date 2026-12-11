@@ -14,6 +14,18 @@ use Illuminate\Http\Request;
  */
 class MemberResource extends BaseResource
 {
+    private bool $showCostRate;
+
+    /**
+     * @param  bool  $showCostRate  Whether the viewer has the resourcing:view-costs permission, cost_rate is omitted otherwise
+     */
+    public function __construct(Member $resource, bool $showCostRate = false)
+    {
+        parent::__construct($resource);
+
+        $this->showCostRate = $showCostRate;
+    }
+
     /**
      * Transform the resource into an array.
      *
@@ -21,7 +33,7 @@ class MemberResource extends BaseResource
      */
     public function toArray(Request $request): array
     {
-        return [
+        $data = [
             /** ID of membership */
             'id' => $this->resource->id,
             /** ID of user */
@@ -36,6 +48,26 @@ class MemberResource extends BaseResource
             'is_placeholder' => $this->resource->user->is_placeholder,
             /** Billable rate in cents per hour */
             'billable_rate' => $this->resource->billable_rate,
+            /** Employment type (fte, freelance, crew) */
+            'employment_type' => $this->resource->employment_type->value,
+            /** Job title */
+            'job_title' => $this->resource->job_title,
+            /** Department */
+            'department' => $this->resource->department,
+            /** Capacity in seconds per week, null means the organization default (40 hours) */
+            'weekly_capacity' => $this->resource->weekly_capacity,
+            /** @var array<string>|null $working_days Working days (monday ... sunday), null means monday to friday */
+            'working_days' => $this->resource->working_days !== null ? array_values($this->resource->working_days) : null,
+            /** First day the member is available (format: Y-m-d), null means no limit */
+            'available_from' => $this->formatDate($this->resource->available_from),
+            /** Last day the member is available (format: Y-m-d), null means no limit */
+            'available_until' => $this->formatDate($this->resource->available_until),
         ];
+        if ($this->showCostRate) {
+            /** Cost rate in cents per hour, only included with the resourcing:view-costs permission */
+            $data['cost_rate'] = $this->resource->cost_rate;
+        }
+
+        return $data;
     }
 }

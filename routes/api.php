@@ -17,6 +17,8 @@ use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\ProjectMemberController;
 use App\Http\Controllers\Api\V1\Public\ReportController as PublicReportController;
 use App\Http\Controllers\Api\V1\ReportController;
+use App\Http\Controllers\Api\V1\Resourcing\HolidayController;
+use App\Http\Controllers\Api\V1\Resourcing\MemberLeaveController;
 use App\Http\Controllers\Api\V1\TagController;
 use App\Http\Controllers\Api\V1\TaskController;
 use App\Http\Controllers\Api\V1\TimeEntryController;
@@ -195,6 +197,17 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::get('/exports', [ExportController::class, 'index'])->name('exports.index');
             Route::get('/exports/{export}', [ExportController::class, 'show'])->name('exports.show');
             Route::get('/exports/{export}/download', [ExportController::class, 'download'])->name('exports.download');
+        });
+
+        // Resourcing: member leaves and organization holidays
+        Route::name('resourcing-people.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/members/{member}/leaves', [MemberLeaveController::class, 'index'])->name('leaves.index');
+            Route::post('/members/{member}/leaves', [MemberLeaveController::class, 'store'])->name('leaves.store')->middleware('check-organization-blocked');
+            Route::put('/member-leaves/{leave}', [MemberLeaveController::class, 'update'])->name('leaves.update')->middleware('check-organization-blocked');
+            Route::delete('/member-leaves/{leave}', [MemberLeaveController::class, 'destroy'])->name('leaves.destroy');
+            Route::get('/holidays', [HolidayController::class, 'index'])->name('holidays.index');
+            Route::post('/holidays', [HolidayController::class, 'store'])->name('holidays.store')->middleware('check-organization-blocked');
+            Route::delete('/holidays/{holiday}', [HolidayController::class, 'destroy'])->name('holidays.destroy');
         });
 
     });
