@@ -118,6 +118,26 @@ export type UpdateReportBody = ZodiosBodyByAlias<SolidTimeApi, 'updateReport'>;
 export type CreateReportBodyProperties = CreateReportBody['properties'];
 export type Report = ReportIndexResponse['data'][0];
 
+export type ProjectPlanResponse = ZodiosResponseByAlias<SolidTimeApi, 'getProjectPlan'>;
+export type ProjectPlan = ProjectPlanResponse['data'];
+export type PlanLine = ProjectPlan['lines'][0];
+export type PlanLineWeek = PlanLine['weeks'][0];
+export type PlanProject = ProjectPlan['project'];
+export type PlanStatus = PlanProject['plan_status'];
+export type PlanMember = ProjectPlan['members'][0];
+export type PlanMemberWeek = PlanMember['weeks'][string];
+export type PlanActual = ProjectPlan['actuals'][0];
+export type PlanVersionSummary = NonNullable<ProjectPlan['latest_version']>;
+export type UpdateProjectPlanBody = ZodiosBodyByAlias<SolidTimeApi, 'updateProjectPlan'>;
+export type UpsertPlanCellsBody = ZodiosBodyByAlias<SolidTimeApi, 'upsertPlanCells'>;
+export type PlanCell = UpsertPlanCellsBody['cells'][0];
+export type ShiftProjectPlanBody = ZodiosBodyByAlias<SolidTimeApi, 'shiftProjectPlan'>;
+export type CreateAllocationBody = ZodiosBodyByAlias<SolidTimeApi, 'createAllocation'>;
+export type UpdateAllocationBody = ZodiosBodyByAlias<SolidTimeApi, 'updateAllocation'>;
+export type ShiftAllocationBody = ZodiosBodyByAlias<SolidTimeApi, 'shiftAllocation'>;
+export type StretchAllocationBody = ZodiosBodyByAlias<SolidTimeApi, 'stretchAllocation'>;
+export type SplitAllocationBody = ZodiosBodyByAlias<SolidTimeApi, 'splitAllocation'>;
+
 export type GoalIndexResponse = ZodiosResponseByAlias<SolidTimeApi, 'getGoals'>;
 export type Goal = GoalIndexResponse['data'][0];
 export type GoalFilters = Goal['filters'];

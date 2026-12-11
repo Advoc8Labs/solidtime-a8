@@ -14,15 +14,18 @@ use App\Exceptions\Api\ChangingRoleToPlaceholderIsNotAllowed;
 use App\Exceptions\Api\EntityStillInUseApiException;
 use App\Exceptions\Api\OnlyOwnerCanChangeOwnership;
 use App\Exceptions\Api\OrganizationNeedsAtLeastOneOwner;
+use App\Models\AllocationWeek;
 use App\Models\Goal;
 use App\Models\Member;
 use App\Models\MemberLeave;
 use App\Models\Organization;
 use App\Models\Project;
+use App\Models\ProjectAllocation;
 use App\Models\ProjectMember;
 use App\Models\TimeEntry;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -125,6 +128,13 @@ class MemberService
             ->whereBelongsTo($member, 'member')
             ->delete();
 
+        // Plan lines of the member are deleted with the member (their weeks are deleted by the database),
+        // the plan line foreign key would otherwise block the deletion
+        ProjectAllocation::query()
+            ->whereBelongsTo($organization, 'organization')
+            ->where('member_id', '=', $member->getKey())
+            ->delete();
+
         $member->delete();
 
         if ($isPlaceholder) {
@@ -221,6 +231,10 @@ class MemberService
                 'member_id' => $toMember->getKey(),
             ]);
 
+        // Plan lines: they move to $toMember. If $toMember already has a line on the same project
+        // (one line per person per project), the weeks are added to that line and the line of $fromMember is deleted.
+        $this->moveAllocationsToDifferentMember($organization, $fromMember, $toMember);
+
         // Goal member filters: the time entries of $fromMember now belong to $toMember, so the filters follow them
         $goalsWithMemberFilter = Goal::query()
             ->whereBelongsTo($organization, 'organization')
@@ -235,6 +249,66 @@ class MemberService
             $filters->setMemberIds($memberIds?->unique()->values()->all());
             $goal->filters = $filters;
             $goal->save();
+        }
+    }
+
+    /**
+     * Moves the plan lines of $fromMember to $toMember. A line on a project where $toMember already has a line
+     * is merged into that line: the seconds of each week are summed up.
+     */
+    private function moveAllocationsToDifferentMember(Organization $organization, Member $fromMember, Member $toMember): void
+    {
+        $fromAllocations = ProjectAllocation::query()
+            ->whereBelongsTo($organization, 'organization')
+            ->where('member_id', '=', $fromMember->getKey())
+            ->get();
+        if ($fromAllocations->isEmpty()) {
+            return;
+        }
+        $targetAllocations = ProjectAllocation::query()
+            ->whereBelongsTo($organization, 'organization')
+            ->where('member_id', '=', $toMember->getKey())
+            ->whereIn('project_id', $fromAllocations->pluck('project_id')->all())
+            ->get()
+            ->keyBy('project_id');
+
+        foreach ($fromAllocations as $fromAllocation) {
+            /** @var ProjectAllocation|null $target */
+            $target = $targetAllocations->get($fromAllocation->project_id);
+            if ($target === null) {
+                $fromAllocation->member_id = $toMember->getKey();
+                $fromAllocation->save();
+
+                continue;
+            }
+
+            $targetWeeks = AllocationWeek::query()
+                ->where('allocation_id', '=', $target->getKey())
+                ->get()
+                ->keyBy(fn (AllocationWeek $week): string => $week->week_start->format('Y-m-d'));
+            $now = Carbon::now()->toDateTimeString();
+            $rows = [];
+            foreach (AllocationWeek::query()->where('allocation_id', '=', $fromAllocation->getKey())->get() as $week) {
+                $weekKey = $week->week_start->format('Y-m-d');
+                /** @var AllocationWeek|null $existing */
+                $existing = $targetWeeks->get($weekKey);
+                $rows[] = [
+                    'id' => (string) Str::uuid(),
+                    'allocation_id' => $target->getKey(),
+                    'week_start' => $weekKey,
+                    'seconds' => $week->seconds + ($existing !== null ? $existing->seconds : 0),
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+            if (count($rows) > 0) {
+                AllocationWeek::query()->upsert($rows, ['allocation_id', 'week_start'], ['seconds', 'updated_at']);
+            }
+            if ($target->note === null && $fromAllocation->note !== null) {
+                $target->note = $fromAllocation->note;
+                $target->save();
+            }
+            $fromAllocation->delete();
         }
     }
 

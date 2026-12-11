@@ -17,8 +17,10 @@ use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\ProjectMemberController;
 use App\Http\Controllers\Api\V1\Public\ReportController as PublicReportController;
 use App\Http\Controllers\Api\V1\ReportController;
+use App\Http\Controllers\Api\V1\Resourcing\AllocationController;
 use App\Http\Controllers\Api\V1\Resourcing\HolidayController;
 use App\Http\Controllers\Api\V1\Resourcing\MemberLeaveController;
+use App\Http\Controllers\Api\V1\Resourcing\PlanController;
 use App\Http\Controllers\Api\V1\TagController;
 use App\Http\Controllers\Api\V1\TaskController;
 use App\Http\Controllers\Api\V1\TimeEntryController;
@@ -144,6 +146,21 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::post('/goals', [GoalController::class, 'store'])->name('store');
             Route::put('/goals/{goal}', [GoalController::class, 'update'])->name('update');
             Route::delete('/goals/{goal}', [GoalController::class, 'destroy'])->name('destroy');
+        });
+
+        // Resourcing routes
+        Route::name('resourcing.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/projects/{project}/plan', [PlanController::class, 'show'])->name('plan.show');
+            Route::put('/projects/{project}/plan', [PlanController::class, 'update'])->name('plan.update')->middleware('check-organization-blocked');
+            Route::put('/projects/{project}/plan/cells', [PlanController::class, 'cells'])->name('plan.cells')->middleware('check-organization-blocked');
+            Route::post('/projects/{project}/plan/shift', [PlanController::class, 'shift'])->name('plan.shift')->middleware('check-organization-blocked');
+            Route::post('/projects/{project}/allocations', [AllocationController::class, 'store'])->name('allocations.store')->middleware('check-organization-blocked');
+            Route::put('/allocations/{allocation}', [AllocationController::class, 'update'])->name('allocations.update')->middleware('check-organization-blocked');
+            Route::delete('/allocations/{allocation}', [AllocationController::class, 'destroy'])->name('allocations.destroy')->middleware('check-organization-blocked');
+            Route::post('/allocations/{allocation}/shift', [AllocationController::class, 'shift'])->name('allocations.shift')->middleware('check-organization-blocked');
+            Route::post('/allocations/{allocation}/stretch', [AllocationController::class, 'stretch'])->name('allocations.stretch')->middleware('check-organization-blocked');
+            Route::post('/allocations/{allocation}/spread', [AllocationController::class, 'spread'])->name('allocations.spread')->middleware('check-organization-blocked');
+            Route::post('/allocations/{allocation}/split', [AllocationController::class, 'split'])->name('allocations.split')->middleware('check-organization-blocked');
         });
 
         // Chart routes

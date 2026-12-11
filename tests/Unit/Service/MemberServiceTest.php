@@ -6,16 +6,19 @@ namespace Tests\Unit\Service;
 
 use App\Enums\Role;
 use App\Enums\TimeEntryType;
+use App\Models\AllocationWeek;
 use App\Models\Goal;
 use App\Models\Member;
 use App\Models\Organization;
 use App\Models\Project;
+use App\Models\ProjectAllocation;
 use App\Models\ProjectMember;
 use App\Models\TimeEntry;
 use App\Models\User;
 use App\Service\Dto\GoalFiltersDto;
 use App\Service\MemberService;
 use App\Service\UserService;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -457,5 +460,56 @@ class MemberServiceTest extends TestCaseWithDatabase
         // Assert
         $this->assertDatabaseMissing(Member::class, ['id' => $placeholderMember->getKey()]);
         $this->assertDatabaseHas(TimeEntry::class, ['id' => $timeEntry->getKey(), 'member_id' => $newMember->getKey(), 'user_id' => $user->getKey()]);
+    }
+
+    public function test_remove_member_deletes_the_plan_lines_of_the_member(): void
+    {
+        // Arrange
+        $organization = Organization::factory()->create();
+        $member = Member::factory()->forOrganization($organization)->role(Role::Employee)->create();
+        $otherMember = Member::factory()->forOrganization($organization)->create();
+        $project = Project::factory()->forOrganization($organization)->create();
+        $line = ProjectAllocation::factory()->forProject($project)->forMember($member)
+            ->withWeeks(Carbon::parse('2026-12-07'), 2, 3600)->create();
+        $otherLine = ProjectAllocation::factory()->forProject($project)->forMember($otherMember)->create();
+
+        // Act
+        $this->memberService->removeMember($member, $organization);
+
+        // Assert
+        $this->assertDatabaseMissing(Member::class, ['id' => $member->getKey()]);
+        $this->assertDatabaseMissing(ProjectAllocation::class, ['id' => $line->getKey()]);
+        $this->assertSame(0, AllocationWeek::query()->where('allocation_id', $line->getKey())->count());
+        $this->assertDatabaseHas(ProjectAllocation::class, ['id' => $otherLine->getKey()]);
+    }
+
+    public function test_assign_organization_entities_to_different_member_moves_plan_lines_and_merges_lines_on_the_same_project(): void
+    {
+        // Arrange
+        $organization = Organization::factory()->create();
+        $fromMember = Member::factory()->forOrganization($organization)->create();
+        $toMember = Member::factory()->forOrganization($organization)->create();
+        $projectOnlyFrom = Project::factory()->forOrganization($organization)->create();
+        $projectBoth = Project::factory()->forOrganization($organization)->create();
+        $movedLine = ProjectAllocation::factory()->forProject($projectOnlyFrom)->forMember($fromMember)
+            ->withWeeks(Carbon::parse('2026-12-07'), 1, 3600)->create();
+        $mergedLine = ProjectAllocation::factory()->forProject($projectBoth)->forMember($fromMember)
+            ->withWeeks(Carbon::parse('2026-12-07'), 2, 2 * 3600)->create(['note' => 'From the placeholder']);
+        $targetLine = ProjectAllocation::factory()->forProject($projectBoth)->forMember($toMember)
+            ->withWeeks(Carbon::parse('2026-12-14'), 2, 3600)->create();
+
+        // Act
+        $this->memberService->assignOrganizationEntitiesToDifferentMember($organization, $fromMember, $toMember);
+
+        // Assert
+        $this->assertSame($toMember->getKey(), $movedLine->refresh()->member_id);
+        $this->assertSame(3600, (int) AllocationWeek::query()->where('allocation_id', $movedLine->getKey())->sum('seconds'));
+        $this->assertDatabaseMissing(ProjectAllocation::class, ['id' => $mergedLine->getKey()]);
+        $weeks = AllocationWeek::query()->where('allocation_id', $targetLine->getKey())->orderBy('week_start')->get()
+            ->mapWithKeys(fn (AllocationWeek $week): array => [$week->week_start->toDateString() => $week->seconds])
+            ->all();
+        $this->assertSame(['2026-12-07' => 7200, '2026-12-14' => 10800, '2026-12-21' => 3600], $weeks);
+        $this->assertSame('From the placeholder', $targetLine->refresh()->note);
+        $this->assertSame(0, ProjectAllocation::query()->where('member_id', $fromMember->getKey())->count());
     }
 }

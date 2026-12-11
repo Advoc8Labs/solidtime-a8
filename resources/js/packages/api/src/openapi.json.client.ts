@@ -617,6 +617,169 @@ const GoalUpdateRequest = z
     })
     .partial()
     .passthrough();
+const PlanStatus = z.enum(['none', 'estimate', 'approved']);
+const PlanProjectResource = z
+    .object({
+        id: z.string(),
+        name: z.string(),
+        is_billable: z.boolean(),
+        starts_on: z.union([z.string(), z.null()]),
+        ends_on: z.union([z.string(), z.null()]),
+        plan_status: PlanStatus,
+        approved_at: z.union([z.string(), z.null()]),
+    })
+    .passthrough();
+const PlanLineResource = z
+    .object({
+        id: z.string(),
+        project_id: z.string(),
+        member_id: z.union([z.string(), z.null()]),
+        member_name: z.union([z.string(), z.null()]),
+        member_is_placeholder: z.union([z.boolean(), z.null()]),
+        member_job_title: z.union([z.string(), z.null()]),
+        role_label: z.union([z.string(), z.null()]),
+        is_tentative: z.boolean(),
+        counts_as_tentative: z.boolean(),
+        note: z.union([z.string(), z.null()]),
+        sort_order: z.number().int(),
+        total_seconds: z.number().int(),
+        weeks: z.array(
+            z.object({ week_start: z.string(), seconds: z.number().int() }).passthrough()
+        ),
+        bill_rate: z.union([z.number().int(), z.null()]).optional(),
+        cost_rate: z.union([z.number().int(), z.null()]).optional(),
+        total_billable: z.union([z.number().int(), z.null()]).optional(),
+        total_cost: z.union([z.number().int(), z.null()]).optional(),
+        created_at: z.union([z.string(), z.null()]),
+        updated_at: z.union([z.string(), z.null()]),
+    })
+    .passthrough();
+const PlanMemberWeek = z
+    .object({
+        capacity_seconds: z.number().int(),
+        working_days: z.number().int(),
+        available_days: z.number().int(),
+        leave_days: z.number().int(),
+        holiday_days: z.number().int(),
+        firm_seconds: z.number().int(),
+        tentative_seconds: z.number().int(),
+        unplanned_actual_seconds: z.number().int(),
+    })
+    .passthrough();
+const PlanResource = z
+    .object({
+        project: PlanProjectResource,
+        weeks: z.array(z.string()),
+        lines: z.array(PlanLineResource),
+        members: z.array(
+            z
+                .object({
+                    member_id: z.string(),
+                    name: z.string(),
+                    is_placeholder: z.boolean(),
+                    employment_type: z.enum(['fte', 'freelance', 'crew']),
+                    weeks: z.record(PlanMemberWeek),
+                })
+                .passthrough()
+        ),
+        actuals: z.array(
+            z
+                .object({
+                    allocation_id: z.string(),
+                    member_id: z.string(),
+                    total_seconds: z.number().int(),
+                    weeks: z.record(z.number().int()),
+                })
+                .passthrough()
+        ),
+        totals: z
+            .object({
+                planned_seconds: z.number().int(),
+                planned_billable: z.number().int().optional(),
+                planned_cost: z.number().int().optional(),
+            })
+            .passthrough(),
+        latest_version: z.union([
+            z
+                .object({
+                    id: z.string(),
+                    number: z.number().int(),
+                    kind: z.enum(['baseline', 'change']),
+                    reason: z.union([z.string(), z.null()]),
+                    client_signoff: z.enum(['not_needed', 'pending', 'approved']),
+                    total_seconds: z.number().int(),
+                    created_at: z.union([z.string(), z.null()]),
+                    total_billable: z.union([z.number().int(), z.null()]).optional(),
+                    total_cost: z.union([z.number().int(), z.null()]).optional(),
+                })
+                .passthrough(),
+            z.null(),
+        ]),
+        unsaved_change_count: z.union([z.number().int(), z.null()]),
+    })
+    .passthrough();
+const PlanUpdateRequest = z
+    .object({
+        starts_on: z.union([z.string(), z.null()]),
+        ends_on: z.union([z.string(), z.null()]),
+        plan_status: z.enum(['none', 'estimate']),
+    })
+    .partial()
+    .passthrough();
+const PlanCellsRequest = z
+    .object({
+        cells: z
+            .array(
+                z
+                    .object({
+                        allocation_id: z.string().uuid(),
+                        week_start: z.string(),
+                        seconds: z.number().int().gte(0).lte(604800),
+                    })
+                    .passthrough()
+            )
+            .min(1)
+            .max(2000),
+    })
+    .passthrough();
+const PlanShiftRequest = z.object({ weeks: z.number().int().gte(-520).lte(520) }).passthrough();
+const AllocationStoreRequest = z
+    .object({
+        member_id: z.union([z.string(), z.null()]).optional(),
+        role_label: z.union([z.string(), z.null()]).optional(),
+        is_tentative: z.boolean().optional(),
+        note: z.union([z.string(), z.null()]).optional(),
+        total_seconds: z.union([z.number().int().gte(0), z.null()]).optional(),
+        starts_on: z.union([z.string(), z.null()]).optional(),
+        ends_on: z.union([z.string(), z.null()]).optional(),
+    })
+    .passthrough();
+const AllocationUpdateRequest = z
+    .object({
+        member_id: z.string(),
+        role_label: z.union([z.string(), z.null()]),
+        is_tentative: z.boolean(),
+        note: z.union([z.string(), z.null()]),
+        total_seconds: z.number().int().gte(0),
+    })
+    .partial()
+    .passthrough();
+const AllocationShiftRequest = z
+    .object({ weeks: z.number().int().gte(-520).lte(520) })
+    .passthrough();
+const AllocationStretchRequest = z
+    .object({
+        starts_on: z.union([z.string(), z.null()]).optional(),
+        ends_on: z.string(),
+    })
+    .passthrough();
+const AllocationSplitRequest = z
+    .object({
+        percent: z.number().int().gte(1).lte(99),
+        member_id: z.union([z.string(), z.null()]).optional(),
+        role_label: z.union([z.string(), z.null()]).optional(),
+    })
+    .passthrough();
 const ReportResource = z
     .object({
         id: z.string(),
@@ -1004,6 +1167,19 @@ export const schemas = {
     GoalFiltersRequest,
     GoalStoreRequest,
     GoalUpdateRequest,
+    PlanStatus,
+    PlanProjectResource,
+    PlanLineResource,
+    PlanMemberWeek,
+    PlanResource,
+    PlanUpdateRequest,
+    PlanCellsRequest,
+    PlanShiftRequest,
+    AllocationStoreRequest,
+    AllocationUpdateRequest,
+    AllocationShiftRequest,
+    AllocationStretchRequest,
+    AllocationSplitRequest,
     ReportResource,
     TimeEntryAggregationType,
     TimeEntryAggregationTypeInterval,
@@ -4210,6 +4386,517 @@ the download endpoint to get the download URL once the export is completed.`,
                 status: 404,
                 description: `Not found`,
                 schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/projects/:project/plan',
+        alias: 'getProjectPlan',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'project',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'from',
+                type: 'Query',
+                schema: z.union([z.string(), z.null()]).optional(),
+            },
+            {
+                name: 'to',
+                type: 'Query',
+                schema: z.union([z.string(), z.null()]).optional(),
+            },
+        ],
+        response: z.object({ data: PlanResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'put',
+        path: '/v1/organizations/:organization/projects/:project/plan',
+        alias: 'updateProjectPlan',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: PlanUpdateRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'project',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: PlanProjectResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'put',
+        path: '/v1/organizations/:organization/projects/:project/plan/cells',
+        alias: 'upsertPlanCells',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: PlanCellsRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'project',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: z.array(PlanLineResource) }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/projects/:project/plan/shift',
+        alias: 'shiftProjectPlan',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: PlanShiftRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'project',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z
+            .object({ data: z.array(PlanLineResource), project: PlanProjectResource })
+            .passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/projects/:project/allocations',
+        alias: 'createAllocation',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: AllocationStoreRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'project',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: PlanLineResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'put',
+        path: '/v1/organizations/:organization/allocations/:allocation',
+        alias: 'updateAllocation',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: AllocationUpdateRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'allocation',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: PlanLineResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'delete',
+        path: '/v1/organizations/:organization/allocations/:allocation',
+        alias: 'deleteAllocation',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'allocation',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.void(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/allocations/:allocation/shift',
+        alias: 'shiftAllocation',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: AllocationShiftRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'allocation',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: PlanLineResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/allocations/:allocation/stretch',
+        alias: 'stretchAllocation',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: AllocationStretchRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'allocation',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: PlanLineResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/allocations/:allocation/spread',
+        alias: 'spreadAllocation',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'allocation',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: PlanLineResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/allocations/:allocation/split',
+        alias: 'splitAllocation',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: AllocationSplitRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'allocation',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: z.array(PlanLineResource) }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
             },
         ],
     },

@@ -20,7 +20,9 @@ use App\Models\OrganizationHoliday;
 use App\Models\Passport\Client as PassportClient;
 use App\Models\Passport\RefreshToken;
 use App\Models\Passport\Token;
+use App\Models\PlanVersion;
 use App\Models\Project;
+use App\Models\ProjectAllocation;
 use App\Models\ProjectMember;
 use App\Models\Report;
 use App\Models\Tag;
@@ -29,6 +31,7 @@ use App\Models\TimeEntry;
 use App\Models\User;
 use App\Service\DeletionService;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
@@ -124,6 +127,15 @@ class DeletionServiceTest extends TestCaseWithDatabase
         MemberLeave::factory()->forMember($memberPlaceholder)->create();
         OrganizationHoliday::factory()->forOrganization($organization)->createMany(2);
 
+        // Plan lines reference members with a restrict foreign key, a role line has no member
+        ProjectAllocation::factory()->forProject($projectWithClient)->forMember($memberEmployee)
+            ->withWeeks(Carbon::parse('2026-12-07'), 2, 3600)->create();
+        ProjectAllocation::factory()->forProject($projectWithClient)->forMember($memberPlaceholder)
+            ->withWeeks(Carbon::parse('2026-12-07'), 1, 3600)->create();
+        ProjectAllocation::factory()->forProject($projectWithoutClient)->roleOnly()->create();
+        PlanVersion::factory()->forProject($projectWithClient)->create(['created_by_member_id' => $memberOwner->getKey()]);
+        PlanVersion::factory()->forProject($projectWithClient)->change(1)->create();
+
         $importWithFile = Import::factory()->forOrganization($organization)->forUser($userOwner)->completed()->create([
             'file_path' => 'import/'.$organization->getKey().'/'.Str::uuid(),
         ]);
@@ -176,6 +188,8 @@ class DeletionServiceTest extends TestCaseWithDatabase
         $this->assertSame(0, Goal::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(0, MemberLeave::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(0, OrganizationHoliday::query()->whereBelongsTo($organization, 'organization')->count());
+        $this->assertSame(0, ProjectAllocation::query()->whereBelongsTo($organization, 'organization')->count());
+        $this->assertSame(0, PlanVersion::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(0, Import::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame([], Storage::disk(config('filesystems.private'))->allFiles('import/'.$organization->getKey()));
         $this->assertSame(0, Export::query()->whereBelongsTo($organization, 'organization')->count());
@@ -196,6 +210,8 @@ class DeletionServiceTest extends TestCaseWithDatabase
         $this->assertSame(2, Goal::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(2, MemberLeave::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(2, OrganizationHoliday::query()->whereBelongsTo($organization, 'organization')->count());
+        $this->assertSame(3, ProjectAllocation::query()->whereBelongsTo($organization, 'organization')->count());
+        $this->assertSame(2, PlanVersion::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(2, Import::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertCount(1, Storage::disk(config('filesystems.private'))->allFiles('import/'.$organization->getKey()));
         $this->assertSame(2, Export::query()->whereBelongsTo($organization, 'organization')->count());
