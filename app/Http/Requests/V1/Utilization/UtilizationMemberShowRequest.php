@@ -19,7 +19,7 @@ class UtilizationMemberShowRequest extends BaseFormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, array<string|ValidationRule|\Illuminate\Contracts\Validation\Rule|Closure>>
+     * @return array<string, array<string|ValidationRule|Closure>>
      */
     public function rules(): array
     {
