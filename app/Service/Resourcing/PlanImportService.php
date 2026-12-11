@@ -366,7 +366,7 @@ class PlanImportService
             $role = $this->cleanText($cells[$roleColumn] ?? '');
             $member = $this->cleanText($cells[$nameColumn] ?? '');
             $roleKey = $this->normalize($role);
-            if ($this->isCalculatorSectionHeader($cells) || preg_match('/^(sub ?total|total|overall|grand total)\b/', $roleKey) === 1) {
+            if ($this->isCalculatorSectionHeader($cells) || $this->isCalculatorWeekTotalsRow($cells) || preg_match('/^(sub ?total|total|overall|grand total)\b/', $roleKey) === 1) {
                 $inDays = false;
 
                 continue;
@@ -377,6 +377,11 @@ class PlanImportService
                 if (($column >= $firstWeekColumn && $text === 'days') || ($column < $firstWeekColumn && ($text === 'day rate' || $text === 'day rates'))) {
                     $inDays = true;
                 }
+            }
+
+            // Rows without a role or team member are the calculator's own week totals
+            if ($role === '' && $member === '') {
+                continue;
             }
 
             $weeks = [];
@@ -413,11 +418,6 @@ class PlanImportService
 
             $person = $this->calculatorPersonName($member);
             $label = $member !== '' ? $member : $role;
-            if ($label === '') {
-                $errors[] = ['row' => $rowNumber, 'message' => 'The row has hours but no role or team member, it was skipped.'];
-
-                continue;
-            }
             $rows[] = [
                 'row' => $rowNumber,
                 'name' => $inDays ? $label.' (onsite days)' : $label,
@@ -445,6 +445,22 @@ class PlanImportService
         foreach ($cells as $cell) {
             $text = $this->normalize($cell);
             if ($text === 'team member' || $text === 'team members' || $text === 'role details') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a row labels the calculator's week totals ("Week 1 HRS", "Week 1 $$$").
+     *
+     * @param  list<string>  $cells
+     */
+    private function isCalculatorWeekTotalsRow(array $cells): bool
+    {
+        foreach ($cells as $cell) {
+            if (preg_match('/^week \d+ (hrs|hours|\$)/', $this->normalize($cell)) === 1) {
                 return true;
             }
         }

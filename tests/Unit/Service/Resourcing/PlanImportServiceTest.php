@@ -407,6 +407,8 @@ class PlanImportServiceTest extends TestCaseWithDatabase
             $row([]),
             $header('CREATIVE'),
             $row([2 => 'Art Director', 3 => 'Alex Kim', 7 => '4']),
+            $row([2 => 'Insert each line item total on the budget tab', 6 => 'Week 1 HRS', 7 => 'Week 1 $$$', 8 => '$1,200']),
+            $row([6 => '34', 7 => '$9,155', 8 => '$9,200']),
             $row([]),
             $row([2 => 'ASSUMPTIONS']),
             $row([2 => 'FTE Weekly Hours', 4 => '45']),
