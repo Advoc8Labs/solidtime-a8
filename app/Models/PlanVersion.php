@@ -49,6 +49,23 @@ class PlanVersion extends Model implements AuditableContract
     use HasUuids;
 
     /**
+     * Attributes that can not change after the version was saved. Only the client sign-off can change.
+     *
+     * @var list<string>
+     */
+    public const array IMMUTABLE_ATTRIBUTES = [
+        'organization_id',
+        'project_id',
+        'number',
+        'kind',
+        'reason',
+        'snapshot',
+        'total_seconds',
+        'total_billable',
+        'total_cost',
+    ];
+
+    /**
      * The attributes that should be cast.
      *
      * @var array<string, string>
@@ -94,5 +111,14 @@ class PlanVersion extends Model implements AuditableContract
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(Member::class, 'created_by_member_id');
+    }
+
+    protected static function booted(): void
+    {
+        static::updating(function (PlanVersion $version): void {
+            if ($version->isDirty(self::IMMUTABLE_ATTRIBUTES)) {
+                throw new \LogicException('A saved plan version can not be changed, only its client sign-off.');
+            }
+        });
     }
 }
