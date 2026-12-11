@@ -30,6 +30,7 @@ class PlanResource extends BaseResource
      * @param  array<string, array<string, WeekLoadDto>>  $loads
      * @param  array<string, array<string, int>>  $actuals  Tracked seconds on the project, keyed by member ID, then by week key
      * @param  array<string, int|null>  $billRates  Keyed by allocation ID
+     * @param  int|null  $unsavedChangeCount  Changes since the latest version, null if the plan was never approved
      */
     public function __construct(
         Project $resource,
@@ -42,6 +43,7 @@ class PlanResource extends BaseResource
         private readonly ?PlanVersion $latestVersion,
         private readonly bool $showCosts,
         private readonly array $billRates,
+        private readonly ?int $unsavedChangeCount,
     ) {
         parent::__construct($resource);
     }
@@ -125,22 +127,9 @@ class PlanResource extends BaseResource
             $totals['planned_cost'] = $totalCost;
         }
 
-        $latestVersion = null;
-        if ($this->latestVersion !== null) {
-            $latestVersion = [
-                'id' => $this->latestVersion->id,
-                'number' => $this->latestVersion->number,
-                'kind' => $this->latestVersion->kind->value,
-                'reason' => $this->latestVersion->reason,
-                'client_signoff' => $this->latestVersion->client_signoff->value,
-                'total_seconds' => $this->latestVersion->total_seconds,
-                'created_at' => $this->formatDateTime($this->latestVersion->created_at),
-            ];
-            if ($this->showCosts) {
-                $latestVersion['total_billable'] = $this->latestVersion->total_billable;
-                $latestVersion['total_cost'] = $this->latestVersion->total_cost;
-            }
-        }
+        $latestVersion = $this->latestVersion === null
+            ? null
+            : (new PlanVersionResource($this->latestVersion, $this->showCosts))->toArray($request);
 
         return [
             /** Plan fields of the project */
@@ -157,8 +146,8 @@ class PlanResource extends BaseResource
             'totals' => $totals,
             /** Latest saved version of the plan, null before approval */
             'latest_version' => $latestVersion,
-            /** Number of unsaved changes since the latest version (filled by task R6, null until then) */
-            'unsaved_change_count' => null,
+            /** Number of unsaved changes since the latest version (changed plus added plus removed lines), null if the plan was never approved */
+            'unsaved_change_count' => $this->unsavedChangeCount,
         ];
     }
 

@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\V1\Resourcing\AllocationController;
 use App\Http\Controllers\Api\V1\Resourcing\HolidayController;
 use App\Http\Controllers\Api\V1\Resourcing\MemberLeaveController;
 use App\Http\Controllers\Api\V1\Resourcing\PlanController;
+use App\Http\Controllers\Api\V1\Resourcing\PlanVersionController;
 use App\Http\Controllers\Api\V1\TagController;
 use App\Http\Controllers\Api\V1\TaskController;
 use App\Http\Controllers\Api\V1\TimeEntryController;
@@ -161,6 +162,12 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::post('/allocations/{allocation}/stretch', [AllocationController::class, 'stretch'])->name('allocations.stretch')->middleware('check-organization-blocked');
             Route::post('/allocations/{allocation}/spread', [AllocationController::class, 'spread'])->name('allocations.spread')->middleware('check-organization-blocked');
             Route::post('/allocations/{allocation}/split', [AllocationController::class, 'split'])->name('allocations.split')->middleware('check-organization-blocked');
+            Route::post('/projects/{project}/plan/approve', [PlanVersionController::class, 'approve'])->name('plan.approve')->middleware('check-organization-blocked');
+            Route::post('/projects/{project}/plan/revert', [PlanVersionController::class, 'revert'])->name('plan.revert')->middleware('check-organization-blocked');
+            Route::get('/projects/{project}/plan/versions', [PlanVersionController::class, 'index'])->name('plan-versions.index');
+            Route::post('/projects/{project}/plan/versions', [PlanVersionController::class, 'store'])->name('plan-versions.store')->middleware('check-organization-blocked');
+            Route::get('/projects/{project}/plan/versions/{version}', [PlanVersionController::class, 'show'])->name('plan-versions.show');
+            Route::put('/plan-versions/{version}', [PlanVersionController::class, 'update'])->name('plan-versions.update')->middleware('check-organization-blocked');
         });
 
         // Chart routes

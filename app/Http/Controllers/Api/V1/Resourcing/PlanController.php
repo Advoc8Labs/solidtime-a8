@@ -18,6 +18,7 @@ use App\Models\Project;
 use App\Service\Resourcing\AllocationService;
 use App\Service\Resourcing\CapacityService;
 use App\Service\Resourcing\LoadService;
+use App\Service\Resourcing\PlanVersionService;
 use App\Service\Resourcing\WeekService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
@@ -45,6 +46,7 @@ class PlanController extends ResourcingController
         LoadService $loadService,
         AllocationService $allocationService,
         WeekService $weekService,
+        PlanVersionService $planVersionService,
     ): PlanResource {
         $this->checkAnyPermission($organization, ['resourcing:view:all', 'resourcing:view:own']);
         $this->checkProjectBelongsToOrganization($organization, $project);
@@ -75,8 +77,17 @@ class PlanController extends ResourcingController
 
         $showCosts = $this->canSeeCosts($organization);
         $latestVersion = $project->planVersions()
+            ->with('createdBy.user')
             ->orderByDesc('number')
             ->first();
+        $unsavedChangeCount = null;
+        if ($latestVersion !== null) {
+            // Employees only have their own line loaded, the count is about the whole plan
+            $liveSnapshot = $onlyMemberId === null
+                ? $planVersionService->snapshotOfLines($lines)
+                : $planVersionService->snapshotOf($project);
+            $unsavedChangeCount = $planVersionService->diff($planVersionService->snapshot($latestVersion), $liveSnapshot)->changeCount();
+        }
 
         return new PlanResource(
             $project,
@@ -89,6 +100,7 @@ class PlanController extends ResourcingController
             $latestVersion,
             $showCosts,
             $showCosts ? $allocationService->billRates($organization, $project, $lines) : [],
+            $unsavedChangeCount,
         );
     }
 

@@ -401,7 +401,7 @@ class AllocationService
      * Makes the person a member of the project, if they are not yet. Placeholder members are skipped,
      * since they can not be added as project members (see ProjectMemberController).
      */
-    private function ensureProjectMember(Project $project, Member $member): void
+    public function ensureProjectMember(Project $project, Member $member): void
     {
         if ($member->user->is_placeholder) {
             return;
