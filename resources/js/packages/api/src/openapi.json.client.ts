@@ -1156,6 +1156,65 @@ const TeamUnassignedRole = z
         weeks: z.record(z.number().int()),
     })
     .passthrough();
+const UtilizationMonth = z
+    .object({
+        capacity_seconds: z.number().int(),
+        target_seconds: z.union([z.number().int(), z.null()]),
+        planned_billable_seconds: z.number().int(),
+        planned_internal_seconds: z.number().int(),
+        planned_tentative_seconds: z.number().int(),
+        actual_billable_seconds: z.number().int(),
+        actual_non_billable_seconds: z.number().int(),
+        actual_internal_seconds: z.number().int(),
+        utilization: z.union([z.number(), z.null()]),
+        planned_utilization: z.union([z.number(), z.null()]),
+        variance: z.union([z.number(), z.null()]),
+        contract_cap_used_seconds: z.union([z.number().int(), z.null()]),
+        flags: z.array(z.string()),
+        money: z
+            .object({
+                revenue: z.union([z.number().int(), z.null()]),
+                cost: z.union([z.number().int(), z.null()]),
+                margin: z.union([z.number().int(), z.null()]),
+            })
+            .passthrough()
+            .optional(),
+    })
+    .passthrough();
+const UtilizationPerson = z
+    .object({
+        member_id: z.string(),
+        name: z.string(),
+        job_title: z.union([z.string(), z.null()]),
+        department: z.union([z.string(), z.null()]),
+        employment_type: EmploymentType,
+        is_placeholder: z.boolean(),
+        target: z.union([z.number().int(), z.null()]),
+        target_source: z.union([z.string(), z.null()]),
+        contract_cap: z.union([
+            z.object({ seconds: z.number().int(), period: z.string() }).passthrough(),
+            z.null(),
+        ]),
+        plan_accuracy: z.union([z.number(), z.null()]),
+        months: z.record(UtilizationMonth).optional(),
+    })
+    .passthrough();
+const UtilizationProject = z
+    .object({
+        project_id: z.string(),
+        name: z.string(),
+        color: z.string(),
+        client_name: z.union([z.string(), z.null()]),
+        is_internal: z.boolean(),
+        is_billable: z.boolean(),
+        planned_firm_seconds: z.number().int(),
+        planned_tentative_seconds: z.number().int(),
+        actual_billable_seconds: z.number().int(),
+        actual_non_billable_seconds: z.number().int(),
+        actual_internal_seconds: z.number().int(),
+        on_plan: z.boolean(),
+    })
+    .passthrough();
 const ReportResource = z
     .object({
         id: z.string(),
@@ -1584,6 +1643,9 @@ export const schemas = {
     TeamProject,
     TeamWeek,
     TeamPerson,
+    UtilizationMonth,
+    UtilizationPerson,
+    UtilizationProject,
     TeamUnassignedRole,
     ReportResource,
     TimeEntryAggregationType,
@@ -6013,6 +6075,112 @@ the download endpoint to get the download URL once the export is completed.`,
                 data: z.array(TeamPerson),
                 weeks: z.array(z.string()),
                 unassigned_roles: z.array(TeamUnassignedRole),
+            })
+            .passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/utilization',
+        alias: 'getUtilizationReport',
+        requestFormat: 'json',
+        parameters: [
+            { name: 'organization', type: 'Path', schema: z.string() },
+            { name: 'from', type: 'Query', schema: z.union([z.string(), z.null()]).optional() },
+            { name: 'to', type: 'Query', schema: z.union([z.string(), z.null()]).optional() },
+            {
+                name: 'department',
+                type: 'Query',
+                schema: z.union([z.string(), z.null()]).optional(),
+            },
+            {
+                name: 'type',
+                type: 'Query',
+                schema: z.union([EmploymentType, z.null()]).optional(),
+            },
+            {
+                name: 'member_id',
+                type: 'Query',
+                schema: z.union([z.string(), z.null()]).optional(),
+            },
+            {
+                name: 'include_placeholders',
+                type: 'Query',
+                schema: z.enum(['true', 'false']).optional(),
+            },
+        ],
+        response: z
+            .object({
+                data: z
+                    .object({
+                        months: z.array(z.string()),
+                        current_month: z.string(),
+                        people: z.array(UtilizationPerson),
+                        totals: z.record(UtilizationMonth),
+                    })
+                    .passthrough(),
+            })
+            .passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/utilization/members/:member',
+        alias: 'getMemberUtilization',
+        requestFormat: 'json',
+        parameters: [
+            { name: 'organization', type: 'Path', schema: z.string() },
+            { name: 'member', type: 'Path', schema: z.string() },
+            { name: 'month', type: 'Query', schema: z.union([z.string(), z.null()]).optional() },
+        ],
+        response: z
+            .object({
+                data: z
+                    .object({
+                        month: z.string(),
+                        current_month: z.string(),
+                        person: UtilizationPerson,
+                        figures: UtilizationMonth,
+                        projects: z.array(UtilizationProject),
+                        no_project_seconds: z.number().int(),
+                    })
+                    .passthrough(),
             })
             .passthrough(),
         errors: [
