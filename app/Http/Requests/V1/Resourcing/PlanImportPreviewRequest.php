@@ -23,7 +23,7 @@ class PlanImportPreviewRequest extends BaseFormRequest
     /**
      * Largest file or CSV text, in kilobytes.
      */
-    public const int MAX_KILOBYTES = 1024;
+    public const int MAX_KILOBYTES = 5120;
 
     /**
      * Get the validation rules that apply to the request.
@@ -33,7 +33,7 @@ class PlanImportPreviewRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            // Export of the sheet as a CSV (or TSV) file, or an XLSX file. At most 1 MB. Required without csv.
+            // Export of the sheet as a CSV (or TSV) file, or an XLSX file. At most 5 MB. Required without csv.
             'file' => [
                 'nullable',
                 'required_without:csv',
@@ -41,7 +41,7 @@ class PlanImportPreviewRequest extends BaseFormRequest
                 'extensions:csv,tsv,txt,xlsx',
                 'max:'.self::MAX_KILOBYTES,
             ],
-            // The CSV as text (e.g. pasted). At most 1 MB. Required without file.
+            // The CSV as text (e.g. pasted). At most 5 MB. Required without file.
             'csv' => [
                 'nullable',
                 'required_without:file',

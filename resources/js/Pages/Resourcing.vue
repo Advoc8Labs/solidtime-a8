@@ -38,7 +38,10 @@ import {
 } from '@/Components/Common/Resourcing/teamView';
 import { useResourcingTeamQuery } from '@/utils/useResourcingTeam';
 import { useMembersQuery } from '@/utils/useMembersQuery';
-import { canPlanResourcing, canViewMembers } from '@/utils/permissions';
+import { canPlanResourcing, canViewAllUtilization, canViewMembers } from '@/utils/permissions';
+import { useUtilizationMonthQuery } from '@/utils/useUtilization';
+import { flagsByMember } from '@/Components/Common/Resourcing/utilizationFlags';
+import { getLocalizedDayJs } from '@/packages/ui/src/utils/time';
 import type { MemberEmploymentType, TeamPerson, TeamUnassignedRole } from '@/packages/api/src';
 
 const ALL = 'all';
@@ -124,6 +127,13 @@ function findSomeone(role: TeamUnassignedRole) {
 
 const teamQuery = computed(() => buildTeamQuery(range.value, filters, appliedSearch.value));
 const { people, weeks, unassignedRoles, isLoading, isFetching } = useResourcingTeamQuery(teamQuery);
+
+// Utilization flag chips (U-D12): a separate light query for the current month, only with utilization:view:all
+const utilizationMonth = getLocalizedDayJs().format('YYYY-MM');
+const { data: utilizationReport } = useUtilizationMonthQuery(() =>
+    canViewAllUtilization() ? { month: utilizationMonth, includePlaceholders: true } : null
+);
+const utilizationFlags = computed(() => flagsByMember(utilizationReport.value, utilizationMonth));
 
 const orderedPeople = computed(() => orderPeople(people.value, searchActive.value));
 const matchCount = computed(() => people.value.filter((person) => person.matches).length);
@@ -284,6 +294,7 @@ function openBooking(person: TeamPerson, monday: string, freeHours: number) {
                 :search-active="searchActive"
                 :can-plan="canPlanResourcing()"
                 :loading="isLoading"
+                :utilization-flags="utilizationFlags"
                 @book="openBooking" />
 
             <div class="text-xs text-text-tertiary flex flex-wrap gap-x-3 gap-y-1">

@@ -63,6 +63,7 @@ export type Member = MemberIndexResponse['data'][0];
 
 export type UpdateMemberBody = ZodiosBodyByAlias<SolidTimeApi, 'updateMember'>;
 export type MemberEmploymentType = Member['employment_type'];
+export type MemberContractCapPeriod = NonNullable<Member['contract_cap_period']>;
 
 export type MemberLeave = ZodiosResponseByAlias<SolidTimeApi, 'getMemberLeaves'>['data'][0];
 export type MemberLeaveKind = MemberLeave['kind'];
@@ -71,6 +72,20 @@ export type UpdateMemberLeaveBody = ZodiosBodyByAlias<SolidTimeApi, 'updateMembe
 
 export type Holiday = ZodiosResponseByAlias<SolidTimeApi, 'getHolidays'>['data'][0];
 export type CreateHolidayBody = ZodiosBodyByAlias<SolidTimeApi, 'createHoliday'>;
+
+export type UtilizationTargetDefault = ZodiosResponseByAlias<
+    SolidTimeApi,
+    'getUtilizationTargetDefaults'
+>['data'][0];
+export type UtilizationTargetKind = UtilizationTargetDefault['kind'];
+export type CreateUtilizationTargetDefaultBody = ZodiosBodyByAlias<
+    SolidTimeApi,
+    'createUtilizationTargetDefault'
+>;
+export type UpdateUtilizationTargetDefaultBody = ZodiosBodyByAlias<
+    SolidTimeApi,
+    'updateUtilizationTargetDefault'
+>;
 
 export type InviteMemberBody = ZodiosBodyByAlias<SolidTimeApi, 'invite'>;
 export type MemberRole = InviteMemberBody['role'];
@@ -184,23 +199,20 @@ export type TeamPerson = ResourcingTeamResponse['data'][0];
 export type TeamWeek = TeamPerson['weeks'][string];
 export type TeamProject = TeamWeek['projects'][0];
 export type TeamUnassignedRole = ResourcingTeamResponse['unassigned_roles'][0];
+export type UtilizationReportResponse = ZodiosResponseByAlias<SolidTimeApi, 'getUtilizationReport'>;
+export type UtilizationReportQuery = ZodiosQueryParamsByAlias<SolidTimeApi, 'getUtilizationReport'>;
+export type UtilizationReport = UtilizationReportResponse['data'];
+export type UtilizationPerson = UtilizationReport['people'][0];
+export type UtilizationMonth = UtilizationReport['totals'][string];
+export type MemberUtilizationResponse = ZodiosResponseByAlias<SolidTimeApi, 'getMemberUtilization'>;
+export type MemberUtilization = MemberUtilizationResponse['data'];
+export type UtilizationProject = MemberUtilization['projects'][0];
 export type MyResourcingResponse = ZodiosResponseByAlias<SolidTimeApi, 'getMyResourcing'>;
 export type MyResourcing = MyResourcingResponse['data'];
 export type MyResourcingLine = MyResourcing['lines'][0];
 export type MyResourcingWeek = MyResourcing['coming_up'][0];
 
-export type GoalIndexResponse = ZodiosResponseByAlias<SolidTimeApi, 'getGoals'>;
-export type Goal = GoalIndexResponse['data'][0];
-export type GoalFilters = Goal['filters'];
-export type GoalProgress = Goal['progress'];
-export type GoalComparison = Goal['comparison'];
-export type GoalPeriod = Goal['period'];
-export type GoalType = Goal['type'];
-export type GoalWeekStart = Goal['week_start'];
-export type Weekday = GoalWeekStart;
-export type GoalStatus = GoalProgress['status'];
-export type CreateGoalBody = ZodiosBodyByAlias<SolidTimeApi, 'createGoal'>;
-export type UpdateGoalBody = ZodiosBodyByAlias<SolidTimeApi, 'updateGoal'>;
+export type Weekday = User['week_start'];
 
 export type ApiTokenIndexResponse = ZodiosResponseByAlias<SolidTimeApi, 'getApiTokens'>;
 

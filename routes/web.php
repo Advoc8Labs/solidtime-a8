@@ -65,9 +65,9 @@ Route::middleware([
         return Inertia::render('ReportingShared');
     })->name('reporting.shared');
 
-    Route::get('/goals', function () {
-        return Inertia::render('Goals');
-    })->name('goals');
+    Route::get('/reporting/utilization', function () {
+        return Inertia::render('ReportingUtilization');
+    })->name('reporting.utilization');
 
     Route::get('/resourcing', function () {
         return Inertia::render('Resourcing');

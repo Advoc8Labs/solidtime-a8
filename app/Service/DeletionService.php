@@ -10,7 +10,6 @@ use App\Events\BeforeUserDeletion;
 use App\Exceptions\Api\CanNotDeleteUserWhoIsOwnerOfOrganizationWithMultipleMembers;
 use App\Models\Client;
 use App\Models\Export;
-use App\Models\Goal;
 use App\Models\Import;
 use App\Models\Member;
 use App\Models\MemberLeave;
@@ -26,6 +25,7 @@ use App\Models\Tag;
 use App\Models\Task;
 use App\Models\TimeEntry;
 use App\Models\User;
+use App\Models\UtilizationTargetDefault;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -89,12 +89,10 @@ class DeletionService
         // Delete all reports
         Report::query()->whereBelongsTo($organization, 'organization')->delete();
 
-        // Delete all goals
-        Goal::query()->whereBelongsTo($organization, 'organization')->delete();
-
         // Delete all member leaves and holidays (resourcing)
         MemberLeave::query()->whereBelongsTo($organization, 'organization')->delete();
         OrganizationHoliday::query()->whereBelongsTo($organization, 'organization')->delete();
+        UtilizationTargetDefault::query()->whereBelongsTo($organization, 'organization')->delete();
 
         // Delete all imports, the stored import files are deleted after the transaction is committed,
         // since the deletion of files is not reversible via a database rollback

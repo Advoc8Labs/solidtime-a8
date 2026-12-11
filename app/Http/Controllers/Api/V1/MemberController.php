@@ -137,6 +137,27 @@ class MemberController extends Controller
         if ($request->has('available_until')) {
             $member->available_until = $request->getAvailableUntil();
         }
+        $this->fillUtilizationFields($member, $request);
+    }
+
+    /**
+     * Sets the utilization target and the contract cap if they are part of the request.
+     * Removing the contract cap also removes its period, the request validation makes sure a cap has a period.
+     */
+    private function fillUtilizationFields(Member $member, MemberUpdateRequest $request): void
+    {
+        if ($request->has('utilization_target')) {
+            $member->utilization_target = $request->getUtilizationTarget();
+        }
+        if ($request->has('contract_cap_seconds')) {
+            $member->contract_cap_seconds = $request->getContractCapSeconds();
+        }
+        if ($request->has('contract_cap_period')) {
+            $member->contract_cap_period = $request->getContractCapPeriod();
+        }
+        if ($member->contract_cap_seconds === null) {
+            $member->contract_cap_period = null;
+        }
     }
 
     /**

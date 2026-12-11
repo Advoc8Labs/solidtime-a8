@@ -20,7 +20,7 @@ import {
     DocumentTextIcon,
     TableCellsIcon,
 } from '@heroicons/vue/20/solid';
-import { CalendarRange, PanelLeft, Target } from '@lucide/vue';
+import { CalendarRange, PanelLeft } from '@lucide/vue';
 import NavigationSidebarItem from '@/Components/NavigationSidebarItem.vue';
 import UserSettingsIcon from '@/Components/UserSettingsIcon.vue';
 import MainContainer from '@/packages/ui/src/MainContainer.vue';
@@ -32,10 +32,11 @@ import {
     canManageBilling,
     canUpdateOrganization,
     canViewAllResourcing,
+    canViewAllUtilization,
     canViewClients,
-    canViewGoals,
     canViewInvoices,
     canViewMembers,
+    canViewOwnUtilization,
     canViewProjects,
     canViewReport,
     canViewTags,
@@ -240,20 +241,20 @@ const page = usePage<{
                                         route: 'reporting.shared',
                                         show: canViewReport(),
                                     },
+                                    {
+                                        title: 'Utilization',
+                                        route: 'reporting.utilization',
+                                        show: canViewAllUtilization() || canViewOwnUtilization(),
+                                    },
                                 ]"
                                 :current="
                                     route().current('reporting') ||
                                     route().current('reporting.detailed') ||
-                                    route().current('reporting.shared')
+                                    route().current('reporting.shared') ||
+                                    route().current('reporting.utilization')
                                 "
                                 :href="route('reporting')">
                             </NavigationSidebarItem>
-                            <NavigationSidebarItem
-                                v-if="canViewGoals()"
-                                title="Goals"
-                                :icon="Target"
-                                :current="route().current('goals')"
-                                :href="route('goals')"></NavigationSidebarItem>
                             <NavigationSidebarItem
                                 v-if="canViewAllResourcing()"
                                 title="Resourcing"

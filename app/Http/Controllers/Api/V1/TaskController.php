@@ -109,6 +109,7 @@ class TaskController extends Controller
         $task = new Task;
         $task->name = $request->input('name');
         $task->project_id = $request->input('project_id');
+        $task->is_internal = $request->getIsInternal();
         if ($this->canAccessPremiumFeatures($organization) && $request->has('estimated_time')) {
             $task->estimated_time = $request->getEstimatedTime();
         }
@@ -144,6 +145,9 @@ class TaskController extends Controller
         }
         if ($request->has('is_done')) {
             $task->done_at = $request->getIsDone() ? Carbon::now() : null;
+        }
+        if ($request->has('is_internal')) {
+            $task->is_internal = $request->boolean('is_internal');
         }
         $task->save();
 

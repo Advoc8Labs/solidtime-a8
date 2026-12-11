@@ -50,6 +50,8 @@ class ProjectResource extends BaseResource
             'spent_time' => $this->resource->spent_time,
             /** Whether the project is public */
             'is_public' => $this->resource->is_public,
+            /** Internal work (pitches, admin): time on it never counts as billable utilization */
+            'is_internal' => $this->resource->is_internal,
         ];
     }
 }

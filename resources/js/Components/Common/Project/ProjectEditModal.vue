@@ -23,6 +23,7 @@ import ProjectVisibilitySelect from '@/packages/ui/src/Project/ProjectVisibility
 import { isAllowedToPerformPremiumAction } from '@/utils/billing';
 import { useOrganizationQuery } from '@/utils/useOrganizationQuery';
 import { getCurrentOrganizationId } from '@/utils/useUser';
+import InternalWorkField from '@/packages/ui/src/InternalWorkField.vue';
 
 const { updateProject } = useProjectsStore();
 const { clients } = useClientsQuery();
@@ -46,6 +47,7 @@ const project = ref<CreateProjectBody>({
     is_billable: props.originalProject.is_billable,
     estimated_time: props.originalProject.estimated_time,
     is_public: props.originalProject.is_public,
+    is_internal: props.originalProject.is_internal,
 });
 
 async function submit() {
@@ -129,6 +131,9 @@ async function submitBillableRate() {
                     v-model="project.estimated_time"
                     @submit="submit()"></EstimatedTimeSection>
                 <ProjectVisibilitySelect v-model="project.is_public"></ProjectVisibilitySelect>
+                <InternalWorkField
+                    id="projectIsInternal"
+                    v-model="project.is_internal"></InternalWorkField>
             </FieldGroup>
         </template>
         <template #footer>

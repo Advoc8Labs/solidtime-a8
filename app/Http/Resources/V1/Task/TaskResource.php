@@ -32,6 +32,8 @@ class TaskResource extends BaseResource
             'project_id' => $this->resource->project_id,
             /** Estimated time in seconds */
             'estimated_time' => $this->resource->estimated_time,
+            /** Internal work on a client project: time on it never counts as billable utilization */
+            'is_internal' => $this->resource->is_internal,
             /** Spent time on this task in seconds (sum of the duration of all associated time entries, excl. still running time entries) */
             'spent_time' => $this->resource->spent_time,
             /** When the tag was created */

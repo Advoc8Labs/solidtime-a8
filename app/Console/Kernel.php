@@ -44,6 +44,11 @@ class Kernel extends ConsoleKernel
             }
         }
 
+        // Weekly utilization email (U-D11): the command only sends where it is monday 08:xx in the organization timezone
+        $schedule->command('utilization:send-digest')
+            ->when(fn (): bool => config('scheduling.tasks.utilization_send_digest'))
+            ->hourly();
+
         $schedule->command('import:prune')
             ->when(fn (): bool => config('scheduling.tasks.import_prune'))
             ->everyFiveMinutes();

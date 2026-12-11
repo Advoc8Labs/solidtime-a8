@@ -55,7 +55,16 @@ class TaskStoreRequest extends BaseFormRequest
                 'min:0',
                 'max:2147483647',
             ],
+            // Internal work on a client project: time on it never counts as billable utilization
+            'is_internal' => [
+                'boolean',
+            ],
         ];
+    }
+
+    public function getIsInternal(): bool
+    {
+        return $this->has('is_internal') && $this->boolean('is_internal');
     }
 
     public function getEstimatedTime(): ?int

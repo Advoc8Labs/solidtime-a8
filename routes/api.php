@@ -8,7 +8,6 @@ use App\Http\Controllers\Api\V1\ChartController;
 use App\Http\Controllers\Api\V1\ClientController;
 use App\Http\Controllers\Api\V1\CurrencyController;
 use App\Http\Controllers\Api\V1\ExportController;
-use App\Http\Controllers\Api\V1\GoalController;
 use App\Http\Controllers\Api\V1\ImportController;
 use App\Http\Controllers\Api\V1\InvitationController;
 use App\Http\Controllers\Api\V1\MemberController;
@@ -33,6 +32,8 @@ use App\Http\Controllers\Api\V1\TimeZoneController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\UserMembershipController;
 use App\Http\Controllers\Api\V1\UserTimeEntryController;
+use App\Http\Controllers\Api\V1\Utilization\UtilizationController;
+use App\Http\Controllers\Api\V1\Utilization\UtilizationTargetDefaultController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -144,15 +145,6 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::delete('/reports/{report}', [ReportController::class, 'destroy'])->name('destroy');
         });
 
-        // Goal routes
-        Route::name('goals.')->prefix('/organizations/{organization}')->group(static function (): void {
-            Route::get('/goals', [GoalController::class, 'index'])->name('index');
-            Route::get('/goals/{goal}', [GoalController::class, 'show'])->name('show');
-            Route::post('/goals', [GoalController::class, 'store'])->name('store');
-            Route::put('/goals/{goal}', [GoalController::class, 'update'])->name('update');
-            Route::delete('/goals/{goal}', [GoalController::class, 'destroy'])->name('destroy');
-        });
-
         // Resourcing routes
         Route::name('resourcing.')->prefix('/organizations/{organization}')->group(static function (): void {
             Route::get('/projects/{project}/plan', [PlanController::class, 'show'])->name('plan.show');
@@ -178,6 +170,12 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::post('/projects/{project}/plan/copy-from/{source}', [PlanImportController::class, 'copy'])->name('plan.copy-from')->middleware('check-organization-blocked');
             Route::get('/resourcing/team', [TeamController::class, 'index'])->name('team.index');
             Route::get('/resourcing/me', [MyPlanController::class, 'show'])->name('me');
+        });
+
+        // Utilization routes
+        Route::name('utilization.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/utilization', [UtilizationController::class, 'index'])->name('index');
+            Route::get('/utilization/members/{member}', [UtilizationController::class, 'showMember'])->name('members.show');
         });
 
         // Chart routes
@@ -242,6 +240,14 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::get('/holidays', [HolidayController::class, 'index'])->name('holidays.index');
             Route::post('/holidays', [HolidayController::class, 'store'])->name('holidays.store')->middleware('check-organization-blocked');
             Route::delete('/holidays/{holiday}', [HolidayController::class, 'destroy'])->name('holidays.destroy');
+        });
+
+        // Utilization: default targets by job title, department or employment type
+        Route::name('utilization-target-defaults.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/utilization-target-defaults', [UtilizationTargetDefaultController::class, 'index'])->name('index');
+            Route::post('/utilization-target-defaults', [UtilizationTargetDefaultController::class, 'store'])->name('store')->middleware('check-organization-blocked');
+            Route::put('/utilization-target-defaults/{utilizationTargetDefault}', [UtilizationTargetDefaultController::class, 'update'])->name('update')->middleware('check-organization-blocked');
+            Route::delete('/utilization-target-defaults/{utilizationTargetDefault}', [UtilizationTargetDefaultController::class, 'destroy'])->name('destroy');
         });
 
     });

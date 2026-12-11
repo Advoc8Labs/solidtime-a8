@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\ContractCapPeriod;
 use App\Enums\EmploymentType;
 use App\Enums\Weekday;
 use App\Models\Concerns\CustomAuditable;
@@ -32,13 +33,15 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property int|null $cost_rate Cents per hour
  * @property Carbon|null $available_from
  * @property Carbon|null $available_until
+ * @property int|null $utilization_target Billable utilization target in percent, null: organization defaults
+ * @property int|null $contract_cap_seconds Maximum seconds per contract cap period
+ * @property ContractCapPeriod|null $contract_cap_period
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Organization $organization
  * @property-read User $user
  * @property-read Collection<int, ProjectMember> $projectMembers
  * @property-read Collection<int, TimeEntry> $timeEntries
- * @property-read Collection<int, Goal> $goals
  * @property-read Collection<int, MemberLeave> $leaves
  * @property-read Collection<int, ProjectAllocation> $allocations
  *
@@ -74,6 +77,9 @@ class Member extends Pivot implements AuditableContract
         'cost_rate' => 'int',
         'available_from' => 'date',
         'available_until' => 'date',
+        'utilization_target' => 'int',
+        'contract_cap_seconds' => 'int',
+        'contract_cap_period' => ContractCapPeriod::class,
     ];
 
     /**
@@ -115,16 +121,6 @@ class Member extends Pivot implements AuditableContract
     public function projectMembers(): HasMany
     {
         return $this->hasMany(ProjectMember::class, 'member_id');
-    }
-
-    /**
-     * Goals whose progress counts the time entries of this member.
-     *
-     * @return HasMany<Goal, $this>
-     */
-    public function goals(): HasMany
-    {
-        return $this->hasMany(Goal::class, 'member_id');
     }
 
     /**

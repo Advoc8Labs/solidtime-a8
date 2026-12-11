@@ -45,6 +45,10 @@ class TaskUpdateRequest extends BaseFormRequest
                 'min:0',
                 'max:2147483647',
             ],
+            // Internal work on a client project: time on it never counts as billable utilization
+            'is_internal' => [
+                'boolean',
+            ],
         ];
     }
 

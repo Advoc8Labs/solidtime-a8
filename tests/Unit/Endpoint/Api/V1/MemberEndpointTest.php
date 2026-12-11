@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Endpoint\Api\V1;
 
+use App\Enums\ContractCapPeriod;
 use App\Enums\EmploymentType;
 use App\Enums\LeaveKind;
 use App\Enums\Role;
@@ -1552,6 +1553,273 @@ class MemberEndpointTest extends ApiEndpointTestAbstract
         $member->refresh();
         $this->assertNull($member->available_from);
         $this->assertSame('2027-01-31', $member->available_until?->toDateString());
+    }
+
+    public function test_update_member_sets_the_utilization_target_and_contract_cap(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:update',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->role(Role::Employee)->create();
+        $this->assertBillableRateServiceIsUnused();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member->getKey()]), [
+            'utilization_target' => 80,
+            'contract_cap_seconds' => 80 * 3600,
+            'contract_cap_period' => ContractCapPeriod::Month->value,
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $response->assertJsonPath('data.utilization_target', 80);
+        $response->assertJsonPath('data.contract_cap_seconds', 80 * 3600);
+        $response->assertJsonPath('data.contract_cap_period', 'month');
+        $member->refresh();
+        $this->assertSame(80, $member->utilization_target);
+        $this->assertSame(80 * 3600, $member->contract_cap_seconds);
+        $this->assertSame(ContractCapPeriod::Month, $member->contract_cap_period);
+    }
+
+    public function test_update_member_accepts_the_limits_of_the_utilization_target_and_contract_cap(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:update',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->role(Role::Employee)->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $responseMin = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member->getKey()]), [
+            'utilization_target' => 0,
+            'contract_cap_seconds' => 0,
+            'contract_cap_period' => ContractCapPeriod::Contract->value,
+        ]);
+        $responseMax = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member->getKey()]), [
+            'utilization_target' => 200,
+            'contract_cap_seconds' => 2147483647,
+            'contract_cap_period' => ContractCapPeriod::Contract->value,
+        ]);
+
+        // Assert
+        $responseMin->assertStatus(200);
+        $responseMin->assertJsonPath('data.utilization_target', 0);
+        $responseMin->assertJsonPath('data.contract_cap_seconds', 0);
+        $responseMin->assertJsonPath('data.contract_cap_period', 'contract');
+        $responseMax->assertStatus(200);
+        $member->refresh();
+        $this->assertSame(200, $member->utilization_target);
+        $this->assertSame(2147483647, $member->contract_cap_seconds);
+    }
+
+    public function test_update_member_returns_null_utilization_fields_by_default(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:update',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->role(Role::Employee)->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member->getKey()]), [
+            'job_title' => 'Designer',
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $response->assertJsonPath('data.utilization_target', null);
+        $response->assertJsonPath('data.contract_cap_seconds', null);
+        $response->assertJsonPath('data.contract_cap_period', null);
+    }
+
+    public function test_index_includes_the_utilization_fields(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:view',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->create([
+            'utilization_target' => 75,
+            'contract_cap_seconds' => 100 * 3600,
+            'contract_cap_period' => ContractCapPeriod::Contract->value,
+        ]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->getJson(route('api.v1.members.index', $data->organization->getKey()));
+
+        // Assert
+        $response->assertStatus(200);
+        $memberData = collect($response->json('data'))->firstWhere('id', $member->getKey());
+        $this->assertSame(75, $memberData['utilization_target']);
+        $this->assertSame(100 * 3600, $memberData['contract_cap_seconds']);
+        $this->assertSame('contract', $memberData['contract_cap_period']);
+    }
+
+    public function test_update_member_removing_the_contract_cap_also_removes_its_period(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:update',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->role(Role::Employee)->create([
+            'utilization_target' => 80,
+            'contract_cap_seconds' => 80 * 3600,
+            'contract_cap_period' => ContractCapPeriod::Month->value,
+        ]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member->getKey()]), [
+            'utilization_target' => null,
+            'contract_cap_seconds' => null,
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $response->assertJsonPath('data.utilization_target', null);
+        $response->assertJsonPath('data.contract_cap_seconds', null);
+        $response->assertJsonPath('data.contract_cap_period', null);
+        $member->refresh();
+        $this->assertNull($member->utilization_target);
+        $this->assertNull($member->contract_cap_seconds);
+        $this->assertNull($member->contract_cap_period);
+    }
+
+    public function test_update_member_can_change_only_the_period_of_a_stored_contract_cap(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:update',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->role(Role::Employee)->create([
+            'contract_cap_seconds' => 80 * 3600,
+            'contract_cap_period' => ContractCapPeriod::Month->value,
+        ]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member->getKey()]), [
+            'contract_cap_period' => ContractCapPeriod::Contract->value,
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $member->refresh();
+        $this->assertSame(80 * 3600, $member->contract_cap_seconds);
+        $this->assertSame(ContractCapPeriod::Contract, $member->contract_cap_period);
+    }
+
+    public function test_update_member_does_not_change_utilization_fields_that_are_not_part_of_the_request(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:update',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->role(Role::Employee)->create([
+            'utilization_target' => 70,
+            'contract_cap_seconds' => 80 * 3600,
+            'contract_cap_period' => ContractCapPeriod::Month->value,
+        ]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member->getKey()]), [
+            'department' => 'Studio',
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $member->refresh();
+        $this->assertSame(70, $member->utilization_target);
+        $this->assertSame(80 * 3600, $member->contract_cap_seconds);
+        $this->assertSame(ContractCapPeriod::Month, $member->contract_cap_period);
+    }
+
+    public function test_update_member_fails_to_set_the_utilization_target_for_employees(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Employee);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $data->member->getKey()]), [
+            'utilization_target' => 50,
+            'contract_cap_seconds' => 3600,
+            'contract_cap_period' => ContractCapPeriod::Month->value,
+        ]);
+
+        // Assert
+        $response->assertStatus(403);
+        $data->member->refresh();
+        $this->assertNull($data->member->utilization_target);
+        $this->assertNull($data->member->contract_cap_seconds);
+    }
+
+    /**
+     * @return array<string, array{0: array<string, mixed>, 1: string}>
+     */
+    public static function invalidUtilizationFieldsProvider(): array
+    {
+        return [
+            'negative target' => [['utilization_target' => -1], 'utilization_target'],
+            'target over 200' => [['utilization_target' => 201], 'utilization_target'],
+            'target not an integer' => [['utilization_target' => 'high'], 'utilization_target'],
+            'negative cap' => [['contract_cap_seconds' => -1, 'contract_cap_period' => 'month'], 'contract_cap_seconds'],
+            'cap too large' => [['contract_cap_seconds' => 2147483648, 'contract_cap_period' => 'month'], 'contract_cap_seconds'],
+            'cap without period' => [['contract_cap_seconds' => 3600], 'contract_cap_period'],
+            'cap with null period' => [['contract_cap_seconds' => 3600, 'contract_cap_period' => null], 'contract_cap_period'],
+            'unknown period' => [['contract_cap_seconds' => 3600, 'contract_cap_period' => 'week'], 'contract_cap_period'],
+            'period without a cap' => [['contract_cap_period' => 'month'], 'contract_cap_period'],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     */
+    #[DataProvider('invalidUtilizationFieldsProvider')]
+    public function test_update_member_fails_with_invalid_utilization_fields(array $body, string $errorKey): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:update',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->role(Role::Employee)->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member->getKey()]), $body);
+
+        // Assert
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors([$errorKey]);
+    }
+
+    public function test_update_member_fails_if_the_period_of_a_stored_contract_cap_is_removed(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'members:update',
+        ]);
+        $member = Member::factory()->forOrganization($data->organization)->role(Role::Employee)->create([
+            'contract_cap_seconds' => 80 * 3600,
+            'contract_cap_period' => ContractCapPeriod::Month->value,
+        ]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member->getKey()]), [
+            'contract_cap_period' => null,
+        ]);
+
+        // Assert
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['contract_cap_period']);
+        $this->assertSame(ContractCapPeriod::Month, $member->refresh()->contract_cap_period);
     }
 
     public function test_destroy_member_also_deletes_the_leaves_of_the_member(): void

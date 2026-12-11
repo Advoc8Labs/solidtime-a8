@@ -62,6 +62,12 @@ class MemberResource extends BaseResource
             'available_from' => $this->formatDate($this->resource->available_from),
             /** Last day the member is available (format: Y-m-d), null means no limit */
             'available_until' => $this->formatDate($this->resource->available_until),
+            /** Billable utilization target in percent of available capacity, null means the organization defaults apply */
+            'utilization_target' => $this->resource->utilization_target,
+            /** Contract cap in seconds per contract_cap_period, null means no cap */
+            'contract_cap_seconds' => $this->resource->contract_cap_seconds,
+            /** Period of the contract cap (month, contract), null without a cap */
+            'contract_cap_period' => $this->resource->contract_cap_period?->value,
         ];
         if ($this->showCostRate) {
             /** Cost rate in cents per hour, only included with the resourcing:view-costs permission */
