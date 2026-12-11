@@ -199,6 +199,16 @@ export function canViewResourcingCosts() {
     return currentUserHasPermission('resourcing:view-costs');
 }
 
+// Fork: timesheet approvals. Members submit their own days; approvers are set per member,
+// owners and admins can review everybody (but never their own days).
+export function canSubmitTimesheet() {
+    return currentUserHasPermission('timesheets:submit');
+}
+
+export function canApproveAllTimesheets() {
+    return currentUserHasPermission('timesheets:approve:all');
+}
+
 export function canViewOwnUtilization() {
     return currentUserHasPermission('utilization:view:own');
 }

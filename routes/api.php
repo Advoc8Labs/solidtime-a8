@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\GoalController;
 use App\Http\Controllers\Api\V1\ImportController;
 use App\Http\Controllers\Api\V1\InvitationController;
 use App\Http\Controllers\Api\V1\MemberController;
+use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\OrganizationController;
 use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\ProjectMemberController;
@@ -30,6 +31,8 @@ use App\Http\Controllers\Api\V1\Resourcing\TeamController;
 use App\Http\Controllers\Api\V1\TagController;
 use App\Http\Controllers\Api\V1\TaskController;
 use App\Http\Controllers\Api\V1\TimeEntryController;
+use App\Http\Controllers\Api\V1\Timesheet\TimesheetApprovalController;
+use App\Http\Controllers\Api\V1\Timesheet\TimesheetController;
 use App\Http\Controllers\Api\V1\TimeZoneController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\UserMembershipController;
@@ -118,6 +121,24 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::get('/project-shortcuts', [ProjectShortcutController::class, 'index'])->name('index');
             Route::post('/pinned-projects', [ProjectShortcutController::class, 'store'])->name('pin')->middleware('check-organization-blocked');
             Route::delete('/pinned-projects/{project}', [ProjectShortcutController::class, 'destroy'])->name('unpin');
+        });
+
+        // Fork: timesheet approval
+        Route::name('timesheet.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/timesheet/days', [TimesheetController::class, 'index'])->name('days');
+            Route::get('/timesheet/summary', [TimesheetController::class, 'summary'])->name('summary');
+            Route::post('/timesheet/submit', [TimesheetController::class, 'submit'])->name('submit')->middleware('check-organization-blocked');
+            Route::post('/timesheet/withdraw', [TimesheetController::class, 'withdraw'])->name('withdraw')->middleware('check-organization-blocked');
+            Route::get('/timesheet-approvals', [TimesheetApprovalController::class, 'index'])->name('approvals.index');
+            Route::get('/timesheet-approvals/entries', [TimesheetApprovalController::class, 'entries'])->name('approvals.entries');
+            Route::post('/timesheet-approvals/approve', [TimesheetApprovalController::class, 'approve'])->name('approvals.approve')->middleware('check-organization-blocked');
+            Route::post('/timesheet-approvals/return', [TimesheetApprovalController::class, 'sendBack'])->name('approvals.return')->middleware('check-organization-blocked');
+        });
+
+        // Fork: notification bell
+        Route::name('notifications.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/notifications', [NotificationController::class, 'index'])->name('index');
+            Route::post('/notifications/read', [NotificationController::class, 'markRead'])->name('read');
         });
 
         // Project member routes

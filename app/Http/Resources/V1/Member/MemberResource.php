@@ -62,6 +62,8 @@ class MemberResource extends BaseResource
             'available_from' => $this->formatDate($this->resource->available_from),
             /** Last day the member is available (format: Y-m-d), null means no limit */
             'available_until' => $this->formatDate($this->resource->available_until),
+            /** ID of the member who approves this member's timesheet, null for nobody */
+            'timesheet_approver_member_id' => $this->resource->timesheet_approver_member_id,
             /** Billable utilization target in percent of available capacity, null means the organization defaults apply */
             'utilization_target' => $this->resource->utilization_target,
             /** Contract cap in seconds per contract_cap_period, null means no cap */

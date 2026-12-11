@@ -13,5 +13,6 @@ return [
         'export_prune' => (bool) env('SCHEDULING_TASK_EXPORT_PRUNE', true),
         'utilization_send_digest' => (bool) env('SCHEDULING_TASK_UTILIZATION_SEND_DIGEST', true),
         'self_hosting_database_consistency' => (bool) env('SCHEDULING_TASK_SELF_HOSTING_DATABASE_CONSISTENCY', false),
+        'timesheet_send_reminders' => (bool) env('SCHEDULING_TASK_TIMESHEET_SEND_REMINDERS', true),
     ],
 ];

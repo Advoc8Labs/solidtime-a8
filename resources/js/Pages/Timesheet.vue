@@ -37,7 +37,23 @@ import { useTimesheetRowMutations } from '@/utils/timesheet/useTimesheetRowMutat
 import { useTimesheetRowDeletion } from '@/utils/timesheet/useTimesheetRowDeletion';
 import { useCopyLastWeek } from '@/utils/timesheet/useCopyLastWeek';
 import { useCurrentTimeEntryStore } from '@/utils/useCurrentTimeEntry';
-import type { CreateClientBody, CreateProjectBody, Project, Client, Tag } from '@/packages/api/src';
+import TimesheetSubmitPopover from '@/Components/Timesheet/TimesheetSubmitPopover.vue';
+import TimesheetReturnedBanner from '@/Components/Timesheet/TimesheetReturnedBanner.vue';
+import { canSubmitTimesheet } from '@/utils/permissions';
+import {
+    isTimesheetDayLocked,
+    lockedReason,
+    useMyTimesheetDaysQuery,
+    useTimesheetSubmission,
+} from '@/utils/timesheet/useTimesheetApproval';
+import type {
+    CreateClientBody,
+    CreateProjectBody,
+    Project,
+    Client,
+    Tag,
+    TimesheetDay,
+} from '@/packages/api/src';
 
 // ── Week state ────────────────────────────────────────────────────
 const {
@@ -186,6 +202,24 @@ const { isCopyingLastWeek, copyLastWeekRows, copyLastWeekWithTime } = useCopyLas
     breaksEnabled
 );
 
+// ── Fork: approvals (submit, status per day, locked days) ────────
+const { data: myTimesheet } = useMyTimesheetDaysQuery(() => weekDays.value[0]!);
+const timesheetDays = computed<Record<string, TimesheetDay>>(() =>
+    Object.fromEntries((myTimesheet.value?.days ?? []).map((day) => [day.date, day]))
+);
+const lockedDays = computed<Record<string, string>>(() =>
+    Object.fromEntries(
+        Object.values(timesheetDays.value)
+            .filter((day) => isTimesheetDayLocked(day))
+            .map((day) => [day.date, lockedReason(day)])
+    )
+);
+const returnedDays = computed(() =>
+    Object.values(timesheetDays.value).filter((day) => day.status === 'returned')
+);
+const { submit: submitDays, withdraw: withdrawDays } = useTimesheetSubmission();
+const submissionBusy = computed(() => submitDays.isPending.value || withdrawDays.isPending.value);
+
 // ── Inline creation helpers (passed to TimesheetRow) ──────────────
 async function createProject(project: CreateProjectBody): Promise<Project | undefined> {
     return await useProjectsStore().createProject(project);
@@ -209,7 +243,23 @@ async function createTag(name: string): Promise<Tag | undefined> {
                 :week-total-formatted="weekTotalFormatted"
                 @previous="goToPreviousWeek"
                 @next="goToNextWeek"
-                @current="goToCurrentWeek" />
+                @current="goToCurrentWeek">
+                <template #actions>
+                    <TimesheetSubmitPopover
+                        v-if="canSubmitTimesheet() && !isPending"
+                        :week-days="weekDays"
+                        :today-date="todayDate"
+                        :day-totals="dayTotals"
+                        :timesheet-days="timesheetDays"
+                        :approver-name="myTimesheet?.approver_name ?? null"
+                        :format-duration="formatDuration"
+                        :busy="submissionBusy"
+                        @submit="(dates) => submitDays.mutate(dates)"
+                        @withdraw="(dates) => withdrawDays.mutate(dates)" />
+                </template>
+            </TimesheetHeader>
+
+            <TimesheetReturnedBanner v-if="returnedDays.length > 0" :days="returnedDays" />
 
             <TimesheetGrid
                 v-if="!isPending"
@@ -234,6 +284,8 @@ async function createTag(name: string): Promise<Tag | undefined> {
                 :cell-statuses="cellStatus"
                 :cell-pending-seconds="cellPendingSeconds"
                 :misplaced-break-dates="misplacedBreakDates"
+                :timesheet-days="timesheetDays"
+                :locked-days="lockedDays"
                 @remove-row="handleRemoveRow"
                 @cell-update="handleCellUpdate"
                 @project-task-change="

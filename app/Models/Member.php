@@ -33,6 +33,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property int|null $cost_rate Cents per hour
  * @property Carbon|null $available_from
  * @property Carbon|null $available_until
+ * @property string|null $timesheet_approver_member_id Member who approves this member's timesheet
  * @property int|null $utilization_target Billable utilization target in percent, null: organization defaults
  * @property int|null $contract_cap_seconds Maximum seconds per contract cap period
  * @property ContractCapPeriod|null $contract_cap_period
@@ -45,6 +46,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property-read Collection<int, Goal> $goals
  * @property-read Collection<int, MemberLeave> $leaves
  * @property-read Collection<int, ProjectAllocation> $allocations
+ * @property-read Member|null $timesheetApprover
  *
  * @method static MemberFactory factory()
  */
@@ -98,6 +100,16 @@ class Member extends Pivot implements AuditableContract
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    /**
+     * The member who approves this member's timesheet
+     *
+     * @return BelongsTo<Member, $this>
+     */
+    public function timesheetApprover(): BelongsTo
+    {
+        return $this->belongsTo(Member::class, 'timesheet_approver_member_id');
     }
 
     /**

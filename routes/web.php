@@ -77,6 +77,10 @@ Route::middleware([
         return Inertia::render('Resourcing');
     })->name('resourcing');
 
+    Route::get('/approvals', function () {
+        return Inertia::render('Approvals');
+    })->name('approvals');
+
     Route::get('/projects', function () {
         return Inertia::render('Projects');
     })->name('projects');

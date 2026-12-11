@@ -19,6 +19,8 @@ const props = defineProps<{
     isToday: boolean;
     hasRunningEntry: boolean;
     readonly?: boolean;
+    // Fork: why the cell is read-only when it is not a running entry, e.g. a submitted day
+    readonlyReason?: string;
     saveStatus?: CellSaveStatus;
     pendingSeconds?: number;
 }>();
@@ -38,7 +40,7 @@ const isReadonly = computed(() => props.hasRunningEntry || props.readonly === tr
 const readonlyTooltip = computed(() =>
     props.hasRunningEntry
         ? 'Stop the running time entry to edit the timesheet'
-        : 'Breaks are disabled for this organization'
+        : (props.readonlyReason ?? 'Breaks are disabled for this organization')
 );
 
 // Swap the border color (don't layer) to avoid same-specificity fights.

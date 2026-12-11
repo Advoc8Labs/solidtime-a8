@@ -254,6 +254,22 @@ export type UpdateUserBody = ZodiosBodyByAlias<SolidTimeApi, 'updateUser'>;
 export type DeleteUserBody = ZodiosBodyByAlias<SolidTimeApi, 'deleteUser'>;
 export type DeleteOrganizationBody = ZodiosBodyByAlias<SolidTimeApi, 'deleteOrganization'>;
 
+// Fork: timesheet approvals and the notification bell
+export type MyTimesheet = ZodiosResponseByAlias<SolidTimeApi, 'getMyTimesheetDays'>['data'];
+export type TimesheetDay = MyTimesheet['days'][0];
+export type TimesheetDayStatus = TimesheetDay['status'];
+export type TimesheetSummary = ZodiosResponseByAlias<SolidTimeApi, 'getMyTimesheetSummary'>['data'];
+export type TimesheetReviewEntry = ZodiosResponseByAlias<
+    SolidTimeApi,
+    'getTimesheetApprovalEntries'
+>['data'][0];
+export type TimesheetApprovalsQuery = ZodiosQueryParamsByAlias<
+    SolidTimeApi,
+    'getTimesheetApprovals'
+>;
+export type NotificationList = ZodiosResponseByAlias<SolidTimeApi, 'getMyNotifications'>['data'];
+export type AppNotification = NotificationList['notifications'][0];
+
 const api: ReturnType<typeof createApiClient> = createApiClient('/api', { validate: 'none' });
 
 export { createApiClient, api };
