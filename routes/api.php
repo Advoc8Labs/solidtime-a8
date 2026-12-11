@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\V1\Resourcing\HolidayController;
 use App\Http\Controllers\Api\V1\Resourcing\MemberLeaveController;
 use App\Http\Controllers\Api\V1\Resourcing\MyPlanController;
 use App\Http\Controllers\Api\V1\Resourcing\PlanController;
+use App\Http\Controllers\Api\V1\Resourcing\PlanImportController;
 use App\Http\Controllers\Api\V1\Resourcing\PlanTrackingController;
 use App\Http\Controllers\Api\V1\Resourcing\PlanVersionController;
 use App\Http\Controllers\Api\V1\Resourcing\TeamController;
@@ -172,6 +173,9 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::get('/projects/{project}/plan/versions/{version}', [PlanVersionController::class, 'show'])->name('plan-versions.show');
             Route::put('/plan-versions/{version}', [PlanVersionController::class, 'update'])->name('plan-versions.update')->middleware('check-organization-blocked');
             Route::get('/projects/{project}/plan/tracking', [PlanTrackingController::class, 'show'])->name('plan.tracking');
+            Route::post('/projects/{project}/plan/import/preview', [PlanImportController::class, 'preview'])->name('plan.import.preview')->middleware('check-organization-blocked');
+            Route::post('/projects/{project}/plan/import', [PlanImportController::class, 'commit'])->name('plan.import')->middleware('check-organization-blocked');
+            Route::post('/projects/{project}/plan/copy-from/{source}', [PlanImportController::class, 'copy'])->name('plan.copy-from')->middleware('check-organization-blocked');
             Route::get('/resourcing/team', [TeamController::class, 'index'])->name('team.index');
             Route::get('/resourcing/me', [MyPlanController::class, 'show'])->name('me');
         });
