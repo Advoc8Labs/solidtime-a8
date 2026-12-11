@@ -254,6 +254,7 @@ onBeforeUnmount(() => {
             <a
                 v-else
                 :href="`${base}/connect`"
+                aria-describedby="google-calendar-connection-help"
                 class="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
                 >Connect Google Calendar</a
             >
@@ -261,6 +262,14 @@ onBeforeUnmount(() => {
                 <LockKeyhole class="h-3 w-3" aria-hidden="true" /> Private to you
             </span>
         </div>
+        <p
+            v-if="!connected"
+            id="google-calendar-connection-help"
+            class="mt-2 max-w-2xl text-xs leading-relaxed text-text-secondary">
+            Connect your own work Google account and allow read-only access to your calendars and
+            events. Each person connects separately. Your events stay private to you until you log
+            them as time entries, when your team’s normal visibility rules apply.
+        </p>
         <p v-if="error" role="alert" class="mt-2 text-sm text-red-500">
             {{ error }} <button class="underline" @click="initialize">Try again</button>
         </p>
