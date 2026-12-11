@@ -17,6 +17,11 @@ export function canUpdateOrganization() {
     return currentUserHasPermission('organizations:update');
 }
 
+// Pinned and recently tracked projects at the top of the project picker are personal, every member who tracks time has them
+export function canUseProjectShortcuts() {
+    return currentUserHasPermission('time-entries:create:own');
+}
+
 export function canViewProjects() {
     return currentUserHasPermission('projects:view');
 }

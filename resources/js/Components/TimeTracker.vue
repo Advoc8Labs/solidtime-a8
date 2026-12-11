@@ -39,8 +39,6 @@ import { ref } from 'vue';
 import { useNotificationsStore } from '@/utils/notification';
 import { useTimeEntriesMutations } from '@/utils/useTimeEntriesMutations';
 import { useTimeEntriesInfiniteQuery } from '@/utils/useTimeEntriesInfiniteQuery';
-import { useMyResourcingQuery } from '@/utils/useMyResourcing';
-import { plannedProjectHints } from '@/Components/Dashboard/myPlan';
 
 const page = usePage<{
     auth: {
@@ -156,10 +154,6 @@ async function discardCurrentTimeEntry() {
 }
 
 // Time tracker UI mode is a per-device UI preference, stored client-side and keyed by organization
-// "Planned for you this week" group of the project picker; empty without permission or lines
-const { data: myPlan } = useMyResourcingQuery();
-const plannedProjects = computed(() => plannedProjectHints(myPlan.value));
-
 const timeTrackerMode = useLocalStorage<TimeTrackerMode>(
     `solidtime/time-tracker-mode/${getCurrentOrganizationId()}`,
     'project'
@@ -218,7 +212,6 @@ const { tags } = useTagsQuery();
                         :can-resume-after-break="canResumeAfterBreak"
                         :resume-description="lastWorkTimeEntry?.description ?? null"
                         :time-tracker-mode="timeTrackerMode"
-                        :planned-projects="plannedProjects"
                         :currency="getOrganizationCurrencyString()"
                         @start-live-timer="startLiveTimer"
                         @stop-live-timer="stopLiveTimer"

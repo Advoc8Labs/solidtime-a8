@@ -1,9 +1,14 @@
 /* eslint-disable vue/one-component-per-file */
 import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
-import { defineComponent, h, nextTick, onMounted } from 'vue';
+import { defineComponent, h, nextTick, onMounted, ref } from 'vue';
 import TimeTrackerProjectTaskDropdown from './TimeTrackerProjectTaskDropdown.vue';
 import type { Client, Project, Task } from '@/packages/api/src';
+import {
+    projectShortcutsKey,
+    type ProjectShortcutGroup,
+    type ProjectShortcutsContext,
+} from '@/packages/ui/src/Project/projectShortcuts';
 
 const DropdownStub = defineComponent({
     props: {
@@ -25,7 +30,10 @@ const FocusTrapStub = defineComponent({
     },
 });
 
-function mountDropdown(props: Record<string, unknown> = {}) {
+function mountDropdown(
+    props: Record<string, unknown> = {},
+    shortcuts: ProjectShortcutsContext | null = null
+) {
     return mount(TimeTrackerProjectTaskDropdown, {
         props: {
             project: null,
@@ -46,6 +54,7 @@ function mountDropdown(props: Record<string, unknown> = {}) {
                 Dropdown: DropdownStub,
                 UseFocusTrap: FocusTrapStub,
             },
+            provide: shortcuts ? { [projectShortcutsKey as symbol]: shortcuts } : {},
         },
     });
 }
@@ -116,75 +125,139 @@ describe('TimeTrackerProjectTaskDropdown', () => {
         expect(wrapper.text()).toContain('2 Tasks');
     });
 
-    describe('planned projects', () => {
+    describe('project shortcuts', () => {
         const projects = [
             { id: 'p-a', name: 'Alpha', color: '#f00', client_id: null, is_archived: false },
             { id: 'p-b', name: 'Beta', color: '#0f0', client_id: null, is_archived: false },
             { id: 'p-old', name: 'Old', color: '#00f', client_id: null, is_archived: true },
         ] as unknown as Project[];
 
-        it('renders exactly as before without planned projects', async () => {
+        function shortcutsContext(
+            groups: ProjectShortcutGroup[],
+            pinned: string[] = []
+        ): ProjectShortcutsContext {
+            return {
+                groups: ref(groups),
+                pinnedProjectIds: ref(pinned),
+                togglePin: vi.fn(),
+            };
+        }
+
+        it('renders exactly as before without shortcuts', async () => {
             const wrapper = mountDropdown({ projects });
             await nextTick();
             await nextTick();
 
-            expect(wrapper.text()).not.toContain('Planned for you this week');
-            expect(wrapper.findAll('[data-project-id^="planned:"]')).toHaveLength(0);
+            expect(wrapper.text()).not.toContain('Scheduled on this week');
+            expect(wrapper.findAll('[data-project-id^="shortcut:"]')).toHaveLength(0);
+            expect(wrapper.find('[data-testid="pin_project_button"]').exists()).toBe(false);
             expect(wrapper.find('[data-project-id="p-b"]').exists()).toBe(true);
         });
 
-        it('lists planned projects first with their hint, and keeps the normal list', async () => {
-            const wrapper = mountDropdown({
-                projects,
-                plannedProjects: [
-                    { projectId: 'p-b', hint: '5h left' },
-                    { projectId: 'p-old', hint: '1h left' },
-                    { projectId: 'p-unknown', hint: '2h left' },
-                ],
-            });
+        it('lists the groups first in their order with hints, and keeps the normal list', async () => {
+            const wrapper = mountDropdown(
+                { projects },
+                shortcutsContext([
+                    {
+                        id: 'scheduled',
+                        name: 'Scheduled on this week',
+                        items: [
+                            { projectId: 'p-b', hint: '5h left' },
+                            { projectId: 'p-old', hint: '1h left' },
+                            { projectId: 'p-unknown', hint: '2h left' },
+                        ],
+                    },
+                    { id: 'pinned', name: 'Pinned', items: [{ projectId: 'p-a' }] },
+                    { id: 'recent', name: 'Recently tracked', items: [{ projectId: 'p-old' }] },
+                ])
+            );
             await nextTick();
             await nextTick();
 
-            expect(wrapper.text()).toContain('Planned for you this week');
+            expect(wrapper.text()).toContain('Scheduled on this week');
+            expect(wrapper.text()).toContain('Pinned');
             expect(wrapper.text()).toContain('5h left');
-            // archived and unknown projects are left out of the group
+            // archived and unknown projects are left out, a group without projects is not shown
             expect(wrapper.text()).not.toContain('1h left');
             expect(wrapper.text()).not.toContain('2h left');
+            expect(wrapper.text()).not.toContain('Recently tracked');
             const ids = wrapper
                 .findAll('[data-project-id]')
                 .map((row) => row.attributes('data-project-id'));
-            expect(ids[0]).toBe('planned:p-b');
+            expect(ids.slice(0, 2)).toEqual(['shortcut:scheduled:p-b', 'shortcut:pinned:p-a']);
             expect(ids).toContain('p-b');
             expect(ids).toContain('p-a');
         });
 
-        it('selects the real project from a planned row', async () => {
-            const wrapper = mountDropdown({
-                projects,
-                plannedProjects: [{ projectId: 'p-b', hint: '5h left' }],
-            });
+        it('selects the real project from a shortcut row', async () => {
+            const wrapper = mountDropdown(
+                { projects },
+                shortcutsContext([{ id: 'pinned', name: 'Pinned', items: [{ projectId: 'p-b' }] }])
+            );
             await nextTick();
             await nextTick();
 
-            await wrapper.find('[data-project-id="planned:p-b"]').trigger('click');
+            await wrapper.find('[data-project-id="shortcut:pinned:p-b"]').trigger('click');
 
             expect(wrapper.emitted('update:project')?.at(-1)).toEqual(['p-b']);
             expect(wrapper.emitted('changed')?.at(-1)).toEqual(['p-b', null]);
         });
 
-        it('hides the planned group while searching', async () => {
-            const wrapper = mountDropdown({
-                projects,
-                plannedProjects: [{ projectId: 'p-b', hint: '5h left' }],
-            });
+        it('hides the groups while searching', async () => {
+            const wrapper = mountDropdown(
+                { projects },
+                shortcutsContext([{ id: 'pinned', name: 'Pinned', items: [{ projectId: 'p-b' }] }])
+            );
             await nextTick();
             await nextTick();
 
             await wrapper.find('[data-testid="client_dropdown_search"]').setValue('beta');
             await nextTick();
 
-            expect(wrapper.text()).not.toContain('Planned for you this week');
+            expect(wrapper.findAll('[data-project-id^="shortcut:"]')).toHaveLength(0);
             expect(wrapper.find('[data-project-id="p-b"]').exists()).toBe(true);
+        });
+
+        it('pins the real project without selecting it, and shows pinned projects as pinned', async () => {
+            const context = shortcutsContext(
+                [{ id: 'pinned', name: 'Pinned', items: [{ projectId: 'p-b' }] }],
+                ['p-b']
+            );
+            const wrapper = mountDropdown({ projects }, context);
+            await nextTick();
+            await nextTick();
+
+            const pinnedRowButton = wrapper.find(
+                '[data-project-id="shortcut:pinned:p-b"] [data-testid="pin_project_button"]'
+            );
+            expect(pinnedRowButton.attributes('aria-pressed')).toBe('true');
+            expect(
+                wrapper
+                    .find('[data-project-id="p-b"] [data-testid="pin_project_button"]')
+                    .attributes('aria-pressed')
+            ).toBe('true');
+
+            await wrapper
+                .find('[data-project-id="p-a"] [data-testid="pin_project_button"]')
+                .trigger('click');
+            await pinnedRowButton.trigger('click');
+
+            expect(context.togglePin).toHaveBeenNthCalledWith(1, 'p-a');
+            expect(context.togglePin).toHaveBeenNthCalledWith(2, 'p-b');
+            expect(wrapper.emitted('update:project')).toBeUndefined();
+        });
+
+        it('has no pin button on the No Project row', async () => {
+            const wrapper = mountDropdown({ projects }, shortcutsContext([]));
+            await nextTick();
+            await nextTick();
+
+            expect(
+                wrapper.find('[data-project-id=""] [data-testid="pin_project_button"]').exists()
+            ).toBe(false);
+            expect(
+                wrapper.find('[data-project-id="p-a"] [data-testid="pin_project_button"]').exists()
+            ).toBe(true);
         });
     });
 });

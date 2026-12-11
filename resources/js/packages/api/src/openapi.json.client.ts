@@ -669,6 +669,10 @@ const PlanVersionResource = z
         created_at: z.union([z.string(), z.null()]),
     })
     .passthrough();
+const ProjectShortcutsResource = z
+    .object({ pinned_project_ids: z.array(z.string()), recent_project_ids: z.array(z.string()) })
+    .passthrough();
+const PinnedProjectStoreRequest = z.object({ project_id: z.string().uuid() }).passthrough();
 const MyPlanResource = z
     .object({
         week_start: z.string(),
@@ -1509,6 +1513,8 @@ export const schemas = {
     PlanProjectResource,
     PlanLineResource,
     PlanMemberWeek,
+    ProjectShortcutsResource,
+    PinnedProjectStoreRequest,
     MyPlanResource,
     PlanResource,
     PlanTrackingResource,
@@ -3728,6 +3734,110 @@ the download endpoint to get the download URL once the export is completed.`,
             {
                 status: 404,
                 description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/pinned-projects',
+        alias: 'pinProject',
+        description: `Pins a project to the top of the project picker of the current member. Pinning a pinned project changes nothing.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: z.object({ project_id: z.string().uuid() }).passthrough(),
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: ProjectShortcutsResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'delete',
+        path: '/v1/organizations/:organization/pinned-projects/:project',
+        alias: 'unpinProject',
+        description: `Removes the project from the pinned projects of the current member. Unpinning a project that is not pinned changes nothing.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'project',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.void(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/project-shortcuts',
+        alias: 'getProjectShortcuts',
+        description: `The projects the current member pinned and the projects they tracked time on lately.
+Only contains projects the member can track time on.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: ProjectShortcutsResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
                 schema: z.object({ message: z.string() }).passthrough(),
             },
         ],

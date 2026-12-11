@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\V1\MemberController;
 use App\Http\Controllers\Api\V1\OrganizationController;
 use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\ProjectMemberController;
+use App\Http\Controllers\Api\V1\ProjectShortcutController;
 use App\Http\Controllers\Api\V1\Public\ReportController as PublicReportController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\Resourcing\AllocationController;
@@ -108,6 +109,13 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::post('/projects', [ProjectController::class, 'store'])->name('store')->middleware('check-organization-blocked');
             Route::put('/projects/{project}', [ProjectController::class, 'update'])->name('update')->middleware('check-organization-blocked');
             Route::delete('/projects/{project}', [ProjectController::class, 'destroy'])->name('destroy');
+        });
+
+        // Project picker shortcuts of the current member (pinned and recently tracked projects)
+        Route::name('project-shortcuts.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/project-shortcuts', [ProjectShortcutController::class, 'index'])->name('index');
+            Route::post('/pinned-projects', [ProjectShortcutController::class, 'store'])->name('pin')->middleware('check-organization-blocked');
+            Route::delete('/pinned-projects/{project}', [ProjectShortcutController::class, 'destroy'])->name('unpin');
         });
 
         // Project member routes
