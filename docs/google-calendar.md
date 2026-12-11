@@ -2,7 +2,9 @@
 
 Each user connects their own Google account from Calendar → Google Calendar.
 Select a calendar to see timed events for the dates currently shown in Solidtime.
-Choose **Log time**, review the description and times, choose a project/task, and save.
+Unlogged events appear as grey, dashed **Not logged** blocks in the calendar grid,
+including when the Google Calendar panel is collapsed. Click a block (or choose
+**Log time** in the panel), review the description and times, choose a project/task, and save.
 
 Events remain private to the connected user until saved as normal time entries.
 Managers cannot list another user's calendars or events, including during administrator
@@ -32,6 +34,10 @@ The feature defaults to disabled; no calendar routes or panel are available unti
 
 ## Behavior and privacy
 
+- Preview blocks have no project or tags and never count toward day totals, reports,
+  or timesheets. They cannot be dragged, resized, or deleted as time entries. After
+  saving, the preview disappears and the normal logged entry appears. Disconnecting
+  or changing calendars clears the old previews.
 - Google access is read-only. This is import on demand, not automatic time logging or
   bidirectional sync. Viewing events never creates time entries.
 - Tokens are encrypted at rest and hidden from model serialization. Events are fetched

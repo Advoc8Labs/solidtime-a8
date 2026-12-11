@@ -38,6 +38,7 @@ const { organization } = useOrganizationQuery(getCurrentOrganizationId()!);
 const calendarStart = ref<Dayjs | undefined>(undefined);
 const calendarEnd = ref<Dayjs | undefined>(undefined);
 
+const googleEvents = ref<GoogleCalendarEvent[]>([]);
 const selectedGoogleEvent = ref<GoogleCalendarEvent>();
 const showGoogleEntry = ref(false);
 const googleRefreshKey = ref(0);
@@ -53,6 +54,9 @@ async function importGoogleEvent(entry: Omit<CreateTimeEntryBody, 'member_id'>):
             member_id: getCurrentMembershipId(),
             event_token: selectedGoogleEvent.value?.token,
         }
+    );
+    googleEvents.value = googleEvents.value.filter(
+        (event) => event.key !== selectedGoogleEvent.value?.key
     );
     googleRefreshKey.value++;
     onRefresh();
@@ -153,6 +157,7 @@ function onRefresh() {
             :start="calendarStart?.utc().format('YYYY-MM-DDTHH:mm:ss[Z]')"
             :end="calendarEnd?.utc().format('YYYY-MM-DDTHH:mm:ss[Z]')"
             :refresh-key="googleRefreshKey"
+            @events="googleEvents = $event"
             @select="selectGoogleEvent" />
         <TimeEntryCreateModal
             v-model:show="showGoogleEntry"
@@ -173,6 +178,7 @@ function onRefresh() {
             :create-tag="createTag" />
         <TimeEntryCalendar
             :time-entries="currentTimeEntries"
+            :preview-events="googleEvents"
             :projects="projects"
             :tasks="tasks"
             :clients="clients"
@@ -190,6 +196,12 @@ function onRefresh() {
             :create-project="createProject"
             :create-tag="createTag"
             :activity-periods="testActivityPeriods"
+            @preview-select="
+                (preview) => {
+                    const event = googleEvents.find((event) => event.key === preview.key);
+                    if (event) selectGoogleEvent(event);
+                }
+            "
             @dates-change="onDatesChange"
             @refresh="onRefresh" />
     </AppLayout>

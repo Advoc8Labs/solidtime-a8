@@ -38,7 +38,7 @@ import {
 } from '@heroicons/vue/20/solid';
 import { Coffee } from '@lucide/vue';
 import type { ActivityPeriod } from './activityTypes';
-import { SLOT_HEIGHT, TIME_AXIS_WIDTH, type DayEvent } from './calendarTypes';
+import { SLOT_HEIGHT, TIME_AXIS_WIDTH, type DayEvent, type CalendarPreview } from './calendarTypes';
 import { useCalendarGrid } from './useCalendarGrid';
 import { useCalendarNavigation } from './useCalendarNavigation';
 import { useCalendarEvents } from './useCalendarEvents';
@@ -62,10 +62,12 @@ import type { Dayjs } from 'dayjs';
 const emit = defineEmits<{
     (e: 'dates-change', payload: { start: Dayjs; end: Dayjs }): void;
     (e: 'refresh'): void;
+    (e: 'preview-select', event: CalendarPreview): void;
 }>();
 
 const props = defineProps<{
     timeEntries: TimeEntry[];
+    previewEvents?: CalendarPreview[];
     projects: Project[];
     tasks: Task[];
     clients: Client[];
@@ -159,12 +161,14 @@ const {
     optimisticOverrides,
     calendarEvents,
     eventsByDay,
+    previewsByDay,
     dailyTotals,
     dailyBreakTotals,
     isToday,
     nowIndicatorTop,
 } = useCalendarEvents({
     timeEntries: () => props.timeEntries,
+    previewEvents: () => props.previewEvents ?? [],
     projects: () => props.projects,
     clients: () => props.clients,
     tasks: () => props.tasks,
@@ -642,6 +646,9 @@ function getEventDurationSeconds(dayEvent: DayEvent, dayStr: string): number {
                                             :day-events="
                                                 eventsByDay[day.format('YYYY-MM-DD')] || []
                                             "
+                                            :preview-events="
+                                                previewsByDay[day.format('YYYY-MM-DD')] || []
+                                            "
                                             :get-event-style="getEventStyle"
                                             :get-event-opacity-class="getEventOpacityClass"
                                             :get-event-duration-seconds="getEventDurationSeconds"
@@ -689,6 +696,7 @@ function getEventDurationSeconds(dayEvent: DayEvent, dayStr: string): number {
                                             :selection-height="selectionHeight"
                                             :selection-end-top="selectionEndTop"
                                             :selection-end-height="selectionEndHeight"
+                                            @preview-select="emit('preview-select', $event)"
                                             @activity-pointerdown="guardedSlotPointerDown"
                                             @event-pointerdown="
                                                 (e, dayEvent) =>

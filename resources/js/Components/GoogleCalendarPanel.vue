@@ -13,7 +13,10 @@ export interface GoogleCalendarEvent {
     imported: boolean;
 }
 const props = defineProps<{ start?: string; end?: string; refreshKey: number }>();
-const emit = defineEmits<{ select: [event: GoogleCalendarEvent] }>();
+const emit = defineEmits<{
+    select: [event: GoogleCalendarEvent];
+    events: [events: GoogleCalendarEvent[]];
+}>();
 const base = '/integrations/google-calendar';
 const available = ref(false);
 const connected = ref(false);
@@ -22,6 +25,15 @@ const error = ref('');
 const calendars = ref<{ id: string; name: string; primary: boolean }[]>([]);
 const selected = ref('');
 const events = ref<GoogleCalendarEvent[]>([]);
+watch(
+    events,
+    (value) =>
+        emit(
+            'events',
+            value.filter((event) => !event.imported)
+        ),
+    { immediate: true, flush: 'sync' }
+);
 let request: AbortController | undefined;
 let generation = 0;
 
@@ -109,6 +121,7 @@ onMounted(initialize);
 onBeforeUnmount(() => {
     request?.abort();
     ++generation;
+    emit('events', []);
 });
 </script>
 
