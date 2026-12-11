@@ -234,7 +234,7 @@ Tasks are sized for one agent or PR each. "Needs" lists the tasks that must be m
 
 | ID | Task | Needs | Done when | Status |
 |---|---|---|---|---|
-| **R0** | Migrations §3.1–3.7, enums (`EmploymentType`, `LeaveKind`, `PlanStatus`, `PlanVersionKind`, `ClientSignoff`), models with relations and casts, factories, permissions §5 | – | migrations run up and down; factories make valid rows; PermissionStore test updated | todo |
+| **R0** | Migrations §3.1–3.7, enums (`EmploymentType`, `LeaveKind`, `PlanStatus`, `PlanVersionKind`, `ClientSignoff`), models with relations and casts, factories, permissions §5 | – | migrations run up and down; factories make valid rows; PermissionStore test updated | review |
 | **R1** | `WeekService` + `CapacityService` + unit tests (leave across a week boundary, holiday for FTE but not freelancer, availability window, custom working days, even split keeps the exact total) | R0 | tests green | todo |
 | **R2** | Member capacity API: member fields, leaves, holidays endpoints + endpoint tests (incl. cost_rate hidden for employee) | R0 | tests green | todo |
 | **R3** | Edit member modal + holidays settings UI | R2 | can set type, capacity and leave in the UI; type-check and lint pass | todo |
@@ -270,4 +270,9 @@ Suggested first milestone, usable internally: **R0–R5 + R2/R3**. That's planni
 - Q1: Which tabs and columns of the "People Time - Hours Calculator" sheet are the import format? Get a sample export before R12.
 - Q2: Should bill amounts in Tracking use the project-member rate chain from `BillableRateService`? (Assumed yes.)
 - Q3: Holidays per office or region? (Assumed one list per organization for now.)
+- R0: `allocation_weeks` is **not audited** (cells change constantly; plan versions keep the history). Allocations, leaves, holidays and versions are audited via `CustomAuditable`, with morph-map aliases `project-allocation`, `member-leave`, `organization-holiday`, `plan-version` added in `AppServiceProvider`.
+- R0: DB-level guards: check constraint "member or role" on `project_allocations`, partial unique index (one line per member per project), check constraint "`week_start` is a Monday" on `allocation_weeks`.
+- R0: `Member::effectiveWeeklyCapacity()` (default 40h) and `Member::effectiveWorkingDays()` (default Mon–Fri) are the only places defaults live; services must use them.
+- R0: frontend permission helpers added to `resources/js/utils/permissions.ts` (`canPlanResourcing()` etc.).
+- Environment: the Claude cloud container cannot download PHP packages (GitHub zip downloads are blocked by its proxy), so PHP tests can't run there. GitHub Actions must be enabled on the fork for CI (phpunit, phpstan, pint, type-check, lint run on every push).
 - _(add entries here)_

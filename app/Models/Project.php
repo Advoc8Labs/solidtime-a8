@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\PlanStatus;
 use App\Models\Concerns\CustomAuditable;
 use App\Models\Concerns\HasUuids;
 use Database\Factories\ProjectFactory;
@@ -31,6 +32,10 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property-read bool $is_archived
  * @property int|null $estimated_time
  * @property int $spent_time
+ * @property Carbon|null $starts_on
+ * @property Carbon|null $ends_on
+ * @property PlanStatus $plan_status
+ * @property Carbon|null $approved_at
  * @property Carbon|null $archived_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -38,6 +43,8 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property-read Client|null $client
  * @property-read Collection<int, Task> $tasks
  * @property-read Collection<int, ProjectMember> $members
+ * @property-read Collection<int, ProjectAllocation> $allocations
+ * @property-read Collection<int, PlanVersion> $planVersions
  *
  * @method Builder<Project> visibleByEmployee(User $user)
  * @method static ProjectFactory factory()
@@ -63,6 +70,10 @@ class Project extends Model implements AuditableContract
         'archived_at' => 'datetime',
         'estimated_time' => 'integer',
         'spent_time' => 'integer',
+        'starts_on' => 'date',
+        'ends_on' => 'date',
+        'plan_status' => PlanStatus::class,
+        'approved_at' => 'datetime',
     ];
 
     /**
@@ -72,6 +83,7 @@ class Project extends Model implements AuditableContract
      */
     protected $attributes = [
         'is_billable' => false,
+        'plan_status' => 'none',
     ];
 
     /**
@@ -197,5 +209,25 @@ class Project extends Model implements AuditableContract
         return Attribute::make(
             get: fn (mixed $value, array $attributes) => isset($attributes['archived_at']),
         );
+    }
+
+    /**
+     * Resourcing plan lines of this project.
+     *
+     * @return HasMany<ProjectAllocation, $this>
+     */
+    public function allocations(): HasMany
+    {
+        return $this->hasMany(ProjectAllocation::class, 'project_id');
+    }
+
+    /**
+     * Saved versions of the resourcing plan, the baseline has number 0.
+     *
+     * @return HasMany<PlanVersion, $this>
+     */
+    public function planVersions(): HasMany
+    {
+        return $this->hasMany(PlanVersion::class, 'project_id');
     }
 }

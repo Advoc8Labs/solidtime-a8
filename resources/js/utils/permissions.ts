@@ -175,3 +175,21 @@ export function canDeleteOrganizationGoals() {
 export function canDeleteGoals() {
     return canDeleteOwnGoals() || canDeleteOrganizationGoals();
 }
+
+// Resourcing: `:own` is the member's own plan lines (dashboard card, timer picker), `:all` every project's plan
+// and the team view. Money (cost rate, bill and margin figures) needs `resourcing:view-costs`.
+export function canViewOwnResourcing() {
+    return currentUserHasPermission('resourcing:view:own');
+}
+export function canViewAllResourcing() {
+    return currentUserHasPermission('resourcing:view:all');
+}
+export function canPlanResourcing() {
+    return currentUserHasPermission('resourcing:plan');
+}
+export function canApproveResourcing() {
+    return currentUserHasPermission('resourcing:approve');
+}
+export function canViewResourcingCosts() {
+    return currentUserHasPermission('resourcing:view-costs');
+}
