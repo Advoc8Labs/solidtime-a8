@@ -165,6 +165,12 @@ export type PlanTrackingWeek = ProjectPlanTracking['weeks'][0];
 export type PlanTrackingPerson = ProjectPlanTracking['people'][0];
 export type PlanTrackingPersonStatus = PlanTrackingPerson['status'];
 export type PlanTrackingMoney = NonNullable<ProjectPlanTracking['money']>;
+export type ResourcingTeamResponse = ZodiosResponseByAlias<SolidTimeApi, 'getResourcingTeam'>;
+export type ResourcingTeamQuery = ZodiosQueryParamsByAlias<SolidTimeApi, 'getResourcingTeam'>;
+export type TeamPerson = ResourcingTeamResponse['data'][0];
+export type TeamWeek = TeamPerson['weeks'][string];
+export type TeamProject = TeamWeek['projects'][0];
+export type TeamUnassignedRole = ResourcingTeamResponse['unassigned_roles'][0];
 
 export type GoalIndexResponse = ZodiosResponseByAlias<SolidTimeApi, 'getGoals'>;
 export type Goal = GoalIndexResponse['data'][0];

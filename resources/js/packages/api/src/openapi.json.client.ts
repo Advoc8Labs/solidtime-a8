@@ -968,6 +968,48 @@ const PlanVersionStoreRequest = z
 const PlanVersionUpdateRequest = z
     .object({ client_signoff: z.enum(['not_needed', 'pending', 'approved']) })
     .passthrough();
+const TeamProject = z
+    .object({
+        project_id: z.string(),
+        project_name: z.string(),
+        color: z.string(),
+        seconds: z.number().int(),
+        is_tentative: z.boolean(),
+    })
+    .passthrough();
+const TeamWeek = z
+    .object({
+        capacity_seconds: z.number().int(),
+        firm_seconds: z.number().int(),
+        tentative_seconds: z.number().int(),
+        unplanned_actual_seconds: z.number().int(),
+        leave_days: z.number().int(),
+        holiday_days: z.number().int(),
+        projects: z.array(TeamProject),
+    })
+    .passthrough();
+const TeamPerson = z
+    .object({
+        member_id: z.string(),
+        name: z.string(),
+        job_title: z.union([z.string(), z.null()]),
+        department: z.union([z.string(), z.null()]),
+        employment_type: EmploymentType,
+        is_placeholder: z.boolean(),
+        matches: z.boolean(),
+        free_total_seconds: z.number().int(),
+        weeks: z.record(TeamWeek),
+    })
+    .passthrough();
+const TeamUnassignedRole = z
+    .object({
+        allocation_id: z.string(),
+        project_id: z.string(),
+        project_name: z.string(),
+        role_label: z.union([z.string(), z.null()]),
+        weeks: z.record(z.number().int()),
+    })
+    .passthrough();
 const ReportResource = z
     .object({
         id: z.string(),
@@ -1375,6 +1417,10 @@ export const schemas = {
     PlanVersionDetailResource,
     PlanVersionStoreRequest,
     PlanVersionUpdateRequest,
+    TeamProject,
+    TeamWeek,
+    TeamPerson,
+    TeamUnassignedRole,
     ReportResource,
     TimeEntryAggregationType,
     TimeEntryAggregationTypeInterval,
@@ -5407,6 +5453,85 @@ the download endpoint to get the download URL once the export is completed.`,
             {
                 status: 404,
                 description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/resourcing/team',
+        alias: 'getResourcingTeam',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'from',
+                type: 'Query',
+                schema: z.union([z.string(), z.null()]).optional(),
+            },
+            {
+                name: 'to',
+                type: 'Query',
+                schema: z.union([z.string(), z.null()]).optional(),
+            },
+            {
+                name: 'mine',
+                type: 'Query',
+                schema: z.enum(['true', 'false']).optional(),
+            },
+            {
+                name: 'role',
+                type: 'Query',
+                schema: z.union([z.string(), z.null()]).optional(),
+            },
+            {
+                name: 'department',
+                type: 'Query',
+                schema: z.union([z.string(), z.null()]).optional(),
+            },
+            {
+                name: 'type',
+                type: 'Query',
+                schema: z.union([EmploymentType, z.null()]).optional(),
+            },
+            {
+                name: 'min_free_seconds',
+                type: 'Query',
+                schema: z.union([z.number().int(), z.null()]).optional(),
+            },
+            {
+                name: 'include_placeholders',
+                type: 'Query',
+                schema: z.enum(['true', 'false']).optional(),
+            },
+        ],
+        response: z
+            .object({
+                data: z.array(TeamPerson),
+                weeks: z.array(z.string()),
+                unassigned_roles: z.array(TeamUnassignedRole),
+            })
+            .passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
                 schema: z.object({ message: z.string() }).passthrough(),
             },
             {
