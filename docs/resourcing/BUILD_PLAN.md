@@ -1,0 +1,273 @@
+# Resourcing: build plan
+
+Plan people's hours on projects, week by week, and track actual time against that plan.
+
+- Wireframes (9 screens, numbered notes explain each interaction): https://claude.ai/artifact/RVSFPmZ4uPoMwZ8NsTCHtL
+- This file is the single source of truth for whoever builds it, human or agent. Update the **Status** column in §9 as tasks land.
+
+---
+
+## 1. Product decisions (settled, don't re-open)
+
+| # | Decision |
+|---|----------|
+| D1 | A plan is **time per person per project**. No tasks or tags in the plan. Each plan line has an optional free-text note. |
+| D2 | **Weekly is the smallest unit.** A month view exists, but editing a month spreads its hours evenly over the weeks inside it. |
+| D3 | A plan line is either a **person** or a **role only** ("Designer", not yet assigned). A role line can later be assigned to a person. |
+| D4 | Every line has a **Total**. Typing a total spreads it evenly across the line's weeks. Editing a week updates the total. No mode switch. |
+| D5 | **Actual hours** for a line = all hours that member logs to that project, whatever the task or tag. |
+| D6 | Plan stages: **Estimate → Approved → Changes**. Approving saves a baseline (version 0). Edits after approval are grouped into numbered **changes**, each with a reason and a client sign-off state. |
+| D7 | **Tentative** bookings: every line on a project in *Estimate* is tentative. A line can also be marked tentative individually on an approved project. Tentative hours are shown separately on the Team view. |
+| D8 | **Capacity is set per person** (hours per week + working days). Leave and org public holidays reduce it. |
+| D9 | Member **type**: FTE, Freelance, Crew. Freelancers and crew have an availability window and a **cost rate**. |
+| D10 | **Money** (bill rate, cost, margin) is visible to people with `resourcing:view-costs` (owner, admin, manager) only. Off by default in the UI even for them ("Show $" toggle). |
+| D11 | Internal projects and projects without a plan still count toward a person's load, from their **actual** hours. |
+| D12 | **No alerts or notifications** in this version. Problems show inline and in the "Needs attention" list. |
+| D13 | Weeks are **ISO weeks, starting Monday**, stored as the Monday's date. Display can respect the user's `week_start` later; storage does not change. |
+
+## 2. Ground rules for building
+
+This is a fork of `solidtime-io/solidtime`. Keep upstream merges cheap:
+
+- **Put new code in new files.** New models, controllers, services, requests, resources, Vue components and pages. Edits to existing files should be small, additive, and listed in §8.
+- **Copy the Goals feature's patterns.** It is the newest feature and shows the house style end to end:
+  - `app/Models/Goal.php`, `database/migrations/2026_09_02_000001_create_goals_table.php`
+  - `app/Http/Controllers/Api/V1/GoalController.php` (permission checks, org ownership checks, `@operationId` docblocks)
+  - `app/Http/Requests/V1/Goal/*`, `app/Http/Resources/V1/Goal/*`
+  - `app/Service/GoalProgressService.php`, `app/Service/Dto/*`
+  - `tests/Unit/Endpoint/Api/V1/GoalEndpointTest.php`, `database/factories/GoalFactory.php`
+  - Frontend: `resources/js/Pages/Goals.vue`, `resources/js/Components/Common/Goal/*`
+- PHP: `declare(strict_types=1)`, UUID keys (`HasUuids`), `@property` docblocks on models, enums in `app/Enums`.
+- Every write route gets the `check-organization-blocked` middleware, like the existing project routes.
+- Durations are **seconds** (int), like `time_entries` and `projects.estimated_time`. Money is **cents** (int), like `billable_rate`.
+- Plan tables use `CustomAuditable`, like `ProjectMember`, so changes show in the audit log.
+- Checks before a task counts as done:
+  - `composer test` (or a narrower `php artisan test --filter=...`)
+  - `composer analyse` (PHPStan)
+  - `./vendor/bin/pint --test`
+  - `npm run type-check`, `npm run lint`, `npm run test:unit`
+- **API client:** after adding endpoints, regenerate the client with `npm run zod:generate`. It needs the app running at `localhost:80`. If that isn't possible in your environment, hand-write the matching entries in `resources/js/packages/api/src/openapi.json.client.ts`, following the existing pattern, and flag it in your PR.
+
+## 3. Data model
+
+New migrations go in `database/migrations/2026_12_xx_...`.
+
+### 3.1 `members`: new columns
+
+| column | type | notes |
+|---|---|---|
+| `employment_type` | string, default `fte` | enum `EmploymentType`: `fte`, `freelance`, `crew` |
+| `job_title` | string, nullable | free text ("Video Editor"). Used by role search on the Team view. |
+| `department` | string, nullable | free text, used as a filter |
+| `weekly_capacity` | int, nullable | seconds. Null means the organization default (40h). |
+| `working_days` | jsonb, nullable | array of `Weekday` values. Null means Mon–Fri. |
+| `cost_rate` | int, nullable | cents per hour. Shown only with `resourcing:view-costs`. |
+| `available_from`, `available_until` | date, nullable | mostly for freelancers and crew. Capacity is 0 outside the window. |
+
+### 3.2 `member_leaves`
+`id`, `organization_id`, `member_id` (restrict on delete, like `time_entries`), `starts_on` date, `ends_on` date, `kind` (`LeaveKind`: `holiday`, `sick`, `other`), `note` nullable, timestamps. Index on (`member_id`, `starts_on`).
+
+### 3.3 `organization_holidays`
+`id`, `organization_id`, `date`, `name`, timestamps. Unique on (`organization_id`, `date`). Holidays apply to FTE members only; freelancers and crew set their own availability.
+
+### 3.4 `projects`: new columns
+
+| column | type | notes |
+|---|---|---|
+| `starts_on`, `ends_on` | date, nullable | the plan's window |
+| `plan_status` | string, default `none` | enum `PlanStatus`: `none`, `estimate`, `approved` |
+| `approved_at` | timestamp, nullable | |
+
+### 3.5 `project_allocations` (plan lines)
+
+| column | type | notes |
+|---|---|---|
+| `id`, `organization_id`, `project_id` | uuid | cascade on project delete |
+| `member_id` | uuid, nullable | null means a role-only line |
+| `role_label` | string, nullable | required when `member_id` is null. Check constraint: one of the two is set. |
+| `is_tentative` | bool, default false | see D7 |
+| `note` | text, nullable | |
+| `sort_order` | int | |
+| timestamps | | |
+
+Unique on (`project_id`, `member_id`) where `member_id` is not null: one line per person per project.
+
+Adding an allocation for a member who is not a `project_member` also creates the `ProjectMember`. This merges "members" and "plan" into one table in the UI. Removing an allocation does **not** remove the project member.
+
+### 3.6 `allocation_weeks`
+`id`, `allocation_id` (cascade), `week_start` date (always a Monday), `seconds` int ≥ 0. Unique on (`allocation_id`, `week_start`). Rows with 0 seconds are deleted rather than stored.
+
+### 3.7 `plan_versions`
+
+| column | type | notes |
+|---|---|---|
+| `id`, `organization_id`, `project_id` | uuid | |
+| `number` | int | 0 is the approved baseline; 1, 2, … are changes |
+| `kind` | `PlanVersionKind` | `baseline`, `change` |
+| `reason` | text, nullable | required for changes |
+| `client_signoff` | `ClientSignoff` | `not_needed`, `pending`, `approved` |
+| `snapshot` | jsonb | all allocations with their weeks at save time |
+| `total_seconds`, `total_billable`, `total_cost` | int | cached totals, money nullable |
+| `created_by_member_id` | uuid | |
+| timestamps | | |
+
+Unique on (`project_id`, `number`).
+
+"Unsaved changes since approval" isn't stored. It is the diff between the live allocations and the latest version's snapshot. That gives the "4 changes since approval" banner in the wireframes for free.
+
+## 4. Core services
+
+These go in `app/Service/Resourcing/`. Each is unit-tested without HTTP.
+
+| Service | Responsibility |
+|---|---|
+| `WeekService` | Monday-of-week helpers, a week range from start/end dates, the weeks in a month, an even split of N seconds over K weeks (whole minutes; the remainder goes to the last week so the total is exact). |
+| `CapacityService` | `capacityFor(Member, week): int`. It works from weekly capacity × (working days in that week, minus leave days, minus org holidays for FTE, outside the availability window = 0) ÷ working-day count. It also has a batch version for many members × many weeks, without N+1 queries. |
+| `AllocationService` | Upsert cells (batch). Set a total (spread evenly over the line's current weeks, or over the project window if empty). Actions: **shift** (n weeks), **stretch** (new end, same total), **spread** (even out), **split** (copy part of the hours to a new line or role). **Shift everyone** (all lines on the project by n weeks, plus the project dates). Assign a role line to a person. All of it runs in one DB transaction and returns the changed lines. |
+| `LoadService` | Per member per week: firm planned seconds, tentative planned seconds, and actual seconds on *unplanned* projects (D11). Used by capacity warnings and the Team view. |
+| `PlanVersionService` | Approve (snapshot to version 0, set `plan_status=approved`). Save a change (snapshot to version n+1, with reason and sign-off). Diff live against any version (lines added, removed or changed, per-week deltas, total delta). |
+| `PlanTrackingService` | For a project and a compare target (latest version, baseline, or live): plan to date, actual to date, total plan, projected finish, per-person rows, the weekly series, the status sentence and the attention list (§6). Actual hours are grouped by week in the member's user timezone. Use `TimeEntryAggregationService` as the reference for the SQL. |
+| `PlanImportService` | Parse a CSV or XLSX export of the "People Time - Hours Calculator" sheet (person or role, then weekly hours columns) into a preview, then commit it. Copy a plan from another project, with a week offset. |
+
+## 5. Permissions
+
+Add to `app/Service/PermissionStore.php`:
+
+| permission | owner | admin | manager | employee |
+|---|---|---|---|---|
+| `resourcing:view:own` (own lines, own dashboard card) | ✓ | ✓ | ✓ | ✓ |
+| `resourcing:view:all` (any project's plan, the Team view) | ✓ | ✓ | ✓ | |
+| `resourcing:plan` (edit allocations, shift, import) | ✓ | ✓ | ✓ | |
+| `resourcing:approve` (approve, save change) | ✓ | ✓ | ✓ | |
+| `resourcing:view-costs` (cost rate, bill and margin figures) | ✓ | ✓ | ✓ | |
+| `members:update` already covers capacity, type and leave fields | (existing) | | | |
+| `organizations:update` already covers holidays | (existing) | | | |
+
+API resources must **omit** money fields entirely, not null them, when the viewer lacks `resourcing:view-costs`.
+
+Placeholder members (`users.is_placeholder`) can be planned like anyone else. Show them with a "placeholder" chip.
+
+## 6. Tracking rules
+
+Status sentence, worked out in this order:
+1. **"Not started"**: today is before `starts_on`, or there is no actual time yet.
+2. **"Over budget"**: actual to date is more than the total plan.
+3. **"Behind"**: actual to date is less than 85% of plan to date.
+4. **"Ahead"**: actual to date is more than 115% of plan to date.
+5. Otherwise **"On track"**. Append "· N things need attention" when the attention list isn't empty.
+
+Attention items. Each one has a type, the affected member or line, the weeks involved, and a **suggested fix**: an API action the UI can call in one click.
+
+| type | rule | suggested fix |
+|---|---|---|
+| `over_capacity` | the member's firm load in a week is over 100% of capacity | move the excess to the next free week (shift part), or open "Find someone" |
+| `unplanned_time` | the member logged time on the project but has no allocation | add them to the plan with their actual hours so far |
+| `under_burn` | the member's actual is under 50% of plan for 2 or more finished weeks in a row | open the line menu (spread, or reduce the total) |
+| `past_end` | hours are planned after `ends_on` | shift or stretch to fit |
+| `unassigned_role` | a role line has hours within the next 2 weeks | "Pick a person" (opens Find someone, pre-filtered by role and weeks) |
+| `leave_conflict` | hours are planned in a week where the member has 0 capacity | move them to the next week |
+
+The same capacity rule (over 100%) drives the red cell warnings in the Plan grid, so the grid and the attention list always agree.
+
+## 7. API
+
+All routes go under `/api/v1/organizations/{organization}`, in a new route group added to `routes/api.php` next to `goals.`, with a new `ResourcingController` family in `app/Http/Controllers/Api/V1/Resourcing/`.
+
+| Method & path | Purpose | Permission |
+|---|---|---|
+| `GET /members/{member}/leaves`, `POST`, `PUT /member-leaves/{leave}`, `DELETE` | leave | `members:update`, or own member for view |
+| `GET/POST/DELETE /holidays` | org holidays | `organizations:update` (view: any member) |
+| `GET /projects/{project}/plan` | lines with weeks, project window, status, latest version summary, unsaved diff count, capacity per member per visible week, actual hours per line per week | `resourcing:view:all` (employees: `:own`, only their line) |
+| `PUT /projects/{project}/plan` | project window and status (`estimate` / `none`) | `resourcing:plan` |
+| `POST /projects/{project}/allocations` | add a person or role line (optionally with total, from, to, spread) | `resourcing:plan` |
+| `PUT /allocations/{allocation}` | note, tentative, assign member, set total | `resourcing:plan` |
+| `DELETE /allocations/{allocation}` | remove a line | `resourcing:plan` |
+| `PUT /projects/{project}/plan/cells` | **batch** upsert `[{allocation_id, week_start, seconds}]`. Used for typing, multi-select fill and undo. Returns the changed lines and new totals. | `resourcing:plan` |
+| `POST /allocations/{allocation}/shift`, `/stretch`, `/spread`, `/split` | row menu actions | `resourcing:plan` |
+| `POST /projects/{project}/plan/shift` | shift everyone by n weeks (plus the project dates) | `resourcing:plan` |
+| `POST /projects/{project}/plan/approve` | baseline | `resourcing:approve` |
+| `POST /projects/{project}/plan/versions` | save as change `{reason, client_signoff}` | `resourcing:approve` |
+| `GET /projects/{project}/plan/versions`, `GET .../versions/{version}` | history and one snapshot with its diff against the previous version | `resourcing:view:all` |
+| `POST /projects/{project}/plan/revert` | discard unsaved changes, back to the latest version | `resourcing:plan` |
+| `GET /projects/{project}/plan/tracking?compare=latest\|baseline\|live` | §6 output plus KPIs and series | `resourcing:view:all` |
+| `POST /projects/{project}/plan/import` (preview with `?dry_run=1`), `POST .../copy-from/{source}` | start options from the empty state | `resourcing:plan` |
+| `GET /resourcing/team?from&to&mine&role&department&type&min_free_seconds` | people × weeks: capacity, firm, tentative, leave, and the projects behind each cell. Sorted most free first. | `resourcing:view:all` |
+| `GET /resourcing/me?week=` | my lines this week: planned, logged so far, hours left, per project; plus the next 4 weeks | `resourcing:view:own` |
+
+Member endpoints: add the §3.1 fields to `MemberUpdateRequest` and `MemberResource`. Hide `cost_rate` without `resourcing:view-costs`.
+
+Every controller method needs an `@operationId` docblock (scribe/openapi naming, e.g. `getProjectPlan`, `upsertPlanCells`) so `zod:generate` produces readable client names.
+
+## 8. Frontend
+
+Components go in `resources/js/Components/Common/Resourcing/`. API calls go through the generated client in `resources/js/packages/api`. Use vue-query patterns as in `Goals.vue`.
+
+| Screen (wireframe) | Where | Notes |
+|---|---|---|
+| **Plan tab** (Main) | `ProjectShow.vue` gets a tab bar: **Plan · Tracking · Tasks**. The existing Project Members card moves inside the Plan tab (the plan *is* the member list). | `PlanGrid.vue` reuses the keyboard and cell model of `Components/Timesheet/TimesheetGrid.vue` and `TimesheetCell.vue`: arrow keys, type to edit, Enter commits. Shift-click or drag selects a range; typing then fills it. Edits are optimistic and batched to `PUT plan/cells` with about 400ms debounce. **Undo** keeps a local stack of cell batches and shows a toast. Weeks/Months toggle; ‹ › pages through weeks. Red cells for over capacity open a popover with the fixes from §6. Grey hatched cells mark leave. |
+| Row menu | `PlanRowMenu.vue` | Shift, Stretch, Spread evenly, Split, Mark tentative, Note, Assign person (role lines), Remove |
+| **Add to plan** (AddPerson) | `PlanAddModal.vue` | Person or Role-only toggle. Candidate list shows each person's free weeks (from `/resourcing/team`). Total, From, To and Spread fields, with a live "fits" or "over in W3" preview. |
+| **Empty state** (EmptyPlan) | `PlanEmptyState.vue` | Import the estimate sheet · Copy from a past project · Add people |
+| **Dates moved** (ShiftDates) | `PlanShiftDialog.vue` | Opens when the project window changes and lines exist: Shift everyone, Keep hours where they are, or Fit (stretch) |
+| **Save as change** (SaveChange) | `PlanChangeDialog.vue` + `PlanHistoryPanel.vue` | A banner on the Plan tab when the diff count is above 0 offers "Save as change" and "Discard". Before approval it offers "Approve plan" instead. |
+| **Tracking tab** (Tracking) | `PlanTracking.vue` | Read top to bottom: status sentence → 4 KPI cards (Plan to date, Actual to date, Projected finish, Remaining) → Needs attention (inline fix buttons) → weekly bar chart → by-person table. Compare select: Latest version / Baseline / Live. For charts, follow the patterns in `Components/Dashboard`. |
+| **Team** (Team) | new page `Pages/Resourcing.vue`, sidebar link "Resourcing" next to Goals in `Layouts/AppLayout.vue`, web route in `routes/web.php` | "Find someone" bar (role, hours/week, from, to) highlights matching rows. Filters: My projects (default), type, department. A people × weeks % table where a cell shows firm %, plus "+x% tent." and leave. Clicking a cell opens a popover listing that week's projects, with "Book onto project…". |
+| **Dashboard card** (Dashboard) | `Components/Dashboard/MyPlanCard.vue`, added to `Pages/Dashboard.vue` | This week's planned, logged and left per project, plus a "Coming up" mini-bar for the next 4 weeks |
+| **Timer picker** (Dashboard) | small change to the project dropdown used by `TimeTracker.vue` | "Planned for you this week" group first, with hours left; the other projects below as today |
+| **Edit member** (MemberModal) | extend the existing member edit modal used by `Pages/Members.vue` | Type segmented control, job title, department, capacity, working days, cost rate (costs permission only), available from/until, leave list with "+ Add leave" |
+| Holidays | organization settings page (`Pages/Teams/…`) | Simple list: date and name |
+
+Money in the UI: a "Show $" checkbox on the Plan and Tracking tabs, rendered only with `resourcing:view-costs`, off by default, remembered in local storage.
+
+**Existing files touched** (keep this list complete):
+- `app/Models/Member.php`, `app/Models/Project.php`
+- `app/Service/PermissionStore.php`
+- `app/Http/Requests/V1/Member/MemberUpdateRequest.php`, `app/Http/Resources/V1/Member/MemberResource.php`
+- `routes/api.php`, `routes/web.php`
+- `resources/js/Pages/ProjectShow.vue`, `resources/js/Pages/Dashboard.vue`, `resources/js/Layouts/AppLayout.vue`
+- the member edit modal, the timer project dropdown, organization settings
+- `resources/js/packages/api/src/openapi.json.client.ts` (generated)
+
+## 9. Work breakdown
+
+Tasks are sized for one agent or PR each. "Needs" lists the tasks that must be merged first. Tasks with the same needs can run in parallel.
+
+| ID | Task | Needs | Done when | Status |
+|---|---|---|---|---|
+| **R0** | Migrations §3.1–3.7, enums (`EmploymentType`, `LeaveKind`, `PlanStatus`, `PlanVersionKind`, `ClientSignoff`), models with relations and casts, factories, permissions §5 | – | migrations run up and down; factories make valid rows; PermissionStore test updated | todo |
+| **R1** | `WeekService` + `CapacityService` + unit tests (leave across a week boundary, holiday for FTE but not freelancer, availability window, custom working days, even split keeps the exact total) | R0 | tests green | todo |
+| **R2** | Member capacity API: member fields, leaves, holidays endpoints + endpoint tests (incl. cost_rate hidden for employee) | R0 | tests green | todo |
+| **R3** | Edit member modal + holidays settings UI | R2 | can set type, capacity and leave in the UI; type-check and lint pass | todo |
+| **R4** | `AllocationService` + `LoadService` + allocation, cells and actions endpoints + `GET plan` + tests (batch upsert is idempotent, shift keeps the total, split adds up, auto-creates ProjectMember, one line per member) | R1 | tests green | todo |
+| **R5** | Plan tab UI: tab bar, `PlanGrid` (view, edit, multi-select fill, undo), add modal, row menu, capacity warnings, empty state (Add people only) | R4 | full flow in the browser; Playwright e2e covers adding a person, typing a total, editing a week and undo | todo |
+| **R6** | `PlanVersionService` + approve, change, versions, revert endpoints + tests (diff counts, snapshot is immutable, version numbering) | R4 | tests green | todo |
+| **R7** | Versions UI: status chip, banner, change dialog, history panel, shift-dates dialog | R5, R6 | approve → edit → save change works end to end | todo |
+| **R8** | `PlanTrackingService` + tracking endpoint + tests for each §6 status and attention rule (timezone week grouping included) | R4 | tests green | todo |
+| **R9** | Tracking tab UI with inline fixes calling the R4 actions | R5, R8 | fixes update both tabs | todo |
+| **R10** | Team endpoint + `Pages/Resourcing.vue` + sidebar link + "Book onto project" | R4 | role, hours and date search sorts most free first | todo |
+| **R11** | `/resourcing/me` + dashboard card + timer picker ordering | R4 | employee sees only their own lines; picker shows planned projects first | todo |
+| **R12** | Import (CSV/XLSX preview → commit) + copy from project + full empty state | R4 | the team's existing sheet imports without manual cleanup; see §11 Q1 | todo |
+| **R13** | Hardening: N+1 checks on plan, team and tracking (use the query log in tests), PHPStan clean, Filament read-only resources for allocations and versions (optional), docs | all | `composer analyse` clean; plan of 30 lines × 26 weeks loads in under 300ms locally | todo |
+
+Parallel tracks once R0 is in:
+- **Track A:** R1 → R4 → (R5, R6, R8, R10, R11, R12 in parallel) → R7, R9 → R13
+- **Track B:** R2 → R3, alongside Track A
+
+Suggested first milestone, usable internally: **R0–R5 + R2/R3**. That's planning with capacity, and no versions or tracking yet. Second milestone: R6–R9. Third: R10–R12.
+
+## 10. Agent brief (paste into each task)
+
+> You are building task **R?** of `docs/resourcing/BUILD_PLAN.md` in this repo (a solidtime fork: Laravel 13, Vue 3 + Inertia, Postgres).
+>
+> - Read §1–§8 first. Copy the Goals feature's file layout and style.
+> - Stay in scope of your task row. Put new code in new files, and keep edits to existing files to the §8 list.
+> - Write tests alongside, then run the §2 checks and include their output in your summary.
+> - Don't change product decisions in §1. If something is ambiguous, pick the simplest option that matches the wireframes, write it under §11 "Decisions made while building", and carry on.
+> - Commit on your task branch, and mark the task's Status in §9 as `review`.
+
+## 11. Open questions and decisions made while building
+
+- Q1: Which tabs and columns of the "People Time - Hours Calculator" sheet are the import format? Get a sample export before R12.
+- Q2: Should bill amounts in Tracking use the project-member rate chain from `BillableRateService`? (Assumed yes.)
+- Q3: Holidays per office or region? (Assumed one list per organization for now.)
+- _(add entries here)_
