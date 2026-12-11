@@ -559,6 +559,7 @@ function chipFor(line: PlanLine): string | null {
                     v-for="(line, row) in lines"
                     :key="line.id"
                     data-testid="plan_line"
+                    :data-line-id="line.id"
                     :data-line-name="lineName(line)"
                     class="group">
                     <th

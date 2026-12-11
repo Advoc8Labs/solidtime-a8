@@ -31,6 +31,7 @@ import {
     canViewProjectMembers,
 } from '@/utils/permissions';
 import PlanTab from '@/Components/Common/Resourcing/PlanTab.vue';
+import PlanTracking from '@/Components/Common/Resourcing/PlanTracking.vue';
 import { TabBar, TabBarItem } from '@/packages/ui/src';
 import { useTasksQuery } from '@/utils/useTasksQuery';
 import ProjectEditModal from '@/Components/Common/Project/ProjectEditModal.vue';
@@ -93,6 +94,14 @@ watch(projectTab, (tab) => {
     url.searchParams.set('tab', tab);
     window.history.replaceState(window.history.state, '', url);
 });
+
+// Tracking's "Open in plan": the Plan tab highlights the line given as ?line=.
+function openPlanLine(allocationId: string) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('line', allocationId);
+    window.history.replaceState(window.history.state, '', url);
+    projectTab.value = 'plan';
+}
 
 const { tasks } = useTasksQuery();
 
@@ -190,10 +199,8 @@ const billableRatesLocked = computed(() => !canUseBillableRates());
             <div v-if="projectTab === 'plan' && showPlanTab" class="pt-4 pb-6">
                 <PlanTab :project-id="projectId"></PlanTab>
             </div>
-            <div
-                v-else-if="projectTab === 'tracking' && showTrackingTab"
-                class="py-10 text-center text-sm text-text-secondary">
-                Tracking against the plan is coming soon.
+            <div v-else-if="projectTab === 'tracking' && showTrackingTab" class="pt-4 pb-6">
+                <PlanTracking :project-id="projectId" @open-plan="openPlanLine"></PlanTracking>
             </div>
             <div v-else class="pt-6">
                 <div>

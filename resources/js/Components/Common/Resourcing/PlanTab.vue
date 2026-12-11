@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useStorage } from '@vueuse/core';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '@heroicons/vue/20/solid';
 import SecondaryButton from '@/packages/ui/src/Buttons/SecondaryButton.vue';
 import PrimaryButton from '@/packages/ui/src/Buttons/PrimaryButton.vue';
@@ -17,6 +16,8 @@ import PlanGrid from './PlanGrid.vue';
 import PlanAddModal from './PlanAddModal.vue';
 import PlanEmptyState from './PlanEmptyState.vue';
 import PlanProjectWindow from './PlanProjectWindow.vue';
+import ShowMoneyToggle from './ShowMoneyToggle.vue';
+import { useShowMoneySetting } from './useShowMoney';
 import {
     WEEKS_PER_PAGE,
     mondayOf,
@@ -43,7 +44,7 @@ const { organization } = useOrganizationQuery(getCurrentOrganizationId()!);
 const mode = ref<PlanViewMode>('weeks');
 /** The first week of the visible page; null until the plan told us its window. */
 const pageStartWeek = ref<string | null>(null);
-const showMoneySetting = useStorage('resourcing-plan-show-money', false);
+const showMoneySetting = useShowMoneySetting();
 const showMoney = computed(() => canSeeCosts && showMoneySetting.value);
 
 const currentWeek = mondayOf(dayjs().format('YYYY-MM-DD'));
@@ -213,6 +214,32 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 onMounted(() => document.addEventListener('keydown', onKeydown));
+
+// ---------------------------------------------------------------------------------------------
+// "Open in plan" from the Tracking tab: ?line=<allocation id> highlights that line and focuses its menu
+// ---------------------------------------------------------------------------------------------
+
+const lineToOpen = ref(new URLSearchParams(window.location.search).get('line'));
+watch(
+    [plan, root],
+    async ([value, element]) => {
+        const id = lineToOpen.value;
+        if (!id || !value || !element) return;
+        lineToOpen.value = null;
+        const url = new URL(window.location.href);
+        url.searchParams.delete('line');
+        window.history.replaceState(window.history.state, '', url);
+        await nextTick();
+        const row = element.querySelector<HTMLElement>(`tr[data-line-id="${CSS.escape(id)}"]`);
+        if (!row) return;
+        row.scrollIntoView?.({ block: 'center' });
+        row.querySelector<HTMLElement>('button[aria-label^="Actions for"]')?.focus();
+        const highlight = ['outline', 'outline-2', '-outline-offset-2', 'outline-accent-400'];
+        row.classList.add(...highlight);
+        setTimeout(() => row.classList.remove(...highlight), 4000);
+    },
+    { immediate: true }
+);
 onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
 </script>
 
@@ -262,16 +289,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
                             {{ option }}
                         </button>
                     </div>
-                    <label
-                        v-if="canSeeCosts"
-                        class="flex items-center gap-1.5 text-xs text-text-secondary">
-                        <input
-                            v-model="showMoneySetting"
-                            type="checkbox"
-                            class="rounded border-input-border"
-                            data-testid="plan_show_money" />
-                        Show $
-                    </label>
+                    <ShowMoneyToggle v-if="canSeeCosts" v-model="showMoneySetting" />
                     <div class="flex items-center gap-1 text-xs text-text-secondary">
                         <button
                             type="button"
