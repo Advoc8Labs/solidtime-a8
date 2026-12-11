@@ -6492,7 +6492,6 @@ class TimeEntryEndpointTest extends ApiEndpointTestAbstract
             $mock->shouldReceive('hasSubscription')->andReturn(true);
             $mock->shouldReceive('hasTrial')->andReturn(false);
             $mock->shouldReceive('getTrialUntil')->andReturn(null);
-            $mock->shouldReceive('getGoalLimit')->andReturn(null);
             $mock->shouldReceive('isBlocked')->andReturn(false);
             $mock->shouldNotReceive('canUseBillableRates');
         });

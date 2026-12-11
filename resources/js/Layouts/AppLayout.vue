@@ -20,7 +20,7 @@ import {
     DocumentTextIcon,
     TableCellsIcon,
 } from '@heroicons/vue/20/solid';
-import { CalendarRange, PanelLeft, Target } from '@lucide/vue';
+import { CalendarRange, PanelLeft } from '@lucide/vue';
 import NavigationSidebarItem from '@/Components/NavigationSidebarItem.vue';
 import UserSettingsIcon from '@/Components/UserSettingsIcon.vue';
 import MainContainer from '@/packages/ui/src/MainContainer.vue';
@@ -33,7 +33,6 @@ import {
     canUpdateOrganization,
     canViewAllResourcing,
     canViewClients,
-    canViewGoals,
     canViewInvoices,
     canViewMembers,
     canViewProjects,
@@ -248,12 +247,6 @@ const page = usePage<{
                                 "
                                 :href="route('reporting')">
                             </NavigationSidebarItem>
-                            <NavigationSidebarItem
-                                v-if="canViewGoals()"
-                                title="Goals"
-                                :icon="Target"
-                                :current="route().current('goals')"
-                                :href="route('goals')"></NavigationSidebarItem>
                             <NavigationSidebarItem
                                 v-if="canViewAllResourcing()"
                                 title="Resourcing"

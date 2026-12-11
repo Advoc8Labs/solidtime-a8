@@ -189,18 +189,7 @@ export type MyResourcing = MyResourcingResponse['data'];
 export type MyResourcingLine = MyResourcing['lines'][0];
 export type MyResourcingWeek = MyResourcing['coming_up'][0];
 
-export type GoalIndexResponse = ZodiosResponseByAlias<SolidTimeApi, 'getGoals'>;
-export type Goal = GoalIndexResponse['data'][0];
-export type GoalFilters = Goal['filters'];
-export type GoalProgress = Goal['progress'];
-export type GoalComparison = Goal['comparison'];
-export type GoalPeriod = Goal['period'];
-export type GoalType = Goal['type'];
-export type GoalWeekStart = Goal['week_start'];
-export type Weekday = GoalWeekStart;
-export type GoalStatus = GoalProgress['status'];
-export type CreateGoalBody = ZodiosBodyByAlias<SolidTimeApi, 'createGoal'>;
-export type UpdateGoalBody = ZodiosBodyByAlias<SolidTimeApi, 'updateGoal'>;
+export type Weekday = User['week_start'];
 
 export type ApiTokenIndexResponse = ZodiosResponseByAlias<SolidTimeApi, 'getApiTokens'>;
 
