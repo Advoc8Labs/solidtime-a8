@@ -15,6 +15,7 @@ import type { CreateAllocationBody, PlanCell, PlanLine } from '@/packages/api/sr
 import PlanGrid from './PlanGrid.vue';
 import PlanAddModal from './PlanAddModal.vue';
 import PlanEmptyState from './PlanEmptyState.vue';
+import PlanImportMenu from './PlanImportMenu.vue';
 import PlanProjectWindow from './PlanProjectWindow.vue';
 import ShowMoneyToggle from './ShowMoneyToggle.vue';
 import { useShowMoneySetting } from './useShowMoney';
@@ -345,6 +346,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
                             @click="openAddModal('person')">
                             Add person
                         </PrimaryButton>
+                        <PlanImportMenu :plan="plan" />
                     </template>
                 </div>
 

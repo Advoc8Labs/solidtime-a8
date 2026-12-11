@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { PlusIcon } from '@heroicons/vue/20/solid';
+import { computed, ref } from 'vue';
+import { DocumentDuplicateIcon, PlusIcon, TableCellsIcon } from '@heroicons/vue/20/solid';
 import PrimaryButton from '@/packages/ui/src/Buttons/PrimaryButton.vue';
 import SecondaryButton from '@/packages/ui/src/Buttons/SecondaryButton.vue';
 import type { ProjectPlan } from '@/packages/api/src';
+import PlanImportModal from './PlanImportModal.vue';
+import PlanCopyModal from './PlanCopyModal.vue';
 
 const props = defineProps<{
     plan: ProjectPlan;
@@ -13,6 +15,9 @@ const props = defineProps<{
 const emit = defineEmits<{
     'add-person': [];
 }>();
+
+const showImport = ref(false);
+const showCopy = ref(false);
 
 const statusText = computed(() => {
     switch (props.plan.project.plan_status) {
@@ -46,8 +51,12 @@ const statusText = computed(() => {
                 <p class="flex-1 text-xs text-text-secondary">
                     Roles and hours come across from the estimate; you match people after.
                 </p>
-                <SecondaryButton class="self-start" disabled title="Coming soon">
-                    Coming soon
+                <SecondaryButton
+                    class="self-start"
+                    :icon="TableCellsIcon"
+                    data-testid="plan_empty_import"
+                    @click="showImport = true">
+                    Import CSV
                 </SecondaryButton>
             </div>
             <div
@@ -56,8 +65,12 @@ const statusText = computed(() => {
                 <p class="flex-1 text-xs text-text-secondary">
                     Same people and shape, fitted to these dates. Edit from there.
                 </p>
-                <SecondaryButton class="self-start" disabled title="Coming soon">
-                    Coming soon
+                <SecondaryButton
+                    class="self-start"
+                    :icon="DocumentDuplicateIcon"
+                    data-testid="plan_empty_copy"
+                    @click="showCopy = true">
+                    Copy a plan
                 </SecondaryButton>
             </div>
             <div
@@ -71,5 +84,9 @@ const statusText = computed(() => {
                 </PrimaryButton>
             </div>
         </div>
+        <template v-if="canPlan">
+            <PlanImportModal v-model:show="showImport" :project="plan.project" :has-lines="false" />
+            <PlanCopyModal v-model:show="showCopy" :project="plan.project" :has-lines="false" />
+        </template>
     </div>
 </template>

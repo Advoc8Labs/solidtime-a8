@@ -886,6 +886,83 @@ const PlanCellsRequest = z
     })
     .passthrough();
 const PlanShiftRequest = z.object({ weeks: z.number().int().gte(-520).lte(520) }).passthrough();
+const PlanImportDateFormat = z.enum(['mdy', 'dmy']);
+const PlanImportMode = z.enum(['add', 'replace']);
+const PlanImportPreviewRequest = z
+    .object({
+        file: z.instanceof(Blob),
+        csv: z.string().max(1048576),
+        date_format: PlanImportDateFormat,
+        first_week: z.string(),
+    })
+    .partial()
+    .passthrough();
+const PlanImportCandidate = z
+    .object({
+        member_id: z.string(),
+        member_name: z.string(),
+        job_title: z.union([z.string(), z.null()]),
+    })
+    .passthrough();
+const PlanImportMatch = z
+    .object({
+        status: z.enum(['matched', 'unmatched', 'ambiguous']),
+        member_id: z.union([z.string(), z.null()]),
+        member_name: z.union([z.string(), z.null()]),
+        matched_by: z.union([z.enum(['name', 'job_title', 'first_name']), z.null()]),
+        candidates: z.array(PlanImportCandidate),
+    })
+    .passthrough();
+const PlanImportPreviewRow = z
+    .object({
+        row: z.number().int(),
+        name: z.string(),
+        role: z.union([z.string(), z.null()]),
+        role_label: z.string(),
+        match: PlanImportMatch,
+        weeks: z.record(z.number().int()),
+        total_seconds: z.number().int(),
+    })
+    .passthrough();
+const PlanImportPreview = z
+    .object({
+        header_row: z.union([z.number().int(), z.null()]),
+        rows: z.array(PlanImportPreviewRow),
+        weeks: z.array(z.string()),
+        errors: z.array(
+            z
+                .object({ row: z.union([z.number().int(), z.null()]), message: z.string() })
+                .passthrough()
+        ),
+    })
+    .passthrough();
+const PlanImportCommitRequest = z
+    .object({
+        rows: z
+            .array(
+                z
+                    .object({
+                        name: z.union([z.string(), z.null()]).optional(),
+                        member_id: z.union([z.string(), z.null()]).optional(),
+                        role_label: z.union([z.string(), z.null()]).optional(),
+                        weeks: z.record(z.number().int().gte(0).lte(604800)),
+                    })
+                    .passthrough()
+            )
+            .min(1)
+            .max(500),
+        mode: z.union([PlanImportMode, z.null()]).optional(),
+    })
+    .passthrough();
+const PlanCopyRequest = z
+    .object({
+        first_week: z.union([z.string(), z.null()]),
+        include_roles: z.union([z.boolean(), z.null()]),
+        scale_percent: z.union([z.number().int().gte(1).lte(1000), z.null()]),
+        mode: z.union([PlanImportMode, z.null()]),
+    })
+    .partial()
+    .passthrough();
 const AllocationStoreRequest = z
     .object({
         member_id: z.union([z.string(), z.null()]).optional(),
@@ -1438,6 +1515,15 @@ export const schemas = {
     PlanUpdateRequest,
     PlanCellsRequest,
     PlanShiftRequest,
+    PlanImportDateFormat,
+    PlanImportMode,
+    PlanImportPreviewRequest,
+    PlanImportCandidate,
+    PlanImportMatch,
+    PlanImportPreviewRow,
+    PlanImportPreview,
+    PlanImportCommitRequest,
+    PlanCopyRequest,
     AllocationStoreRequest,
     AllocationUpdateRequest,
     AllocationShiftRequest,
@@ -4877,6 +4963,162 @@ the download endpoint to get the download URL once the export is completed.`,
             },
             {
                 name: 'project',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z
+            .object({ data: z.array(PlanLineResource), project: PlanProjectResource })
+            .passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/projects/:project/plan/import/preview',
+        alias: 'previewPlanImport',
+        description: `Reads an export of the estimate sheet (a CSV file or text, or an XLSX file) and returns what an import would add. Nothing is saved.`,
+        requestFormat: 'form-data',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: PlanImportPreviewRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'project',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: PlanImportPreview }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/projects/:project/plan/import',
+        alias: 'commitPlanImport',
+        description: `Adds the checked rows of an import preview to the plan, in one transaction. Returns all lines of the plan, and the project in "project".`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: PlanImportCommitRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'project',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z
+            .object({ data: z.array(PlanLineResource), project: PlanProjectResource })
+            .passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/projects/:project/plan/copy-from/:source',
+        alias: 'copyProjectPlan',
+        description: `Copies the lines of another project of the organization, moved so that its first planned week lands on first_week (default: the start of this project).`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: PlanCopyRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'project',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'source',
                 type: 'Path',
                 schema: z.string(),
             },
