@@ -85,6 +85,9 @@ class OrganizationController extends Controller
         if ($request->getUtilizationDigestEnabled() !== null) {
             $organization->utilization_digest_enabled = $request->getUtilizationDigestEnabled();
         }
+        if ($request->getTimezone() !== null) {
+            $organization->timezone = $request->getTimezone();
+        }
         $oldBillableRate = $organization->billable_rate;
         if ($request->has('billable_rate') && $canUseBillableRates) {
             $organization->billable_rate = $request->getBillableRate();

@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 
 /**
  * Helpers for the shared TimezoneCombobox and WeekStartSelect components used in
- * the profile form and the goal form.
+ * the profile form.
  */
 
 export function timezoneField(scope: Page | Locator) {

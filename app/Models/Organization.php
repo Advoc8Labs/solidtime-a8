@@ -35,6 +35,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property bool $prevent_overlapping_time_entries
  * @property bool $breaks_enabled
  * @property bool $utilization_digest_enabled
+ * @property string $timezone IANA timezone of organization-level scheduled jobs (A8)
  * @property-read Collection<int, UtilizationTargetDefault> $utilizationTargetDefaults
  * @property User $owner
  * @property Carbon|null $created_at
@@ -56,6 +57,9 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  */
 class Organization extends Model implements AuditableContract
 {
+    /** A8: timezone of new organizations */
+    public const string DEFAULT_TIMEZONE = 'America/New_York';
+
     use CustomAuditable;
 
     /** @use HasFactory<OrganizationFactory> */
@@ -77,6 +81,7 @@ class Organization extends Model implements AuditableContract
         'prevent_overlapping_time_entries' => 'boolean',
         'breaks_enabled' => 'boolean',
         'utilization_digest_enabled' => 'boolean',
+        'timezone' => 'string',
         'number_format' => NumberFormat::class,
         'currency_format' => CurrencyFormat::class,
         'date_format' => DateFormat::class,
@@ -101,6 +106,7 @@ class Organization extends Model implements AuditableContract
      */
     protected $attributes = [
         'utilization_digest_enabled' => false,
+        'timezone' => self::DEFAULT_TIMEZONE,
     ];
 
     public function getAuditOwnerOrganizationId(): ?string

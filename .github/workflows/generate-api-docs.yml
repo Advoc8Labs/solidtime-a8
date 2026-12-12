@@ -59,6 +59,8 @@ jobs:
           path: build/api-docs.json
 
       - name: "Deploy with FastFront"
+        # Publishes to solidtime's own API docs site, with a key this fork has no access to
+        if: github.repository == 'solidtime-io/solidtime'
         uses: fastfront-io/deploy-action@v0.0.1
         with:
           folder: './build'

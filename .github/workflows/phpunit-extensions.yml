@@ -2,6 +2,11 @@ name: PHPUnit Tests - Extensions
 on: push
 permissions:
   contents: read
+# A newer push to the same branch cancels this run; main runs every commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   phpunit-extensions:
     # Needs solidtime's private extension repos and keys, which this fork has no access to

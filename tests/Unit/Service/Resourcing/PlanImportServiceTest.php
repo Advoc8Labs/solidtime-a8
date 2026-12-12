@@ -365,6 +365,130 @@ class PlanImportServiceTest extends TestCaseWithDatabase
         $this->assertSame(['2027-01-04' => 27000, '2027-01-11' => 54000], $preview['rows'][0]['weeks']);
     }
 
+    // ----- parse: estimate calculator layout -----
+
+    /**
+     * A small sheet in the layout of the "People Time - Hours Calculator" tab: week blocks of "Weekly %", "Weekly HRS",
+     * "Weekly $$$" and a spacer from column G, week dates above, sections with ROLE and TEAM MEMBER columns.
+     *
+     * @return list<list<string>>
+     */
+    private function calculatorTable(bool $withDates = true): array
+    {
+        $row = function (array $cells): array {
+            $row = array_fill(0, 18, '');
+            foreach ($cells as $column => $value) {
+                $row[$column] = $value;
+            }
+
+            return $row;
+        };
+        $header = fn (string $section): array => $row([
+            1 => $section, 2 => 'ROLE', 3 => 'TEAM MEMBER', 4 => 'RATE', 5 => 'TOTAL HOURS',
+            6 => 'Weekly %', 7 => 'Weekly HRS', 8 => 'Weekly $$$',
+            10 => 'Weekly %', 11 => 'Weekly HRS', 12 => 'Weekly $$$',
+            14 => 'Weekly %', 15 => 'Weekly HRS', 16 => 'Weekly $$$',
+        ]);
+
+        return [
+            $row([1 => 'Hours Estimate']),
+            $row([3 => 'Project Week Start (Date):', 4 => '11/09/2026']),
+            $row([6 => 'WEEK 1', 10 => 'WEEK 2', 14 => 'WEEK 3']),
+            $withDates ? $row([6 => '11/9/2026', 10 => '11/16/2026', 14 => '11/23/2026']) : $row([]),
+            $header('MANAGEMENT'),
+            $row([2 => 'Producer', 3 => 'Casey (EP)', 4 => '$293', 5 => '40', 6 => '50%', 7 => '20.00', 8 => '$5,860', 11 => '10.00', 15 => '10.00']),
+            $row([2 => 'Designer', 3 => 'Freelance', 7 => '8.00', 10 => '0%']),
+            $row([2 => 'Coordinator', 11 => '5.5']),
+            $row([2 => 'Head of Growth - CONCESSION', 3 => 'Petra: waived', 12 => '-$11,250']),
+            $row([2 => 'SUBTOTAL - PRE + POST MGMT', 7 => '28.00']),
+            $row([4 => 'DAY RATES', 7 => 'DAYS']),
+            $row([2 => 'Producer', 3 => 'Casey (EP)', 4 => '$1,550', 15 => '2.50']),
+            $row([2 => 'SUBTOTAL - ONSITE', 15 => '2.50']),
+            $row([]),
+            $header('CREATIVE'),
+            $row([2 => 'Art Director', 3 => 'Alex Kim', 7 => '4']),
+            $row([2 => 'Insert each line item total on the budget tab', 6 => 'Week 1 HRS', 7 => 'Week 1 $$$', 8 => '$1,200']),
+            $row([6 => '34', 7 => '$9,155', 8 => '$9,200']),
+            $row([]),
+            $row([2 => 'ASSUMPTIONS']),
+            $row([2 => 'FTE Weekly Hours', 4 => '45']),
+        ];
+    }
+
+    public function test_parse_reads_the_estimate_calculator_layout(): void
+    {
+        // Arrange
+        $casey = $this->member('Casey Jones', 'Senior Executive Producer');
+        $alex = $this->member('Alex Kim');
+
+        // Act
+        $preview = $this->service->parseTable($this->organization, $this->calculatorTable());
+
+        // Assert
+        $this->assertSame([], $preview['errors']);
+        $this->assertSame(5, $preview['header_row']);
+        $this->assertSame(['2026-11-09', '2026-11-16', '2026-11-23'], $preview['weeks']);
+        $this->assertSame([6, 7, 8, 12, 16], array_column($preview['rows'], 'row'));
+        [$hours, $freelance, $role, $onsite, $art] = $preview['rows'];
+
+        $this->assertSame('Casey (EP)', $hours['name']);
+        $this->assertSame('Producer', $hours['role']);
+        $this->assertSame($casey->getKey(), $hours['match']['member_id']);
+        $this->assertSame('first_name', $hours['match']['matched_by']);
+        $this->assertSame(['2026-11-09' => 20 * self::HOUR, '2026-11-16' => 10 * self::HOUR, '2026-11-23' => 10 * self::HOUR], $hours['weeks']);
+
+        $this->assertSame('unmatched', $freelance['match']['status']);
+        $this->assertSame('Designer', $freelance['role_label']);
+        $this->assertSame(['2026-11-09' => 8 * self::HOUR], $freelance['weeks']);
+
+        $this->assertSame('Coordinator', $role['name']);
+        $this->assertSame('unmatched', $role['match']['status']);
+        $this->assertSame(['2026-11-16' => 5 * self::HOUR + 1800], $role['weeks']);
+
+        // Onsite days × the FTE weekly hours ÷ 5 (45 h → 9 h a day)
+        $this->assertSame('Casey (EP) (onsite days)', $onsite['name']);
+        $this->assertSame($casey->getKey(), $onsite['match']['member_id']);
+        $this->assertSame(['2026-11-23' => 22 * self::HOUR + 1800], $onsite['weeks']);
+
+        // A new section is in hours again
+        $this->assertSame($alex->getKey(), $art['match']['member_id']);
+        $this->assertSame('name', $art['match']['matched_by']);
+        $this->assertSame(['2026-11-09' => 4 * self::HOUR], $art['weeks']);
+    }
+
+    public function test_parse_counts_calculator_weeks_from_the_project_start_without_dates(): void
+    {
+        // Act
+        $preview = $this->service->parseTable($this->organization, $this->calculatorTable(false));
+
+        // Assert
+        $this->assertSame([], $preview['errors']);
+        $this->assertSame(['2026-11-09', '2026-11-16', '2026-11-23'], $preview['weeks']);
+        $this->assertSame(['2026-11-09' => 20 * self::HOUR, '2026-11-16' => 10 * self::HOUR, '2026-11-23' => 10 * self::HOUR], $preview['rows'][0]['weeks']);
+    }
+
+    public function test_parse_reads_the_hours_calculator_tab_of_an_estimate_workbook(): void
+    {
+        // Arrange
+        $spreadsheet = new Spreadsheet;
+        $spreadsheet->getActiveSheet()->setTitle('Estimated Budget');
+        $spreadsheet->getActiveSheet()->setCellValue('A1', 'Budget');
+        $sheet = $spreadsheet->createSheet();
+        $sheet->setTitle('People Time - Hours Calculator');
+        $sheet->fromArray($this->calculatorTable(), null, 'A1', true);
+        $path = tempnam(sys_get_temp_dir(), 'plan').'.xlsx';
+        (new Xlsx($spreadsheet))->save($path);
+
+        // Act
+        $preview = $this->service->parseSpreadsheet($this->organization, $path);
+        unlink($path);
+
+        // Assert
+        $this->assertSame([], $preview['errors']);
+        $this->assertSame(['2026-11-09', '2026-11-16', '2026-11-23'], $preview['weeks']);
+        $this->assertCount(5, $preview['rows']);
+    }
+
     // ----- commit -----
 
     public function test_commit_adds_lines_for_people_and_roles_and_sets_an_empty_window(): void

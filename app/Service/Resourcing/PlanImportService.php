@@ -24,7 +24,9 @@ use PhpOffice\PhpSpreadsheet\Shared\Date as SpreadsheetDate;
  * The sheet has one header row with a name column (Person, Name, Role or Who) and week columns. Week headers are
  * dates (2027-01-04, 1/4/2027, 4/1/2027, Jan 4, 4 Jan 2027, …) or relative weeks (W1, Week 2, …) counted from a first
  * week. Total, rate and similar columns are ignored. Every row below the header is a person or a role with hours per
- * week. Parsing never writes anything: it returns a preview, which the user checks (and maps names to members) before
+ * week. The estimate calculator layout (a "Weekly HRS" column in every week block, week dates in a row above, sections
+ * with ROLE and TEAM MEMBER columns, subtotal rows and onsite rows in days) is recognised and read on its own, see
+ * parseHoursCalculator(). Parsing never writes anything: it returns a preview, which the user checks (and maps names to members) before
  * it is committed.
  *
  * @phpstan-type ImportCandidate array{member_id: string, member_name: string, job_title: string|null}
@@ -53,6 +55,16 @@ class PlanImportService
      * Rows that are searched for the header row.
      */
     private const int HEADER_SEARCH_ROWS = 30;
+
+    /**
+     * Hours of an onsite day in the estimate calculator, unless the sheet has an "FTE Weekly Hours" assumption.
+     */
+    public const int CALCULATOR_HOURS_PER_DAY = 8;
+
+    /**
+     * Team member cells of the estimate calculator that are not a person (the row becomes a role line).
+     */
+    private const array CALCULATOR_NO_PERSON = ['freelance', 'freelancer', 'tbd', 'tbc', 'tba', 'n/a', 'na', '-', 'open', 'hire'];
 
     /**
      * Words of a header cell that make it the name column. "role" makes it the role column.
@@ -121,6 +133,11 @@ class PlanImportService
      */
     public function parseTable(Organization $organization, array $table, string $dateFormat = self::DATE_FORMAT_MDY, ?CarbonInterface $firstWeek = null): array
     {
+        $calculator = $this->parseHoursCalculator($organization, $table, $dateFormat, $firstWeek);
+        if ($calculator !== null) {
+            return $calculator;
+        }
+
         $errors = [];
         $header = $this->findHeader($table, $dateFormat, $firstWeek);
         if ($header === null) {
@@ -204,6 +221,318 @@ class PlanImportService
         sort($weekKeys);
 
         return ['header_row' => $headerRow, 'rows' => $rows, 'weeks' => $weekKeys, 'errors' => $errors];
+    }
+
+    /**
+     * Reads the "People Time - Hours Calculator" tab of the estimate sheet. Null if the table does not have its layout.
+     *
+     * Layout: a row with a "Weekly HRS" cell in every week block (week blocks are "Weekly %", "Weekly HRS",
+     * "Weekly $$$" and a spacer), the week's date in a row above it at the start of the block (or "WEEK n", counted
+     * from the first week), and sections of rows with a ROLE and a TEAM MEMBER column. Subtotal and total rows are
+     * skipped. Rows below a "DAY RATE(S)" or "DAYS" marker (onsite days) are in days, not hours, until the next subtotal
+     * or section: a day is the "FTE Weekly Hours" assumption ÷ 5, or 8 hours. Rows for the same person (e.g. their
+     * hours and their onsite days) stay separate in the preview and are summed when committed. A team member like
+     * "Casey (EP)" is matched as "Casey"; "Freelance" or an empty team member makes a role line labelled with the role.
+     *
+     * @param  list<list<string>>  $table
+     * @return ImportPreview|null
+     */
+    public function parseHoursCalculator(Organization $organization, array $table, string $dateFormat = self::DATE_FORMAT_MDY, ?CarbonInterface $firstWeek = null): ?array
+    {
+        // The row with "Weekly HRS" in every week block
+        $labelsIndex = null;
+        $hoursColumns = [];
+        $limit = min(count($table), self::HEADER_SEARCH_ROWS);
+        for ($index = 0; $index < $limit; $index++) {
+            $columns = [];
+            foreach ($table[$index] as $column => $cell) {
+                if ($this->normalize($cell) === 'weekly hrs' || $this->normalize($cell) === 'weekly hours') {
+                    $columns[] = $column;
+                }
+            }
+            if (count($columns) >= 2) {
+                $labelsIndex = $index;
+                $hoursColumns = $columns;
+
+                break;
+            }
+        }
+        if ($labelsIndex === null) {
+            return null;
+        }
+        $headerRow = $labelsIndex + 1;
+        $errors = [];
+
+        // Name and role columns: from the first section header (a row with TEAM MEMBER and ROLE)
+        $nameColumn = null;
+        $roleColumn = null;
+        $countAll = count($table);
+        for ($index = 0; $index < $countAll && $nameColumn === null; $index++) {
+            if ($this->isCalculatorSectionHeader($table[$index])) {
+                foreach ($table[$index] as $column => $cell) {
+                    $text = $this->normalize($cell);
+                    if ($text === 'team member' || $text === 'team members') {
+                        $nameColumn = $column;
+                    } elseif ($text === 'role' && $roleColumn === null) {
+                        $roleColumn = $column;
+                    }
+                }
+            }
+        }
+        if ($nameColumn === null || $roleColumn === null) {
+            return [
+                'header_row' => $headerRow,
+                'rows' => [],
+                'weeks' => [],
+                'errors' => [['row' => $headerRow, 'message' => 'This looks like the hours calculator, but no section header with ROLE and TEAM MEMBER columns was found.']],
+            ];
+        }
+
+        // Week of every "Weekly HRS" column: the date at the start of its block, in the row above with the most dates
+        $dateIndex = null;
+        $dateCount = 0;
+        for ($index = max(0, $labelsIndex - 10); $index < $labelsIndex; $index++) {
+            $count = 0;
+            foreach ($table[$index] as $cell) {
+                $parsed = $this->cleanText($cell) !== '' && preg_match('/\d/', $cell) === 1 ? $this->parseWeekHeader($cell, $dateFormat) : null;
+                if ($parsed !== null && isset($parsed['week'])) {
+                    $count++;
+                }
+            }
+            if ($count > $dateCount) {
+                $dateIndex = $index;
+                $dateCount = $count;
+            }
+        }
+        // Without dates: "WEEK n" counted from the first week, or the "Project Week Start (Date)" of the sheet
+        $firstWeek ??= $this->calculatorProjectStart($table, $labelsIndex, $dateFormat);
+        $relativeIndex = null;
+        for ($index = max(0, $labelsIndex - 10); $index < $labelsIndex && $dateCount < 2; $index++) {
+            foreach ($table[$index] as $cell) {
+                if (preg_match('/^week\s*\d{1,3}$/i', $this->cleanText($cell)) === 1) {
+                    $relativeIndex = $index;
+
+                    break 2;
+                }
+            }
+        }
+        $weekColumns = [];
+        $previousWeek = null;
+        foreach ($hoursColumns as $hoursColumn) {
+            $week = null;
+            for ($column = $hoursColumn; $column >= max(0, $hoursColumn - 3) && $week === null; $column--) {
+                $candidates = [];
+                if ($dateCount >= 2 && $dateIndex !== null) {
+                    $candidates[] = [$dateIndex, null];
+                } elseif ($relativeIndex !== null) {
+                    $candidates[] = [$relativeIndex, $firstWeek];
+                }
+                foreach ($candidates as [$rowIndex, $first]) {
+                    $cell = $table[$rowIndex][$column] ?? '';
+                    if ($this->cleanText($cell) === '') {
+                        continue;
+                    }
+                    $parsed = $this->parseWeekHeader($cell, $dateFormat, $first, $previousWeek);
+                    if ($parsed !== null && isset($parsed['week'])) {
+                        $week = $parsed['week'];
+                    } elseif ($parsed !== null) {
+                        $errors[] = ['row' => $rowIndex + 1, 'message' => sprintf('Column %s: %s', $this->columnName($column), $parsed['error'])];
+                    }
+                }
+            }
+            if ($week === null) {
+                $errors[] = ['row' => $headerRow, 'message' => sprintf('Column %s: no week date found above this "Weekly HRS" column, it was ignored.', $this->columnName($hoursColumn))];
+
+                continue;
+            }
+            $weekColumns[$hoursColumn] = $week;
+            $previousWeek = $week;
+        }
+        if (count($weekColumns) === 0) {
+            return ['header_row' => $headerRow, 'rows' => [], 'weeks' => [], 'errors' => $errors];
+        }
+
+        $hoursPerDay = $this->calculatorHoursPerDay($table);
+        $matcher = $this->memberMatcher($organization);
+        $rows = [];
+        $inDays = false;
+        $firstWeekColumn = min(array_keys($weekColumns));
+        for ($index = $labelsIndex + 1; $index < $countAll; $index++) {
+            $cells = $table[$index];
+            $rowNumber = $index + 1;
+            if ($this->isEmptyRow($cells)) {
+                continue;
+            }
+            $role = $this->cleanText($cells[$roleColumn] ?? '');
+            $member = $this->cleanText($cells[$nameColumn] ?? '');
+            $roleKey = $this->normalize($role);
+            if ($this->isCalculatorSectionHeader($cells) || $this->isCalculatorWeekTotalsRow($cells) || preg_match('/^(sub ?total|total|overall|grand total)\b/', $roleKey) === 1) {
+                $inDays = false;
+
+                continue;
+            }
+            // A marker row starts the onsite rows, which are in days
+            foreach ($cells as $column => $cell) {
+                $text = $this->normalize($cell);
+                if (($column >= $firstWeekColumn && $text === 'days') || ($column < $firstWeekColumn && ($text === 'day rate' || $text === 'day rates'))) {
+                    $inDays = true;
+                }
+            }
+
+            // Rows without a role or team member are the calculator's own week totals
+            if ($role === '' && $member === '') {
+                continue;
+            }
+
+            $weeks = [];
+            foreach ($weekColumns as $column => $weekKey) {
+                $text = $cells[$column] ?? '';
+                if ($this->normalize($text) === 'days' || $this->normalize($text) === 'hours') {
+                    continue;
+                }
+                $seconds = $this->parseHours($text);
+                if ($seconds === null) {
+                    $errors[] = ['row' => $rowNumber, 'message' => sprintf('Column %s: "%s" is not a number, the cell was skipped.', $this->columnName($column), $this->cleanText($text))];
+
+                    continue;
+                }
+                if ($seconds <= 0) {
+                    continue;
+                }
+                if ($inDays) {
+                    // Days to hours, still rounded to whole minutes
+                    $seconds = ((int) round($seconds * $hoursPerDay / 60)) * 60;
+                }
+                $weeks[$weekKey] = ($weeks[$weekKey] ?? 0) + $seconds;
+            }
+            ksort($weeks);
+            foreach ($weeks as $weekKey => $seconds) {
+                if ($seconds > self::MAX_SECONDS_PER_WEEK) {
+                    $errors[] = ['row' => $rowNumber, 'message' => sprintf('Week of %s has more hours than a week has, the week was skipped.', $weekKey)];
+                    unset($weeks[$weekKey]);
+                }
+            }
+            if (count($weeks) === 0) {
+                continue;
+            }
+
+            $person = $this->calculatorPersonName($member);
+            $label = $member !== '' ? $member : $role;
+            $rows[] = [
+                'row' => $rowNumber,
+                'name' => $inDays ? $label.' (onsite days)' : $label,
+                'role' => $role === '' ? null : $role,
+                'role_label' => $role !== '' ? $role : $label,
+                'match' => $person !== null ? $matcher($person) : $this->unmatched(),
+                'weeks' => $weeks,
+                'total_seconds' => array_sum($weeks),
+            ];
+        }
+
+        $weekKeys = array_values(array_unique(array_values($weekColumns)));
+        sort($weekKeys);
+
+        return ['header_row' => $headerRow, 'rows' => $rows, 'weeks' => $weekKeys, 'errors' => $errors];
+    }
+
+    /**
+     * Whether a row is a section header of the estimate calculator (it has a TEAM MEMBER or ROLE DETAILS cell).
+     *
+     * @param  list<string>  $cells
+     */
+    private function isCalculatorSectionHeader(array $cells): bool
+    {
+        foreach ($cells as $cell) {
+            $text = $this->normalize($cell);
+            if ($text === 'team member' || $text === 'team members' || $text === 'role details') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a row labels the calculator's week totals ("Week 1 HRS", "Week 1 $$$").
+     *
+     * @param  list<string>  $cells
+     */
+    private function isCalculatorWeekTotalsRow(array $cells): bool
+    {
+        foreach ($cells as $cell) {
+            if (preg_match('/^week \d+ (hrs|hours|\$)/', $this->normalize($cell)) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Name to match from a team member cell: "Casey (EP)" is "Casey", "Petra: pre-pro" and "Petra - lead" are "Petra". Null if the cell is
+     * not a person (empty, "Freelance", "TBD").
+     */
+    private function calculatorPersonName(string $member): ?string
+    {
+        $name = (string) preg_replace('/\s*\(.*$/u', '', $member);
+        $name = (string) preg_replace('/\s*(:|\s[-–—]\s).*$/u', '', $name);
+        $name = $this->cleanText($name);
+        if ($name === '' || in_array(mb_strtolower($name), self::CALCULATOR_NO_PERSON, true)) {
+            return null;
+        }
+
+        return $name;
+    }
+
+    /**
+     * Hours of an onsite day: the "FTE Weekly Hours" assumption of the sheet ÷ 5, or 8.
+     *
+     * @param  list<list<string>>  $table
+     */
+    private function calculatorHoursPerDay(array $table): float
+    {
+        foreach ($table as $cells) {
+            foreach ($cells as $column => $cell) {
+                if ($this->normalize($cell) !== 'fte weekly hours') {
+                    continue;
+                }
+                $count = count($cells);
+                for ($next = $column + 1; $next < $count && $next <= $column + 4; $next++) {
+                    $seconds = $this->parseHours($cells[$next]);
+                    if ($seconds !== null && $seconds > 0) {
+                        return $seconds / 3600 / 5;
+                    }
+                }
+            }
+        }
+
+        return self::CALCULATOR_HOURS_PER_DAY;
+    }
+
+    /**
+     * The "Project Week Start (Date)" of the sheet, above the week labels.
+     *
+     * @param  list<list<string>>  $table
+     */
+    private function calculatorProjectStart(array $table, int $labelsIndex, string $dateFormat): ?CarbonInterface
+    {
+        for ($index = 0; $index < $labelsIndex; $index++) {
+            $cells = $table[$index];
+            foreach ($cells as $column => $cell) {
+                if (! str_starts_with($this->normalize($cell), 'project week start')) {
+                    continue;
+                }
+                $count = count($cells);
+                for ($next = $column + 1; $next < $count && $next <= $column + 3; $next++) {
+                    $parsed = $this->cleanText($cells[$next]) !== '' ? $this->parseWeekHeader($cells[$next], $dateFormat) : null;
+                    if ($parsed !== null && isset($parsed['week'])) {
+                        return Carbon::parse($parsed['week'], 'UTC');
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -791,7 +1120,7 @@ class PlanImportService
     }
 
     /**
-     * Cells of the first worksheet as text. Date cells become Y-m-d, formulas are calculated.
+     * Cells of the first worksheet (or the hours calculator tab of an estimate workbook) as text. Date cells become Y-m-d, formulas are calculated.
      *
      * @return list<list<string>>
      */
@@ -799,7 +1128,16 @@ class PlanImportService
     {
         $reader = IOFactory::createReaderForFile($path);
         $spreadsheet = $reader->load($path);
+        // A whole estimate workbook: read its hours calculator tab
         $sheet = $spreadsheet->getSheet(0);
+        foreach ($spreadsheet->getWorksheetIterator() as $worksheet) {
+            $title = mb_strtolower($worksheet->getTitle());
+            if (str_contains($title, 'hours calculator') || str_contains($title, 'people time')) {
+                $sheet = $worksheet;
+
+                break;
+            }
+        }
         $table = [];
         foreach ($sheet->getRowIterator() as $row) {
             $cells = [];
@@ -821,10 +1159,14 @@ class PlanImportService
 
     private function spreadsheetCellText(Cell $cell): string
     {
-        try {
-            $value = $cell->getCalculatedValue();
-        } catch (\Throwable) {
-            $value = $cell->getOldCalculatedValue();
+        // Prefer the value the spreadsheet app saved: formulas of exported workbooks can refer to other tabs
+        $value = $cell->isFormula() ? $cell->getOldCalculatedValue() : null;
+        if ($value === null) {
+            try {
+                $value = $cell->getCalculatedValue();
+            } catch (\Throwable) {
+                $value = $cell->getOldCalculatedValue();
+            }
         }
         if ($value === null) {
             return '';

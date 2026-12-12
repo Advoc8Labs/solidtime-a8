@@ -11,7 +11,6 @@ use App\Exceptions\Api\CanNotDeleteUserWhoIsOwnerOfOrganizationWithMultipleMembe
 use App\Models\Audit;
 use App\Models\Client;
 use App\Models\Export;
-use App\Models\Goal;
 use App\Models\Import;
 use App\Models\Member;
 use App\Models\MemberLeave;
@@ -72,7 +71,6 @@ class DeletionServiceTest extends TestCaseWithDatabase
      *     timeEntries: Collection<TimeEntry>,
      *     owner: User,
      *     reports: Collection<Report>,
-     *     goals: Collection<Goal>,
      *     imports: Collection<Import>,
      *     exports: Collection<Export>
      * }
@@ -119,10 +117,6 @@ class DeletionServiceTest extends TestCaseWithDatabase
         $report2 = Report::factory()->forOrganization($organization)->create();
         $reports = collect([$report1, $report2]);
 
-        $goal1 = Goal::factory()->forMember($memberOwner)->create();
-        $goal2 = Goal::factory()->forMember($memberEmployee)->create();
-        $goals = collect([$goal1, $goal2]);
-
         MemberLeave::factory()->forMember($memberEmployee)->create();
         MemberLeave::factory()->forMember($memberPlaceholder)->create();
         OrganizationHoliday::factory()->forOrganization($organization)->createMany(2);
@@ -166,7 +160,6 @@ class DeletionServiceTest extends TestCaseWithDatabase
             'timeEntries' => $timeEntries,
             'owner' => $userOwner,
             'reports' => $reports,
-            'goals' => $goals,
             'imports' => $imports,
             'exports' => $exports,
         ];
@@ -185,7 +178,6 @@ class DeletionServiceTest extends TestCaseWithDatabase
         $this->assertSame(0, Member::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(0, Task::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(0, Report::query()->whereBelongsTo($organization, 'organization')->count());
-        $this->assertSame(0, Goal::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(0, MemberLeave::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(0, OrganizationHoliday::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(0, ProjectAllocation::query()->whereBelongsTo($organization, 'organization')->count());
@@ -207,7 +199,6 @@ class DeletionServiceTest extends TestCaseWithDatabase
         $this->assertSame(3, Member::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(2, Task::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(2, Report::query()->whereBelongsTo($organization, 'organization')->count());
-        $this->assertSame(2, Goal::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(2, MemberLeave::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(2, OrganizationHoliday::query()->whereBelongsTo($organization, 'organization')->count());
         $this->assertSame(3, ProjectAllocation::query()->whereBelongsTo($organization, 'organization')->count());
