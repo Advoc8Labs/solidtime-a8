@@ -345,4 +345,13 @@ class PermissionStoreTest extends TestCase
             fn (string $permission): bool => str_starts_with($permission, 'utilization:')
         )));
     }
+
+    public function test_everyone_who_tracks_time_can_use_time_suggestions(): void
+    {
+        // Act & Assert
+        foreach ([Role::Owner, Role::Admin, Role::Manager, Role::Employee] as $role) {
+            $this->assertContains('time-suggestions:use', PermissionStore::permissionsForRole($role->value), $role->value);
+        }
+        $this->assertNotContains('time-suggestions:use', PermissionStore::permissionsForRole(Role::Placeholder->value));
+    }
 }

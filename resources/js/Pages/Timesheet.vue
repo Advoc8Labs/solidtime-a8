@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useBreaksEnabled } from '@/packages/ui/src/utils/useBreaksEnabled';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -38,6 +38,20 @@ import { useTimesheetRowDeletion } from '@/utils/timesheet/useTimesheetRowDeleti
 import { useCopyLastWeek } from '@/utils/timesheet/useCopyLastWeek';
 import { useCurrentTimeEntryStore } from '@/utils/useCurrentTimeEntry';
 import type { CreateClientBody, CreateProjectBody, Project, Client, Tag } from '@/packages/api/src';
+import GoogleCalendarPanel, {
+    type GoogleCalendarEvent,
+} from '@/Components/GoogleCalendarPanel.vue';
+import GoogleCalendarEventEntryModal from '@/Components/GoogleCalendarEventEntryModal.vue';
+import TimeSuggestionsPanel from '@/Components/TimeSuggestionsPanel.vue';
+import {
+    useCalendarEventMatches,
+    useTimeSuggestionPins,
+    useTimeSuggestionsQuery,
+} from '@/utils/useTimeSuggestions';
+import type { PickedSuggestion } from '@/utils/timeSuggestions';
+import { canUseTimeSuggestions } from '@/utils/permissions';
+import { useNotificationsStore } from '@/utils/notification';
+import { useQueryClient } from '@tanstack/vue-query';
 
 // ── Week state ────────────────────────────────────────────────────
 const {
@@ -186,6 +200,52 @@ const { isCopyingLastWeek, copyLastWeekRows, copyLastWeekWithTime } = useCopyLas
     breaksEnabled
 );
 
+// ── A8 time suggestions panel ─────────────────────────────────────
+const queryClient = useQueryClient();
+const suggestionsDay = computed(() => weekStart.value.add(3, 'day').format('YYYY-MM-DD'));
+const { lists: suggestionLists, isLoading: suggestionsLoading } =
+    useTimeSuggestionsQuery(suggestionsDay);
+const { pin, unpin, busy: pinBusy } = useTimeSuggestionPins();
+
+// Picking a suggestion adds its row (project, task and, through the project, client)
+function pickSuggestion(suggestion: PickedSuggestion) {
+    const exists = rows.value.some(
+        (row) =>
+            row.type === 'work' &&
+            row.projectId === suggestion.projectId &&
+            row.taskId === suggestion.taskId &&
+            row.tags.length === 0
+    );
+    if (exists) {
+        useNotificationsStore().addNotification('success', "Already in this week's timesheet");
+        return;
+    }
+    handleAddRow(suggestion.projectId, suggestion.taskId);
+}
+
+const googleEvents = ref<GoogleCalendarEvent[]>([]);
+const googleRefreshKey = ref(0);
+const selectedGoogleEvent = ref<GoogleCalendarEvent>();
+const showGoogleEntry = ref(false);
+const {
+    matches: googleEventMatches,
+    isFetching: matchingGoogleEvents,
+    refetch: refetchGoogleEventMatches,
+} = useCalendarEventMatches(googleEvents);
+async function selectGoogleEvent(event: GoogleCalendarEvent) {
+    if (!googleEventMatches.value.has(event.key) && matchingGoogleEvents.value) {
+        await refetchGoogleEventMatches();
+    }
+    selectedGoogleEvent.value = event;
+    showGoogleEntry.value = true;
+}
+function onGoogleEventImported(imported: GoogleCalendarEvent) {
+    googleEvents.value = googleEvents.value.filter((event) => event.key !== imported.key);
+    googleRefreshKey.value++;
+    queryClient.invalidateQueries({ queryKey: ['timeEntries'] });
+    queryClient.invalidateQueries({ queryKey: ['timeSuggestions'] });
+}
+
 // ── Inline creation helpers (passed to TimesheetRow) ──────────────
 async function createProject(project: CreateProjectBody): Promise<Project | undefined> {
     return await useProjectsStore().createProject(project);
@@ -202,57 +262,102 @@ async function createTag(name: string): Promise<Tag | undefined> {
 
 <template>
     <AppLayout title="Timesheet" data-testid="timesheet_view">
-        <div class="pt-5 lg:pt-8 pb-4 lg:pb-6">
-            <TimesheetHeader
-                :week-number="weekNumber"
-                :range-label="weekRangeLabel"
-                :week-total-formatted="weekTotalFormatted"
-                @previous="goToPreviousWeek"
-                @next="goToNextWeek"
-                @current="goToCurrentWeek" />
+        <div class="flex items-start gap-6">
+            <div class="min-w-0 flex-1 pt-5 lg:pt-8 pb-4 lg:pb-6">
+                <TimesheetHeader
+                    :week-number="weekNumber"
+                    :range-label="weekRangeLabel"
+                    :week-total-formatted="weekTotalFormatted"
+                    @previous="goToPreviousWeek"
+                    @next="goToNextWeek"
+                    @current="goToCurrentWeek" />
 
-            <TimesheetGrid
-                v-if="!isPending"
-                :rows="rows"
-                :week-days="weekDays"
-                :today-date="todayDate"
-                :day-totals="dayTotals"
-                :week-total-formatted="weekTotalFormatted"
-                :break-day-totals="breakDayTotals"
-                :break-grand-total="breakGrandTotal"
-                :projects="projects"
-                :tasks="tasks"
-                :clients="clients"
-                :tags="tags"
-                :currency="getOrganizationCurrencyString()"
-                :can-create-project="canCreateProjects()"
-                :enable-estimated-time="isAllowedToPerformPremiumAction()"
-                :create-project="createProject"
-                :create-client="createClient"
-                :create-tag="createTag"
-                :format-duration="formatDuration"
-                :cell-statuses="cellStatus"
-                :cell-pending-seconds="cellPendingSeconds"
-                :misplaced-break-dates="misplacedBreakDates"
-                @remove-row="handleRemoveRow"
-                @cell-update="handleCellUpdate"
-                @project-task-change="
-                    (row, projectId, taskId) => handleRowIdentityChange(row, { projectId, taskId })
-                "
-                @billable-change="(row, billable) => handleRowIdentityChange(row, { billable })"
-                @tags-change="(row, tags) => handleRowIdentityChange(row, { tags })"
-                @add-row="handleAddRow" />
+                <TimesheetGrid
+                    v-if="!isPending"
+                    :rows="rows"
+                    :week-days="weekDays"
+                    :today-date="todayDate"
+                    :day-totals="dayTotals"
+                    :week-total-formatted="weekTotalFormatted"
+                    :break-day-totals="breakDayTotals"
+                    :break-grand-total="breakGrandTotal"
+                    :projects="projects"
+                    :tasks="tasks"
+                    :clients="clients"
+                    :tags="tags"
+                    :currency="getOrganizationCurrencyString()"
+                    :can-create-project="canCreateProjects()"
+                    :enable-estimated-time="isAllowedToPerformPremiumAction()"
+                    :create-project="createProject"
+                    :create-client="createClient"
+                    :create-tag="createTag"
+                    :format-duration="formatDuration"
+                    :cell-statuses="cellStatus"
+                    :cell-pending-seconds="cellPendingSeconds"
+                    :misplaced-break-dates="misplacedBreakDates"
+                    @remove-row="handleRemoveRow"
+                    @cell-update="handleCellUpdate"
+                    @project-task-change="
+                        (row, projectId, taskId) =>
+                            handleRowIdentityChange(row, { projectId, taskId })
+                    "
+                    @billable-change="(row, billable) => handleRowIdentityChange(row, { billable })"
+                    @tags-change="(row, tags) => handleRowIdentityChange(row, { tags })"
+                    @add-row="handleAddRow" />
 
-            <TimesheetFooterActions
-                v-if="!isPending"
-                :busy="isCopyingLastWeek"
-                @copy-rows="copyLastWeekRows"
-                @copy-with-time="copyLastWeekWithTime" />
+                <TimesheetFooterActions
+                    v-if="!isPending"
+                    :busy="isCopyingLastWeek"
+                    @copy-rows="copyLastWeekRows"
+                    @copy-with-time="copyLastWeekWithTime" />
 
-            <div v-else class="flex justify-center items-center py-12">
-                <LoadingSpinner />
+                <div v-else class="flex justify-center items-center py-12">
+                    <LoadingSpinner />
+                </div>
+            </div>
+            <div
+                v-if="canUseTimeSuggestions()"
+                class="sticky top-0 hidden max-h-screen w-72 shrink-0 flex-col border-l border-default-background-separator pt-5 lg:flex lg:pt-8">
+                <GoogleCalendarPanel
+                    :start="weekStart.utc().format('YYYY-MM-DDTHH:mm:ss[Z]')"
+                    :end="weekEnd.utc().format('YYYY-MM-DDTHH:mm:ss[Z]')"
+                    :refresh-key="googleRefreshKey"
+                    @events="googleEvents = $event" />
+                <TimeSuggestionsPanel
+                    class="min-h-0 flex-1"
+                    :lists="suggestionLists"
+                    :loading="suggestionsLoading"
+                    :pin-busy="pinBusy"
+                    :calendar-events="googleEvents"
+                    :calendar-matches="googleEventMatches"
+                    :projects="projects"
+                    :tasks="tasks"
+                    :format-duration="formatDuration"
+                    @pick="pickSuggestion"
+                    @pick-event="selectGoogleEvent"
+                    @pin="pin"
+                    @unpin="unpin" />
             </div>
         </div>
+
+        <GoogleCalendarEventEntryModal
+            v-model:show="showGoogleEntry"
+            :event="selectedGoogleEvent"
+            :match="
+                selectedGoogleEvent ? googleEventMatches.get(selectedGoogleEvent.key) : undefined
+            "
+            :projects="projects"
+            :tasks="tasks"
+            :clients="clients"
+            :tags="tags"
+            :enable-estimated-time="isAllowedToPerformPremiumAction()"
+            :currency="getOrganizationCurrencyString()"
+            :can-create-project="canCreateProjects()"
+            :organization-billable-rate="organization?.billable_rate ?? null"
+            :create-client="createClient"
+            :create-project="createProject"
+            :create-tag="createTag"
+            @imported="onGoogleEventImported" />
 
         <RemoveRowDialog
             v-model:open="showDeleteDialog"

@@ -14,6 +14,8 @@ export interface GoogleCalendarEvent {
     end: string;
     token: string;
     imported: boolean;
+    // Opaque hashes of the title and attendees, to find a matching project (time suggestions)
+    match_signature?: string;
 }
 const props = defineProps<{ start?: string; end?: string; refreshKey: number }>();
 const emit = defineEmits<{

@@ -1,11 +1,21 @@
 <script setup lang="ts">
-import axios from 'axios';
 import GoogleCalendarPanel, {
     type GoogleCalendarEvent,
 } from '@/Components/GoogleCalendarPanel.vue';
+import GoogleCalendarEventEntryModal from '@/Components/GoogleCalendarEventEntryModal.vue';
+import TimeSuggestionsPanel from '@/Components/TimeSuggestionsPanel.vue';
 import TimeEntryCreateModal from '@/packages/ui/src/TimeEntry/TimeEntryCreateModal.vue';
-import { getCurrentMembershipId } from '@/utils/useUser';
 import type { CreateTimeEntryBody } from '@/packages/api/src';
+import { useLocalStorage } from '@vueuse/core';
+import { PanelRightClose, PanelRightOpen } from '@lucide/vue';
+import {
+    useCalendarEventMatches,
+    useTimeSuggestionPins,
+    useTimeSuggestionsQuery,
+} from '@/utils/useTimeSuggestions';
+import type { PickedSuggestion } from '@/utils/timeSuggestions';
+import { canUseTimeSuggestions } from '@/utils/permissions';
+import { formatHumanReadableDuration } from '@/packages/ui/src/utils/time';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useTimeEntriesCalendarQuery } from '@/utils/useTimeEntriesCalendarQuery';
 import { useTimeEntriesMutations } from '@/utils/useTimeEntriesMutations';
@@ -42,24 +52,54 @@ const googleEvents = ref<GoogleCalendarEvent[]>([]);
 const selectedGoogleEvent = ref<GoogleCalendarEvent>();
 const showGoogleEntry = ref(false);
 const googleRefreshKey = ref(0);
-function selectGoogleEvent(event: GoogleCalendarEvent) {
+
+// A8 time suggestions: the project and task to preselect for each event, and the suggestions panel
+const {
+    matches: googleEventMatches,
+    isFetching: matchingGoogleEvents,
+    refetch: refetchGoogleEventMatches,
+} = useCalendarEventMatches(googleEvents);
+async function selectGoogleEvent(event: GoogleCalendarEvent) {
+    // Click, confirm, save: wait for a match that is still loading so it can be preselected
+    if (!googleEventMatches.value.has(event.key) && matchingGoogleEvents.value) {
+        await refetchGoogleEventMatches();
+    }
     selectedGoogleEvent.value = event;
     showGoogleEntry.value = true;
 }
-async function importGoogleEvent(entry: Omit<CreateTimeEntryBody, 'member_id'>): Promise<void> {
-    await axios.post(
-        `/integrations/google-calendar/organizations/${getCurrentOrganizationId()}/import`,
-        {
-            ...entry,
-            member_id: getCurrentMembershipId(),
-            event_token: selectedGoogleEvent.value?.token,
-        }
-    );
-    googleEvents.value = googleEvents.value.filter(
-        (event) => event.key !== selectedGoogleEvent.value?.key
-    );
+function onGoogleEventImported(imported: GoogleCalendarEvent) {
+    googleEvents.value = googleEvents.value.filter((event) => event.key !== imported.key);
     googleRefreshKey.value++;
     onRefresh();
+    queryClient.invalidateQueries({ queryKey: ['timeSuggestions'] });
+}
+
+const showSuggestions = useLocalStorage('a8-calendar-suggestions-open', true);
+const suggestionsDay = computed(() => {
+    if (!calendarStart.value || !calendarEnd.value) return undefined;
+    // The middle of the visible dates decides the week of the scheduled suggestions
+    const middle = calendarStart.value.add(calendarEnd.value.diff(calendarStart.value) / 2, 'ms');
+    return middle.format('YYYY-MM-DD');
+});
+const { lists: suggestionLists, isLoading: suggestionsLoading } =
+    useTimeSuggestionsQuery(suggestionsDay);
+const { pin, unpin, busy: pinBusy } = useTimeSuggestionPins();
+const pickedSuggestion = ref<PickedSuggestion>();
+const showSuggestionEntry = ref(false);
+function pickSuggestion(suggestion: PickedSuggestion) {
+    pickedSuggestion.value = suggestion;
+    showSuggestionEntry.value = true;
+}
+async function createSuggestedTimeEntry(entry: Omit<CreateTimeEntryBody, 'member_id'>) {
+    await createTimeEntryMutation(entry);
+    queryClient.invalidateQueries({ queryKey: ['timeSuggestions'] });
+}
+function formatSuggestionDuration(seconds: number): string {
+    return formatHumanReadableDuration(
+        seconds,
+        organization.value?.interval_format ?? 'hours-minutes',
+        organization.value?.number_format ?? 'point'
+    );
 }
 
 // Optional deep link (e.g. "Fix in calendar") that opens the calendar on a specific day
@@ -157,11 +197,12 @@ function onRefresh() {
             :end="calendarEnd?.utc().format('YYYY-MM-DDTHH:mm:ss[Z]')"
             :refresh-key="googleRefreshKey"
             @events="googleEvents = $event" />
-        <TimeEntryCreateModal
+        <GoogleCalendarEventEntryModal
             v-model:show="showGoogleEntry"
-            :initial-description="selectedGoogleEvent?.title"
-            :start="selectedGoogleEvent?.start"
-            :end="selectedGoogleEvent?.end"
+            :event="selectedGoogleEvent"
+            :match="
+                selectedGoogleEvent ? googleEventMatches.get(selectedGoogleEvent.key) : undefined
+            "
             :projects="projects"
             :tasks="tasks"
             :clients="clients"
@@ -170,37 +211,96 @@ function onRefresh() {
             :currency="getOrganizationCurrencyString()"
             :can-create-project="canCreateProjects()"
             :organization-billable-rate="organization?.billable_rate ?? null"
-            :create-time-entry="importGoogleEvent"
-            :create-client="createClient"
-            :create-project="createProject"
-            :create-tag="createTag" />
-        <TimeEntryCalendar
-            :time-entries="currentTimeEntries"
-            :preview-events="googleEvents"
-            :projects="projects"
-            :tasks="tasks"
-            :clients="clients"
-            :tags="tags"
-            :loading="timeEntriesLoading"
-            :enable-estimated-time="isAllowedToPerformPremiumAction()"
-            :currency="getOrganizationCurrencyString()"
-            :can-create-project="canCreateProjects()"
-            :initial-date="initialDate"
-            :organization-billable-rate="organization?.billable_rate ?? null"
-            :create-time-entry="createTimeEntry"
-            :update-time-entry="updateTimeEntry"
-            :delete-time-entry="deleteTimeEntry"
             :create-client="createClient"
             :create-project="createProject"
             :create-tag="createTag"
-            :activity-periods="testActivityPeriods"
-            @preview-select="
-                (preview) => {
-                    const event = googleEvents.find((event) => event.key === preview.key);
-                    if (event) selectGoogleEvent(event);
-                }
-            "
-            @dates-change="onDatesChange"
-            @refresh="onRefresh" />
+            @imported="onGoogleEventImported" />
+        <TimeEntryCreateModal
+            v-model:show="showSuggestionEntry"
+            :initial-project-id="pickedSuggestion?.projectId ?? null"
+            :initial-task-id="pickedSuggestion?.taskId ?? null"
+            :projects="projects"
+            :tasks="tasks"
+            :clients="clients"
+            :tags="tags"
+            :enable-estimated-time="isAllowedToPerformPremiumAction()"
+            :currency="getOrganizationCurrencyString()"
+            :can-create-project="canCreateProjects()"
+            :organization-billable-rate="organization?.billable_rate ?? null"
+            :create-time-entry="createSuggestedTimeEntry"
+            :create-client="createClient"
+            :create-project="createProject"
+            :create-tag="createTag" />
+        <div class="flex min-h-0 flex-1">
+            <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+                <TimeEntryCalendar
+                    :time-entries="currentTimeEntries"
+                    :preview-events="googleEvents"
+                    :projects="projects"
+                    :tasks="tasks"
+                    :clients="clients"
+                    :tags="tags"
+                    :loading="timeEntriesLoading"
+                    :enable-estimated-time="isAllowedToPerformPremiumAction()"
+                    :currency="getOrganizationCurrencyString()"
+                    :can-create-project="canCreateProjects()"
+                    :initial-date="initialDate"
+                    :organization-billable-rate="organization?.billable_rate ?? null"
+                    :create-time-entry="createTimeEntry"
+                    :update-time-entry="updateTimeEntry"
+                    :delete-time-entry="deleteTimeEntry"
+                    :create-client="createClient"
+                    :create-project="createProject"
+                    :create-tag="createTag"
+                    :activity-periods="testActivityPeriods"
+                    @preview-select="
+                        (preview) => {
+                            const event = googleEvents.find((event) => event.key === preview.key);
+                            if (event) selectGoogleEvent(event);
+                        }
+                    "
+                    @dates-change="onDatesChange"
+                    @refresh="onRefresh" />
+            </div>
+            <template v-if="canUseTimeSuggestions()">
+                <div
+                    v-if="showSuggestions"
+                    class="hidden w-72 shrink-0 flex-col border-l border-default-background-separator lg:flex">
+                    <div
+                        class="flex items-center justify-between border-b border-default-background-separator px-3 py-2">
+                        <span class="text-sm font-medium">Suggestions</span>
+                        <button
+                            type="button"
+                            class="rounded p-1 text-text-secondary hover:text-text-primary"
+                            aria-label="Hide suggestions"
+                            @click="showSuggestions = false">
+                            <PanelRightClose class="h-4 w-4" aria-hidden="true" />
+                        </button>
+                    </div>
+                    <TimeSuggestionsPanel
+                        class="min-h-0 flex-1"
+                        :lists="suggestionLists"
+                        :loading="suggestionsLoading"
+                        :pin-busy="pinBusy"
+                        :calendar-events="googleEvents"
+                        :calendar-matches="googleEventMatches"
+                        :projects="projects"
+                        :tasks="tasks"
+                        :format-duration="formatSuggestionDuration"
+                        @pick="pickSuggestion"
+                        @pick-event="selectGoogleEvent"
+                        @pin="pin"
+                        @unpin="unpin" />
+                </div>
+                <button
+                    v-else
+                    type="button"
+                    class="hidden shrink-0 items-start border-l border-default-background-separator px-1 py-2 text-text-secondary hover:text-text-primary lg:flex"
+                    aria-label="Show suggestions"
+                    @click="showSuggestions = true">
+                    <PanelRightOpen class="h-4 w-4" aria-hidden="true" />
+                </button>
+            </template>
+        </div>
     </AppLayout>
 </template>

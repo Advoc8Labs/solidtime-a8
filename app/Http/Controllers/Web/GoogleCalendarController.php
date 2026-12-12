@@ -12,6 +12,8 @@ use App\Models\Organization;
 use App\Models\TimeEntry;
 use App\Models\User;
 use App\Service\GoogleCalendar\GoogleCalendarService;
+use App\Service\TimeSuggestions\CalendarEventMatcher;
+use App\Service\TimeSuggestions\CalendarEventSignature;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -111,18 +113,24 @@ class GoogleCalendarController extends Controller
         $items = $google->items($userId, 'calendars/'.rawurlencode($data['calendar_id']).'/events', [
             'timeMin' => $data['start'], 'timeMax' => $data['end'], 'singleEvents' => 'true',
             'orderBy' => 'startTime', 'maxResults' => 250, 'showDeleted' => 'false',
-            'fields' => 'nextPageToken,items(id,iCalUID,summary,status,start,end,originalStartTime,attendees(self,responseStatus))',
+            'fields' => 'nextPageToken,items(id,iCalUID,summary,status,start,end,originalStartTime,attendees(self,responseStatus,email,resource))',
         ]);
         $events = [];
         foreach ($items as $item) {
             if (($item['status'] ?? '') === 'cancelled' || empty($item['start']['dateTime']) || empty($item['end']['dateTime'])) {
                 continue;
             }
+            $attendees = [];
             foreach ($item['attendees'] ?? [] as $attendee) {
                 if (($attendee['self'] ?? false) && ($attendee['responseStatus'] ?? '') === 'declined') {
                     continue 2;
                 }
+                // Other people only: not the user, and not rooms or other resources
+                if (! ($attendee['self'] ?? false) && ! ($attendee['resource'] ?? false) && is_string($attendee['email'] ?? null)) {
+                    $attendees[] = mb_strtolower($attendee['email']);
+                }
             }
+            $attendees = array_slice(array_values(array_unique($attendees)), 0, 100);
             $start = Carbon::parse($item['start']['dateTime'])->utc();
             $end = Carbon::parse($item['end']['dateTime'])->utc();
             if ($end->lte($start)) {
@@ -130,10 +138,16 @@ class GoogleCalendarController extends Controller
             }
             // The UID is shared by copies on different calendars. Recurring instances stay distinct.
             $key = hash('sha256', ($item['iCalUID'] ?? $data['calendar_id'].'/'.$item['id']).'|'.(isset($item['originalStartTime']['dateTime']) ? Carbon::parse($item['originalStartTime']['dateTime'])->utc()->toIso8601String() : 'single'));
+            $title = Str::limit($item['summary'] ?? '(Untitled event)', 5000, '');
+            // A8 time suggestions: what the import teaches the calendar matcher (hashes only, see CalendarEventSignature)
+            $signature = CalendarEventSignature::fromEvent($item['summary'] ?? '', $attendees, $this->user()->email);
             $events[] = [
-                'key' => $key, 'title' => Str::limit($item['summary'] ?? '(Untitled event)', 5000, ''),
+                'key' => $key, 'title' => $title,
                 'start' => $start->format('Y-m-d\TH:i:s\Z'), 'end' => $end->format('Y-m-d\TH:i:s\Z'),
-                'token' => Crypt::encryptString(json_encode(['user_id' => $userId, 'key' => $key, 'expires' => now()->getTimestamp() + 3600], JSON_THROW_ON_ERROR)),
+                // Hashes of the title words and attendees, to find a matching project (time suggestions).
+                // Attendee emails never leave the server.
+                'match_signature' => $signature->encode(),
+                'token' => Crypt::encryptString(json_encode(['user_id' => $userId, 'key' => $key, 'expires' => now()->getTimestamp() + 3600, 'sig' => $signature->toArray()], JSON_THROW_ON_ERROR)),
             ];
         }
         $imported = DB::table('google_calendar_imports')->where('user_id', $userId)->whereIn('event_key', array_column($events, 'key'))->pluck('event_key')->all();
@@ -144,7 +158,7 @@ class GoogleCalendarController extends Controller
         return response()->json(['events' => $events]);
     }
 
-    public function import(Organization $organization, TimeEntryStoreRequest $request, TimeEntryController $entries): JsonResponse
+    public function import(Organization $organization, TimeEntryStoreRequest $request, TimeEntryController $entries, CalendarEventMatcher $matcher): JsonResponse
     {
         $data = $request->validate(['event_token' => ['required', 'string', 'max:4096'], 'end' => ['required']]);
         try {
@@ -155,7 +169,7 @@ class GoogleCalendarController extends Controller
         abort_unless(is_array($event) && ($event['user_id'] ?? null) === $this->user()->id && ($event['expires'] ?? 0) > now()->getTimestamp() && is_string($event['key'] ?? null), 403);
         abort_unless($request->input('member_id') === $this->member($organization)->id, 403);
 
-        return DB::transaction(function () use ($event, $organization, $request, $entries): JsonResponse {
+        return DB::transaction(function () use ($event, $organization, $request, $entries, $matcher): JsonResponse {
             // Serialize imports for this user, including across organizations and browser tabs.
             User::query()->whereKey($this->user()->id)->lockForUpdate()->firstOrFail();
             abort_unless(GoogleCalendarConnection::query()->whereKey($this->user()->id)->exists(), 409, 'Reconnect Google Calendar before importing.');
@@ -168,6 +182,11 @@ class GoogleCalendarController extends Controller
             DB::table('google_calendar_imports')->insert([
                 'user_id' => $this->user()->id, 'event_key' => $event['key'], 'time_entry_id' => $entry->id,
             ]);
+            // A8 time suggestions: preselect this project and task for similar events next time
+            $signature = CalendarEventSignature::fromArray($event['sig'] ?? null);
+            if ($signature !== null && $entry->project !== null) {
+                $matcher->remember($this->member($organization), $signature, $entry->project, $entry->task);
+            }
 
             return response()->json(['id' => $entry->id], 201);
         });

@@ -1468,6 +1468,42 @@ const PersonalMembershipResource = z
     })
     .passthrough();
 
+const TimeSuggestionItem = z
+    .object({
+        project_id: z.string(),
+        project_name: z.string(),
+        project_color: z.string(),
+        client_id: z.union([z.string(), z.null()]),
+        client_name: z.union([z.string(), z.null()]),
+        task_id: z.union([z.string(), z.null()]),
+        task_name: z.union([z.string(), z.null()]),
+        pin_id: z.union([z.string(), z.null()]),
+        role_label: z.union([z.string(), z.null()]),
+        planned_seconds: z.union([z.number(), z.null()]),
+        last_tracked_at: z.union([z.string(), z.null()]),
+    })
+    .passthrough();
+const TimeSuggestionsResource = z
+    .object({
+        week_start: z.string(),
+        pinned: z.array(TimeSuggestionItem),
+        scheduled: z.array(TimeSuggestionItem),
+        recent: z.array(TimeSuggestionItem),
+    })
+    .passthrough();
+const TimeSuggestionPinResource = z
+    .object({ id: z.string(), project_id: z.string(), task_id: z.union([z.string(), z.null()]) })
+    .passthrough();
+const CalendarEventMatchResource = z
+    .object({
+        key: z.string(),
+        project_id: z.union([z.string(), z.null()]),
+        task_id: z.union([z.string(), z.null()]),
+        matched_by: z.union([z.enum(['title', 'attendees']), z.null()]),
+        confidence: z.union([z.number(), z.null()]),
+    })
+    .passthrough();
+
 export const schemas = {
     ApiTokenResource,
     ApiTokenCollection,
@@ -1533,6 +1569,10 @@ export const schemas = {
     PlanLineResource,
     PlanMemberWeek,
     MyPlanResource,
+    TimeSuggestionItem,
+    TimeSuggestionsResource,
+    TimeSuggestionPinResource,
+    CalendarEventMatchResource,
     PlanResource,
     PlanTrackingResource,
     PlanUpdateRequest,
@@ -7920,6 +7960,254 @@ Please note that the access token is only shown in this response and cannot be r
     },
 ]);
 
+// A8 time suggestions (hand-added until the client is regenerated from the API docs)
+const endpoints7 = makeApi([
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/time-suggestions',
+        alias: 'getTimeSuggestions',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'week',
+                type: 'Query',
+                schema: z.union([z.string(), z.null()]).optional(),
+            },
+        ],
+        response: z.object({ data: TimeSuggestionsResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/time-suggestions/pins',
+        alias: 'pinTimeSuggestion',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: z
+                    .object({
+                        project_id: z.string(),
+                        task_id: z.union([z.string(), z.null()]).optional(),
+                    })
+                    .passthrough(),
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: TimeSuggestionPinResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'delete',
+        path: '/v1/organizations/:organization/time-suggestions/pins/:timeSuggestionPin',
+        alias: 'unpinTimeSuggestion',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'timeSuggestionPin',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.void(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/time-suggestions/calendar-matches',
+        alias: 'matchCalendarEvents',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: z
+                    .object({
+                        events: z
+                            .array(
+                                z
+                                    .object({
+                                        key: z.string().max(255),
+                                        title: z.union([z.string(), z.null()]).optional(),
+                                        signature: z.union([z.string(), z.null()]).optional(),
+                                        attendees: z
+                                            .union([z.array(z.string()), z.null()])
+                                            .optional(),
+                                    })
+                                    .passthrough()
+                            )
+                            .max(250),
+                    })
+                    .passthrough(),
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: z.array(CalendarEventMatchResource) }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/time-suggestions/calendar-mappings',
+        alias: 'rememberCalendarEventMapping',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: z
+                    .object({
+                        title: z.union([z.string(), z.null()]),
+                        attendees: z.union([z.array(z.string()), z.null()]).optional(),
+                        project_id: z.string(),
+                        task_id: z.union([z.string(), z.null()]).optional(),
+                    })
+                    .passthrough(),
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.void(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+]);
+
 const endpoints: [
     ...typeof endpoints0,
     ...typeof endpoints1,
@@ -7928,6 +8216,7 @@ const endpoints: [
     ...typeof endpoints4,
     ...typeof endpoints5,
     ...typeof endpoints6,
+    ...typeof endpoints7,
 ] = [
     ...endpoints0,
     ...endpoints1,
@@ -7936,6 +8225,7 @@ const endpoints: [
     ...endpoints4,
     ...endpoints5,
     ...endpoints6,
+    ...endpoints7,
 ];
 
 export const api: ZodiosInstance<typeof endpoints> = new Zodios('/api', endpoints);

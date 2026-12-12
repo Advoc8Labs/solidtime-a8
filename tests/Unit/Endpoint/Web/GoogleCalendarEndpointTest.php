@@ -6,9 +6,12 @@ namespace Tests\Unit\Endpoint\Web;
 
 use App\Enums\Role;
 use App\Http\Controllers\Web\GoogleCalendarController;
+use App\Models\CalendarEventMapping;
 use App\Models\GoogleCalendarConnection;
+use App\Models\Project;
 use App\Models\User;
 use App\Service\GoogleCalendar\GoogleCalendarService;
+use App\Service\TimeSuggestions\CalendarEventSignature;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -132,6 +135,7 @@ class GoogleCalendarEndpointTest extends EndpointTestAbstract
         $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
         $this->assertNotSame($response->json('events.0.key'), $response->json('events.1.key'));
         $this->assertArrayNotHasKey('attendees', $response->json('events.0'));
+        $this->assertNotNull(CalendarEventSignature::decode($response->json('events.0.match_signature')));
         $this->assertDatabaseCount('time_entries', 0);
         Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer private-access-token') && ($request['pageToken'] ?? null) === 'next');
     }
@@ -218,5 +222,46 @@ class GoogleCalendarEndpointTest extends EndpointTestAbstract
         $this->actingAs(User::factory()->create())->get('/integrations/google-calendar/callback?code=secret&state='.$pending['state'])->assertRedirect('/calendar?google_calendar=failed');
         Http::assertNothingSent();
         $this->assertDatabaseCount('google_calendar_connections', 0);
+    }
+
+    public function test_events_carry_a_match_signature_without_attendee_emails(): void
+    {
+        $user = User::factory()->create(['email' => 'me@advoc8.test']);
+        $this->connection($user);
+        $event = ['id' => 'meeting', 'iCalUID' => 'uid', 'summary' => 'Acme kickoff', 'start' => ['dateTime' => '2026-12-02T09:00:00Z'], 'end' => ['dateTime' => '2026-12-02T10:00:00Z'],
+            'attendees' => [['email' => 'me@advoc8.test', 'self' => true, 'responseStatus' => 'accepted'], ['email' => 'client@acme.test'], ['email' => 'room@resource.test', 'resource' => true]]];
+        Http::fake(['www.googleapis.com/calendar/v3/*' => Http::response(['items' => [$event]])]);
+        $response = $this->actingAs($user)->getJson($this->eventsUrl())->assertOk();
+        $response->assertDontSee('client@acme.test')->assertDontSee('room@resource.test');
+        $signature = CalendarEventSignature::decode($response->json('events.0.match_signature'));
+        // The user and rooms are not attendees for matching
+        $this->assertEquals(CalendarEventSignature::fromEvent('Acme kickoff', ['client@acme.test']), $signature);
+    }
+
+    public function test_import_teaches_the_calendar_matcher_the_project_and_task(): void
+    {
+        $team = $this->createUserWithRole(Role::Employee);
+        $this->connection($team->user);
+        $project = Project::factory()->forOrganization($team->organization)->isPublic()->create();
+        $signature = CalendarEventSignature::fromEvent('Acme kickoff', ['client@acme.test']);
+        $token = Crypt::encryptString(json_encode(['user_id' => $team->user->id, 'key' => hash('sha256', 'event'), 'expires' => now()->timestamp + 3600, 'sig' => $signature->toArray()]));
+        $body = ['event_token' => $token, 'member_id' => $team->member->id, 'project_id' => $project->id, 'start' => '2026-12-02T16:00:00Z', 'end' => '2026-12-02T17:00:00Z', 'description' => 'Renamed entry', 'billable' => false, 'type' => 'work', 'tags' => []];
+        $this->actingAs($team->user)->postJson('/integrations/google-calendar/organizations/'.$team->organization->id.'/import', $body)->assertCreated();
+        $mapping = CalendarEventMapping::query()->sole();
+        $this->assertSame($team->member->id, $mapping->member_id);
+        $this->assertSame($project->id, $mapping->project_id);
+        $this->assertNull($mapping->task_id);
+        $this->assertSame($signature->titleHash(), $mapping->title_hash);
+        $this->assertSame($signature->attendeesHash, $mapping->attendees_hash);
+    }
+
+    public function test_import_without_a_project_teaches_nothing(): void
+    {
+        $team = $this->createUserWithRole(Role::Employee);
+        $this->connection($team->user);
+        $token = Crypt::encryptString(json_encode(['user_id' => $team->user->id, 'key' => hash('sha256', 'event'), 'expires' => now()->timestamp + 3600, 'sig' => CalendarEventSignature::fromEvent('Acme kickoff', [])->toArray()]));
+        $body = ['event_token' => $token, 'member_id' => $team->member->id, 'start' => '2026-12-02T16:00:00Z', 'end' => '2026-12-02T17:00:00Z', 'description' => 'Meeting', 'billable' => false, 'type' => 'work', 'tags' => []];
+        $this->actingAs($team->user)->postJson('/integrations/google-calendar/organizations/'.$team->organization->id.'/import', $body)->assertCreated();
+        $this->assertDatabaseCount('calendar_event_mappings', 0);
     }
 }

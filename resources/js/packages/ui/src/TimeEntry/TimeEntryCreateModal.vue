@@ -45,6 +45,11 @@ const props = defineProps<{
     currency: string;
     organizationBillableRate: number | null;
     canCreateProject: boolean;
+    // Preselected project and task when the modal opens (the client follows the project)
+    initialProjectId?: string | null;
+    initialTaskId?: string | null;
+    // Why the project was preselected, shown above the form
+    suggestionNote?: string;
 }>();
 
 const description = ref<HTMLInputElement | null>(null);
@@ -60,8 +65,8 @@ watch(show, (value) => {
 const timeEntryDefaultValues = {
     description: '',
     notes: '',
-    project_id: null,
-    task_id: null,
+    project_id: null as string | null,
+    task_id: null as string | null,
     tags: [],
     billable: false,
     type: 'work' as CreateTimeEntryBody['type'],
@@ -119,9 +124,22 @@ watch(localEnd, (value) => {
 watch(show, (value) => {
     if (value) {
         saveError.value = '';
+        const initialProject = props.initialProjectId
+            ? props.projects.find((project) => project.id === props.initialProjectId)
+            : undefined;
+        const initialTask =
+            initialProject && props.initialTaskId
+                ? props.tasks.find(
+                      (task) =>
+                          task.id === props.initialTaskId && task.project_id === initialProject.id
+                  )
+                : undefined;
         timeEntry.value = {
             ...timeEntryDefaultValues,
             description: props.initialDescription ?? '',
+            project_id: initialProject?.id ?? null,
+            task_id: initialTask?.id ?? null,
+            billable: initialProject?.is_billable ?? false,
         };
         localStart.value = getLocalizedDayJs(props.start ?? timeEntryDefaultValues.start).format();
         localEnd.value = getLocalizedDayJs(props.end ?? timeEntryDefaultValues.end).format();
@@ -174,6 +192,12 @@ const billableProxy = computed({
 
         <template #content>
             <p v-if="saveError" role="alert" class="text-sm text-red-500 pb-3">{{ saveError }}</p>
+            <p
+                v-if="suggestionNote && timeEntry.project_id"
+                data-testid="time_entry_suggestion_note"
+                class="text-xs text-text-secondary pb-3">
+                {{ suggestionNote }}
+            </p>
             <div class="sm:flex items-end space-y-2 sm:space-y-0 sm:space-x-4">
                 <div class="flex-1">
                     <TextInput
