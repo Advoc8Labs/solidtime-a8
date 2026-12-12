@@ -494,6 +494,7 @@ const OrganizationResource = z
         prevent_overlapping_time_entries: z.boolean(),
         breaks_enabled: z.boolean(),
         utilization_digest_enabled: z.boolean(),
+        timezone: z.string(),
         currency: z.string(),
         currency_symbol: z.string(),
         number_format: NumberFormat,
@@ -513,6 +514,7 @@ const OrganizationUpdateRequest = z
         prevent_overlapping_time_entries: z.boolean(),
         breaks_enabled: z.boolean(),
         utilization_digest_enabled: z.boolean(),
+        timezone: z.string(),
         number_format: NumberFormat,
         currency_format: CurrencyFormat,
         date_format: DateFormat,
@@ -576,85 +578,6 @@ const ProjectMemberUpdateRequest = z
     .object({ billable_rate: z.union([z.number(), z.null()]) })
     .partial()
     .passthrough();
-const GoalComparison = z.enum(['at_least', 'less_than']);
-const GoalPeriod = z.enum(['day', 'week', 'month']);
-const GoalType = z.enum(['personal', 'organization']);
-const GoalStatus = z.enum(['in_progress', 'achieved', 'on_track', 'exceeded']);
-const GoalResource = z
-    .object({
-        id: z.string(),
-        name: z.string(),
-        type: GoalType,
-        comparison: GoalComparison,
-        target_seconds: z.number().int(),
-        period: GoalPeriod,
-        member_id: z.union([z.string(), z.null()]),
-        member_name: z.union([z.string(), z.null()]),
-        timezone: z.string(),
-        week_start: Weekday,
-        is_archived: z.boolean(),
-        filters: z
-            .object({
-                member_ids: z.union([z.array(z.string()), z.null()]),
-                project_ids: z.union([z.array(z.string()), z.null()]),
-                task_ids: z.union([z.array(z.string()), z.null()]),
-                tag_ids: z.union([z.array(z.string()), z.null()]),
-                tag_match_type: z.union([z.enum(['contains', 'not_contains']), z.null()]),
-                client_ids: z.union([z.array(z.string()), z.null()]),
-                billable: z.union([z.boolean(), z.null()]),
-                time_entry_type: z.union([z.enum(['work', 'break']), z.null()]),
-            })
-            .passthrough(),
-        progress: z
-            .object({
-                period_start: z.string(),
-                period_end: z.string(),
-                tracked_seconds: z.number().int(),
-                status: GoalStatus,
-            })
-            .passthrough(),
-        created_at: z.string(),
-        updated_at: z.string(),
-    })
-    .passthrough();
-const GoalFiltersRequest = z
-    .object({
-        member_ids: z.union([z.array(z.string().uuid()), z.null()]).optional(),
-        project_ids: z.union([z.array(z.string()), z.null()]).optional(),
-        task_ids: z.union([z.array(z.string()), z.null()]).optional(),
-        tag_ids: z.union([z.array(z.string()), z.null()]).optional(),
-        tag_match_type: z.union([z.enum(['contains', 'not_contains']), z.null()]).optional(),
-        client_ids: z.union([z.array(z.string()), z.null()]).optional(),
-        billable: z.union([z.boolean(), z.null()]).optional(),
-        time_entry_type: z.union([z.enum(['work', 'break']), z.null()]).optional(),
-    })
-    .passthrough();
-const GoalStoreRequest = z
-    .object({
-        name: z.string().max(255),
-        type: GoalType,
-        comparison: GoalComparison,
-        target_seconds: z.number().int().gte(1).lte(2147483647),
-        period: GoalPeriod,
-        member_id: z.union([z.string().uuid(), z.null()]).optional(),
-        timezone: z.union([z.string(), z.null()]).optional(),
-        week_start: z.union([Weekday, z.null()]).optional(),
-        filters: GoalFiltersRequest.optional(),
-    })
-    .passthrough();
-const GoalUpdateRequest = z
-    .object({
-        name: z.string().max(255),
-        comparison: GoalComparison,
-        target_seconds: z.number().int().gte(1).lte(2147483647),
-        period: GoalPeriod,
-        timezone: z.string(),
-        week_start: Weekday,
-        is_archived: z.boolean(),
-        filters: GoalFiltersRequest,
-    })
-    .partial()
-    .passthrough();
 const PlanStatus = z.enum(['none', 'estimate', 'approved']);
 const PlanProjectResource = z
     .object({
@@ -707,10 +630,6 @@ const PlanVersionResource = z
         created_at: z.union([z.string(), z.null()]),
     })
     .passthrough();
-const ProjectShortcutsResource = z
-    .object({ pinned_project_ids: z.array(z.string()), recent_project_ids: z.array(z.string()) })
-    .passthrough();
-const PinnedProjectStoreRequest = z.object({ project_id: z.string().uuid() }).passthrough();
 const MyPlanResource = z
     .object({
         week_start: z.string(),
@@ -1549,7 +1468,13 @@ const PersonalMembershipResource = z
     })
     .passthrough();
 
+const ProjectShortcutsResource = z
+    .object({ pinned_project_ids: z.array(z.string()), recent_project_ids: z.array(z.string()) })
+    .passthrough();
+const PinnedProjectStoreRequest = z.object({ project_id: z.string().uuid() }).passthrough();
 export const schemas = {
+    ProjectShortcutsResource,
+    PinnedProjectStoreRequest,
     ApiTokenResource,
     ApiTokenCollection,
     ApiTokenStoreRequest,
@@ -1609,20 +1534,10 @@ export const schemas = {
     ProjectMemberResource,
     ProjectMemberStoreRequest,
     ProjectMemberUpdateRequest,
-    GoalComparison,
-    GoalPeriod,
-    GoalType,
-    GoalStatus,
-    GoalResource,
-    GoalFiltersRequest,
-    GoalStoreRequest,
-    GoalUpdateRequest,
     PlanStatus,
     PlanProjectResource,
     PlanLineResource,
     PlanMemberWeek,
-    ProjectShortcutsResource,
-    PinnedProjectStoreRequest,
     MyPlanResource,
     PlanResource,
     PlanTrackingResource,
@@ -1682,9 +1597,7 @@ export const schemas = {
     PersonalMembershipResource,
 };
 
-// The endpoint list is split in parts: as one list its type is too large for TypeScript
-// to write out (TS7056). Keep this split when regenerating with `npm run zod:generate`.
-const endpointsPart1 = makeApi([
+const endpoints0 = makeApi([
     {
         method: 'get',
         path: '/v1/countries',
@@ -2382,6 +2295,9 @@ const endpointsPart1 = makeApi([
             },
         ],
     },
+]);
+
+const endpoints1 = makeApi([
     {
         method: 'post',
         path: '/v1/organizations/:organization/export',
@@ -3168,6 +3084,9 @@ the download endpoint to get the download URL once the export is completed.`,
         ],
         response: z.void(),
     },
+]);
+
+const endpoints2 = makeApi([
     {
         method: 'get',
         path: '/v1/organizations/:organization/invoices',
@@ -3259,9 +3178,6 @@ the download endpoint to get the download URL once the export is completed.`,
             },
         ],
     },
-]);
-
-const endpointsPart2 = makeApi([
     {
         method: 'post',
         path: '/v1/organizations/:organization/invoices/:invoice/copy',
@@ -3855,110 +3771,6 @@ const endpointsPart2 = makeApi([
         ],
     },
     {
-        method: 'post',
-        path: '/v1/organizations/:organization/pinned-projects',
-        alias: 'pinProject',
-        description: `Pins a project to the top of the project picker of the current member. Pinning a pinned project changes nothing.`,
-        requestFormat: 'json',
-        parameters: [
-            {
-                name: 'body',
-                type: 'Body',
-                schema: z.object({ project_id: z.string().uuid() }).passthrough(),
-            },
-            {
-                name: 'organization',
-                type: 'Path',
-                schema: z.string(),
-            },
-        ],
-        response: z.object({ data: ProjectShortcutsResource }).passthrough(),
-        errors: [
-            {
-                status: 401,
-                description: `Unauthenticated`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-            {
-                status: 403,
-                description: `Authorization error`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-            {
-                status: 422,
-                description: `Validation error`,
-                schema: z
-                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
-                    .passthrough(),
-            },
-        ],
-    },
-    {
-        method: 'delete',
-        path: '/v1/organizations/:organization/pinned-projects/:project',
-        alias: 'unpinProject',
-        description: `Removes the project from the pinned projects of the current member. Unpinning a project that is not pinned changes nothing.`,
-        requestFormat: 'json',
-        parameters: [
-            {
-                name: 'organization',
-                type: 'Path',
-                schema: z.string(),
-            },
-            {
-                name: 'project',
-                type: 'Path',
-                schema: z.string(),
-            },
-        ],
-        response: z.void(),
-        errors: [
-            {
-                status: 401,
-                description: `Unauthenticated`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-            {
-                status: 403,
-                description: `Authorization error`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-            {
-                status: 404,
-                description: `Not found`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-        ],
-    },
-    {
-        method: 'get',
-        path: '/v1/organizations/:organization/project-shortcuts',
-        alias: 'getProjectShortcuts',
-        description: `The projects the current member pinned and the projects they tracked time on lately.
-Only contains projects the member can track time on.`,
-        requestFormat: 'json',
-        parameters: [
-            {
-                name: 'organization',
-                type: 'Path',
-                schema: z.string(),
-            },
-        ],
-        response: z.object({ data: ProjectShortcutsResource }).passthrough(),
-        errors: [
-            {
-                status: 401,
-                description: `Unauthenticated`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-            {
-                status: 403,
-                description: `Authorization error`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-        ],
-    },
-    {
         method: 'put',
         path: '/v1/organizations/:organization/project-members/:projectMember',
         alias: 'updateProjectMember',
@@ -4249,6 +4061,9 @@ Only contains projects the member can track time on.`,
             },
         ],
     },
+]);
+
+const endpoints3 = makeApi([
     {
         method: 'delete',
         path: '/v1/organizations/:organization/projects/:project',
@@ -4424,254 +4239,6 @@ Only contains projects the member can track time on.`,
                 schema: z
                     .object({ message: z.string(), errors: z.record(z.array(z.string())) })
                     .passthrough(),
-            },
-        ],
-    },
-    {
-        method: 'get',
-        path: '/v1/organizations/:organization/goals',
-        alias: 'getGoals',
-        requestFormat: 'json',
-        parameters: [
-            {
-                name: 'organization',
-                type: 'Path',
-                schema: z.string(),
-            },
-            {
-                name: 'type',
-                type: 'Query',
-                schema: z.union([GoalType, z.null()]).optional(),
-            },
-            {
-                name: 'archived',
-                type: 'Query',
-                schema: z.union([z.enum(['true', 'false', 'all']), z.null()]).optional(),
-            },
-            {
-                name: 'page',
-                type: 'Query',
-                schema: z.number().int().gte(1).lte(2147483647).optional(),
-            },
-        ],
-        response: z
-            .object({
-                data: z.array(GoalResource),
-                links: z
-                    .object({
-                        first: z.union([z.string(), z.null()]),
-                        last: z.union([z.string(), z.null()]),
-                        prev: z.union([z.string(), z.null()]),
-                        next: z.union([z.string(), z.null()]),
-                    })
-                    .passthrough(),
-                meta: z
-                    .object({
-                        current_page: z.number().int(),
-                        from: z.union([z.number(), z.null()]),
-                        last_page: z.number().int(),
-                        links: z.array(
-                            z
-                                .object({
-                                    url: z.union([z.string(), z.null()]),
-                                    label: z.string(),
-                                    active: z.boolean(),
-                                })
-                                .passthrough()
-                        ),
-                        path: z.union([z.string(), z.null()]),
-                        per_page: z.number().int(),
-                        to: z.union([z.number(), z.null()]),
-                        total: z.number().int(),
-                    })
-                    .passthrough(),
-            })
-            .passthrough(),
-        errors: [
-            {
-                status: 401,
-                description: `Unauthenticated`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-            {
-                status: 403,
-                description: `Authorization error`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-            {
-                status: 404,
-                description: `Not found`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-            {
-                status: 422,
-                description: `Validation error`,
-                schema: z
-                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
-                    .passthrough(),
-            },
-        ],
-    },
-    {
-        method: 'post',
-        path: '/v1/organizations/:organization/goals',
-        alias: 'createGoal',
-        requestFormat: 'json',
-        parameters: [
-            {
-                name: 'body',
-                type: 'Body',
-                schema: GoalStoreRequest,
-            },
-            {
-                name: 'organization',
-                type: 'Path',
-                schema: z.string(),
-            },
-        ],
-        response: z.object({ data: GoalResource }).passthrough(),
-        errors: [
-            {
-                status: 401,
-                description: `Unauthenticated`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-            {
-                status: 403,
-                description: `Authorization error`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-            {
-                status: 404,
-                description: `Not found`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-            {
-                status: 422,
-                description: `Validation error`,
-                schema: z
-                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
-                    .passthrough(),
-            },
-        ],
-    },
-    {
-        method: 'get',
-        path: '/v1/organizations/:organization/goals/:goal',
-        alias: 'getGoal',
-        requestFormat: 'json',
-        parameters: [
-            {
-                name: 'organization',
-                type: 'Path',
-                schema: z.string(),
-            },
-            {
-                name: 'goal',
-                type: 'Path',
-                schema: z.string(),
-            },
-        ],
-        response: z.object({ data: GoalResource }).passthrough(),
-        errors: [
-            {
-                status: 401,
-                description: `Unauthenticated`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-            {
-                status: 403,
-                description: `Authorization error`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-            {
-                status: 404,
-                description: `Not found`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-        ],
-    },
-    {
-        method: 'put',
-        path: '/v1/organizations/:organization/goals/:goal',
-        alias: 'updateGoal',
-        requestFormat: 'json',
-        parameters: [
-            {
-                name: 'body',
-                type: 'Body',
-                schema: GoalUpdateRequest,
-            },
-            {
-                name: 'organization',
-                type: 'Path',
-                schema: z.string(),
-            },
-            {
-                name: 'goal',
-                type: 'Path',
-                schema: z.string(),
-            },
-        ],
-        response: z.object({ data: GoalResource }).passthrough(),
-        errors: [
-            {
-                status: 401,
-                description: `Unauthenticated`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-            {
-                status: 403,
-                description: `Authorization error`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-            {
-                status: 404,
-                description: `Not found`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-            {
-                status: 422,
-                description: `Validation error`,
-                schema: z
-                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
-                    .passthrough(),
-            },
-        ],
-    },
-    {
-        method: 'delete',
-        path: '/v1/organizations/:organization/goals/:goal',
-        alias: 'deleteGoal',
-        requestFormat: 'json',
-        parameters: [
-            {
-                name: 'organization',
-                type: 'Path',
-                schema: z.string(),
-            },
-            {
-                name: 'goal',
-                type: 'Path',
-                schema: z.string(),
-            },
-        ],
-        response: z.void(),
-        errors: [
-            {
-                status: 401,
-                description: `Unauthenticated`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-            {
-                status: 403,
-                description: `Authorization error`,
-                schema: z.object({ message: z.string() }).passthrough(),
-            },
-            {
-                status: 404,
-                description: `Not found`,
-                schema: z.object({ message: z.string() }).passthrough(),
             },
         ],
     },
@@ -4888,9 +4455,6 @@ Only contains projects the member can track time on.`,
             },
         ],
     },
-]);
-
-const endpointsPart3 = makeApi([
     {
         method: 'post',
         path: '/v1/organizations/:organization/holidays',
@@ -5445,6 +5009,9 @@ const endpointsPart3 = makeApi([
             },
         ],
     },
+]);
+
+const endpoints4 = makeApi([
     {
         method: 'post',
         path: '/v1/organizations/:organization/projects/:project/plan/import',
@@ -5864,9 +5431,6 @@ const endpointsPart3 = makeApi([
             },
         ],
     },
-]);
-
-const endpointsPart3b = makeApi([
     {
         method: 'post',
         path: '/v1/organizations/:organization/projects/:project/plan/approve',
@@ -6440,6 +6004,9 @@ const endpointsPart3b = makeApi([
             },
         ],
     },
+]);
+
+const endpoints5 = makeApi([
     {
         method: 'post',
         path: '/v1/organizations/:organization/reports',
@@ -6769,9 +6336,6 @@ const endpointsPart3b = makeApi([
             },
         ],
     },
-]);
-
-const endpointsPart4 = makeApi([
     {
         method: 'delete',
         path: '/v1/organizations/:organization/tags/:tag',
@@ -7775,6 +7339,113 @@ If the group parameters are all set to &#x60;null&#x60; or are all missing, the 
             },
         ],
     },
+]);
+
+const endpoints6 = makeApi([
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/pinned-projects',
+        alias: 'pinProject',
+        description: `Pins a project to the top of the project picker of the current member. Pinning a pinned project changes nothing.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: z.object({ project_id: z.string().uuid() }).passthrough(),
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: ProjectShortcutsResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'delete',
+        path: '/v1/organizations/:organization/pinned-projects/:project',
+        alias: 'unpinProject',
+        description: `Removes the project from the pinned projects of the current member. Unpinning a project that is not pinned changes nothing.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'project',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.void(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/project-shortcuts',
+        alias: 'getProjectShortcuts',
+        description: `The projects the current member pinned and the projects they tracked time on lately.
+Only contains projects the member can track time on.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: ProjectShortcutsResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
     {
         method: 'get',
         path: '/v1/organizations/:organization/time-entries/export',
@@ -8360,17 +8031,21 @@ Please note that the access token is only shown in this response and cannot be r
 ]);
 
 const endpoints: [
-    ...typeof endpointsPart1,
-    ...typeof endpointsPart2,
-    ...typeof endpointsPart3,
-    ...typeof endpointsPart3b,
-    ...typeof endpointsPart4,
+    ...typeof endpoints0,
+    ...typeof endpoints1,
+    ...typeof endpoints2,
+    ...typeof endpoints3,
+    ...typeof endpoints4,
+    ...typeof endpoints5,
+    ...typeof endpoints6,
 ] = [
-    ...endpointsPart1,
-    ...endpointsPart2,
-    ...endpointsPart3,
-    ...endpointsPart3b,
-    ...endpointsPart4,
+    ...endpoints0,
+    ...endpoints1,
+    ...endpoints2,
+    ...endpoints3,
+    ...endpoints4,
+    ...endpoints5,
+    ...endpoints6,
 ];
 
 export const api: ZodiosInstance<typeof endpoints> = new Zodios('/api', endpoints);

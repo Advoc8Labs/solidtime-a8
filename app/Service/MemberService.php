@@ -15,7 +15,6 @@ use App\Exceptions\Api\EntityStillInUseApiException;
 use App\Exceptions\Api\OnlyOwnerCanChangeOwnership;
 use App\Exceptions\Api\OrganizationNeedsAtLeastOneOwner;
 use App\Models\AllocationWeek;
-use App\Models\Goal;
 use App\Models\Member;
 use App\Models\MemberLeave;
 use App\Models\Organization;
@@ -116,12 +115,6 @@ class MemberService
             }
         }
 
-        // A goal is deleted together with the member it is for, it is not part of the "still in use" check
-        Goal::query()
-            ->whereBelongsTo($organization, 'organization')
-            ->where('member_id', '=', $member->getKey())
-            ->delete();
-
         // Leaves only describe the availability of the member, they are deleted together with the member
         MemberLeave::query()
             ->whereBelongsTo($organization, 'organization')
@@ -215,14 +208,6 @@ class MemberService
             ->whereBelongsTo($fromMember, 'member')
             ->delete();
 
-        // Goals: the goal belongs to the person it is for, like time entries it moves along
-        Goal::query()
-            ->whereBelongsTo($organization, 'organization')
-            ->where('member_id', '=', $fromMember->getKey())
-            ->update([
-                'member_id' => $toMember->getKey(),
-            ]);
-
         // Leaves: the availability belongs to the person, like time entries it moves along
         MemberLeave::query()
             ->whereBelongsTo($organization, 'organization')
@@ -234,22 +219,6 @@ class MemberService
         // Plan lines: they move to $toMember. If $toMember already has a line on the same project
         // (one line per person per project), the weeks are added to that line and the line of $fromMember is deleted.
         $this->moveAllocationsToDifferentMember($organization, $fromMember, $toMember);
-
-        // Goal member filters: the time entries of $fromMember now belong to $toMember, so the filters follow them
-        $goalsWithMemberFilter = Goal::query()
-            ->whereBelongsTo($organization, 'organization')
-            ->whereJsonContains('filters->memberIds', $fromMember->getKey())
-            ->get();
-        foreach ($goalsWithMemberFilter as $goal) {
-            $filters = $goal->filters;
-            $memberIds = $filters->memberIds?->map(
-                fn (string $memberId): string => $memberId === $fromMember->getKey() ? $toMember->getKey() : $memberId
-            );
-            // $toMember may already be in the filter
-            $filters->setMemberIds($memberIds?->unique()->values()->all());
-            $goal->filters = $filters;
-            $goal->save();
-        }
     }
 
     /**

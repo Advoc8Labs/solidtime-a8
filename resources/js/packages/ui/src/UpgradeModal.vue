@@ -4,7 +4,6 @@ import { LockClosedIcon } from '@heroicons/vue/16/solid';
 import { computed, type Component } from 'vue';
 import MockupBillableRates from './UpgradeModal/MockupBillableRates.vue';
 import MockupEstimates from './UpgradeModal/MockupEstimates.vue';
-import MockupGoals from './UpgradeModal/MockupGoals.vue';
 import MockupInvoicing from './UpgradeModal/MockupInvoicing.vue';
 import MockupPdfReports from './UpgradeModal/MockupPdfReports.vue';
 import MockupShareableReports from './UpgradeModal/MockupShareableReports.vue';
@@ -47,12 +46,6 @@ const contents: Record<
         headline: 'Keep every project on budget',
         body: 'Upgrade to solidtime Professional to set time estimates',
         featureKey: 'estimates',
-    },
-    goals: {
-        mockup: MockupGoals,
-        pill: 'Unlock unlimited goals',
-        headline: 'Set a goal for everything that matters',
-        body: 'Upgrade to solidtime Professional to track unlimited goals',
     },
     invoicing: {
         mockup: MockupInvoicing,

@@ -26,7 +26,7 @@ export const pricingUrl = 'https://www.solidtime.io/pricing';
 
 // Professional features the upgrade modal has a variant for
 export type UpgradeFeature =
-    'billable-rates' | 'estimates' | 'goals' | 'invoicing' | 'pdf-reports' | 'shareable-reports';
+    'billable-rates' | 'estimates' | 'invoicing' | 'pdf-reports' | 'shareable-reports';
 
 export type ProfessionalFeatureKey =
     'rates' | 'invoicing' | 'estimates' | 'rounding' | 'pdf' | 'shared';

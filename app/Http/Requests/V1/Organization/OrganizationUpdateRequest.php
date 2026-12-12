@@ -59,6 +59,11 @@ class OrganizationUpdateRequest extends BaseFormRequest
             'utilization_digest_enabled' => [
                 'boolean',
             ],
+            // A8: IANA timezone of organization-level scheduled jobs, like the weekly utilization email
+            'timezone' => [
+                'string',
+                'timezone:all',
+            ],
             'number_format' => [
                 Rule::enum(NumberFormat::class),
             ],
@@ -142,5 +147,10 @@ class OrganizationUpdateRequest extends BaseFormRequest
     public function getUtilizationDigestEnabled(): ?bool
     {
         return $this->has('utilization_digest_enabled') ? $this->boolean('utilization_digest_enabled') : null;
+    }
+
+    public function getTimezone(): ?string
+    {
+        return $this->has('timezone') ? (string) $this->input('timezone') : null;
     }
 }

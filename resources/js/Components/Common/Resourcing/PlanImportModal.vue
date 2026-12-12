@@ -86,7 +86,7 @@ function onFileSelected(event: Event) {
         return;
     }
     if (selected.size > MAX_IMPORT_BYTES) {
-        fileError.value = 'The file is larger than 1 MB.';
+        fileError.value = 'The file is larger than 5 MB.';
         return;
     }
     file.value = selected;
@@ -210,10 +210,13 @@ function submit() {
             <div class="space-y-4" data-testid="plan_import_modal">
                 <template v-if="step === 'source'">
                     <p class="text-sm text-text-secondary">
-                        Export the "People Time - Hours Calculator" sheet as CSV: in Google Sheets,
+                        Open the estimate on the "People Time - Hours Calculator" tab and, in Google
+                        Sheets, choose
                         <span class="font-medium text-text-primary"
                             >File → Download → Comma-separated values (.csv)</span
-                        >. An Excel file (.xlsx) works too. The sheet needs a header row with a
+                        >, or download the whole workbook as Excel (.xlsx). The calculator layout is
+                        read as it is: the Weekly HRS of every person, onsite days converted to
+                        hours, subtotals skipped. Other sheets need a header row with a
                         <span class="font-medium text-text-primary">Person</span>,
                         <span class="font-medium text-text-primary">Name</span>,
                         <span class="font-medium text-text-primary">Role</span> or
@@ -227,7 +230,7 @@ function submit() {
                         <span class="text-sm font-semibold text-text-primary">
                             {{ file ? file.name : 'Choose a CSV or XLSX file' }}
                         </span>
-                        <span class="text-xs text-text-secondary">Up to 1 MB</span>
+                        <span class="text-xs text-text-secondary">Up to 5 MB</span>
                         <input
                             type="file"
                             class="sr-only"
@@ -246,7 +249,7 @@ function submit() {
                             placeholder="Person,1/4/2027,1/11/2027,Total&#10;Anna Berg,8,8,16" />
                     </Field>
                     <p v-if="csvTooLarge" class="text-sm text-red-500">
-                        The pasted text is larger than 1 MB.
+                        The pasted text is larger than 5 MB.
                     </p>
                     <div class="grid grid-cols-2 gap-3">
                         <Field>

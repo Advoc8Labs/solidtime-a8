@@ -123,6 +123,7 @@ class OrganizationEndpointTest extends ApiEndpointTestAbstract
             ->where('data.is_personal', false)
             ->where('data.currency', config('app.localization.default_currency'))
             ->where('data.utilization_digest_enabled', false)
+            ->where('data.timezone', 'America/New_York')
             ->etc()
         );
 
@@ -462,6 +463,84 @@ class OrganizationEndpointTest extends ApiEndpointTestAbstract
         // Assert
         $response->assertForbidden();
         $this->assertFalse($data->organization->refresh()->utilization_digest_enabled);
+    }
+
+    public function test_update_endpoint_can_change_the_organization_timezone(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'organizations:update',
+        ]);
+        $this->assertBillableRateServiceIsUnused();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.organizations.update', [$data->organization->getKey()]), [
+            'timezone' => 'Europe/London',
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $response->assertJsonPath('data.timezone', 'Europe/London');
+        $this->assertSame('Europe/London', $data->organization->refresh()->timezone);
+    }
+
+    public function test_update_endpoint_keeps_the_organization_timezone_if_it_is_not_part_of_the_request(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'organizations:update',
+        ]);
+        $data->organization->timezone = 'America/Los_Angeles';
+        $data->organization->save();
+        $this->assertBillableRateServiceIsUnused();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.organizations.update', [$data->organization->getKey()]), [
+            'name' => 'Renamed',
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $response->assertJsonPath('data.timezone', 'America/Los_Angeles');
+    }
+
+    public function test_update_endpoint_fails_if_the_organization_timezone_is_invalid(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'organizations:update',
+        ]);
+        $this->assertBillableRateServiceIsUnused();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.organizations.update', [$data->organization->getKey()]), [
+            'timezone' => 'Mars/Olympus_Mons',
+        ]);
+
+        // Assert
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['timezone']);
+        $this->assertSame('America/New_York', $data->organization->refresh()->timezone);
+    }
+
+    public function test_update_endpoint_fails_to_change_the_organization_timezone_for_employees(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Employee);
+        $this->assertBillableRateServiceIsUnused();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.organizations.update', [$data->organization->getKey()]), [
+            'timezone' => 'Europe/London',
+        ]);
+
+        // Assert
+        $response->assertForbidden();
+        $this->assertSame('America/New_York', $data->organization->refresh()->timezone);
     }
 
     public function test_show_endpoint_returns_the_utilization_digest_setting_disabled_by_default(): void

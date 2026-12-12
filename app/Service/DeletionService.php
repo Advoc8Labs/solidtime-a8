@@ -10,7 +10,6 @@ use App\Events\BeforeUserDeletion;
 use App\Exceptions\Api\CanNotDeleteUserWhoIsOwnerOfOrganizationWithMultipleMembers;
 use App\Models\Client;
 use App\Models\Export;
-use App\Models\Goal;
 use App\Models\Import;
 use App\Models\Member;
 use App\Models\MemberLeave;
@@ -89,9 +88,6 @@ class DeletionService
 
         // Delete all reports
         Report::query()->whereBelongsTo($organization, 'organization')->delete();
-
-        // Delete all goals
-        Goal::query()->whereBelongsTo($organization, 'organization')->delete();
 
         // Delete all member leaves and holidays (resourcing)
         MemberLeave::query()->whereBelongsTo($organization, 'organization')->delete();

@@ -218,7 +218,10 @@ test('test that updating a the start of an existing time entry in the overview w
     const timeEntryRangeElement = newTimeEntry.getByTestId('time_entry_range_selector');
     await expect(timeEntryRangeElement).toBeVisible();
     await timeEntryRangeElement.click();
-    await page.getByTestId('time_entry_range_start').first().fill('1');
+    // "0" sets the start to 00:00 on the entry's day, which is always before its end.
+    // "1" (01:00) would be after the end for an entry created between 00:00 and 01:00,
+    // and the API rejects a start after the end.
+    await page.getByTestId('time_entry_range_start').first().fill('0');
     await Promise.all([
         page.waitForResponse(async (response) => {
             return (

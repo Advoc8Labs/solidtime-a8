@@ -7,7 +7,7 @@ import type {
 import { addDays, mondayOf, weeksBetween } from './planGrid';
 
 /** Largest file or pasted text the preview endpoint accepts. */
-export const MAX_IMPORT_BYTES = 1024 * 1024;
+export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 
 /** What a sheet row turns into: a person's line, a role-only line, or nothing. */
 export type ImportRowMapping =
