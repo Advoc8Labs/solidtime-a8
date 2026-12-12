@@ -22,7 +22,7 @@ async function createTimeEntry(page, duration: string) {
     await page.locator('[role="dialog"] input[name="Duration"]').press('Tab');
 
     // Submit the time entry
-    await Promise.all([
+    const [, response] = await Promise.all([
         page.getByRole('button', { name: 'Create Time Entry' }).click(),
         page.waitForResponse(
             async (response) =>
@@ -31,6 +31,7 @@ async function createTimeEntry(page, duration: string) {
                 response.status() === 201
         ),
     ]);
+    return (await response.json()).data as { start: string };
 }
 
 test('test that organization name can be updated', async ({ page }) => {
@@ -247,7 +248,7 @@ test('test that format settings are reflected in the dashboard', async ({ page }
         ),
     ]);
 
-    await createTimeEntry(page, '00:00');
+    const timeEntry = await createTimeEntry(page, '00:00');
 
     // Go to dashboard and check the formats
     await page.goto(PLAYWRIGHT_BASE_URL + '/dashboard');
@@ -260,14 +261,17 @@ test('test that format settings are reflected in the dashboard', async ({ page }
     // check that 0h 00min is not displayed
     await expect(page.getByText('0h 00min', { exact: true }).nth(0)).not.toBeVisible();
 
-    // check that the current date is displayed in the dd/mm/yyyy format on the time page
+    // check that the entry's date is displayed in the dd/mm/yyyy format on the time page.
+    // The manual entry starts an hour before now, so before 01:00 that is yesterday.
     await page.goto(PLAYWRIGHT_BASE_URL + '/time');
     // Wait for time entries to load so organization data is available for date formatting
     await page.waitForResponse(
         (response) => response.url().includes('/time-entries') && response.status() === 200
     );
     await expect(
-        page.getByText(new Date().toLocaleDateString('en-GB'), { exact: true }).nth(0)
+        page
+            .getByText(new Date(timeEntry.start).toLocaleDateString('en-GB'), { exact: true })
+            .nth(0)
     ).toBeVisible({ timeout: 10000 });
 });
 
