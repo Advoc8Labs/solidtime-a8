@@ -43,6 +43,8 @@ const props = defineProps<{
     formatDuration: (seconds: number) => string;
     cellStatuses: Record<string, CellSaveStatus>;
     cellPendingSeconds: Record<string, number>;
+    // Fork: dates (YYYY-MM-DD) whose cells are locked, with the reason shown on hover
+    lockedDays?: Record<string, string>;
 }>();
 
 const emit = defineEmits<{
@@ -131,7 +133,8 @@ function hasRunningEntry(dayIndex: number): boolean {
             :date="day"
             :is-today="day === todayDate"
             :has-running-entry="hasRunningEntry(dayIndex)"
-            :readonly="cellsReadonly"
+            :readonly="cellsReadonly || !!lockedDays?.[day]"
+            :readonly-reason="lockedDays?.[day]"
             :save-status="cellStatuses[makeCellStatusKey(row.key, dayIndex)]"
             :pending-seconds="cellPendingSeconds[makeCellStatusKey(row.key, dayIndex)]"
             @update="(seconds) => emit('cellUpdate', dayIndex, seconds)" />

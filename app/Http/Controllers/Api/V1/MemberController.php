@@ -137,6 +137,10 @@ class MemberController extends Controller
         if ($request->has('available_until')) {
             $member->available_until = $request->getAvailableUntil();
         }
+        // Fork: timesheet approval
+        if ($request->has('timesheet_approver_member_id')) {
+            $member->timesheet_approver_member_id = $request->getTimesheetApproverMemberId();
+        }
         $this->fillUtilizationFields($member, $request);
     }
 

@@ -6,6 +6,8 @@ defineProps<{
     icon?: Component;
     current?: boolean;
     href: string;
+    // Fork: a count shown on the right, e.g. timesheets waiting for approval
+    badge?: number;
 }>();
 </script>
 
@@ -27,6 +29,11 @@ defineProps<{
                 ]"
                 aria-hidden="true" />
             {{ title }}
+            <span
+                v-if="badge"
+                class="ml-auto rounded-full bg-accent-500/15 px-1.5 text-[11px] font-semibold leading-4 text-accent-400">
+                {{ badge }}
+            </span>
         </div>
     </Link>
 </template>
