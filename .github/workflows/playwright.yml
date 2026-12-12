@@ -1,7 +1,18 @@
 name: Playwright Tests
-on: [push]
+on:
+  push:
+  # Nightly run that crosses midnight UTC, so tests that depend on the time of day
+  # fail on a known schedule instead of at random. GitHub may start it a few minutes late.
+  schedule:
+    - cron: '50 23 * * *'
+  workflow_dispatch:
 permissions:
   contents: read
+# A newer push to the same branch cancels this run; main runs every commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
