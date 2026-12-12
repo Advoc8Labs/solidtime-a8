@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
 /**
  * @property array<int|string, CalendarEventMatch|null> $resource Keyed by event key
  */
-class CalendarEventMatchCollection extends BaseResource
+class CalendarEventMatchesResource extends BaseResource
 {
     /**
      * @param  array<int|string, CalendarEventMatch|null>  $resource

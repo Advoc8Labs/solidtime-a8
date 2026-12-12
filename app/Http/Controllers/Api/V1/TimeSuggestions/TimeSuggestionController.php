@@ -9,7 +9,7 @@ use App\Http\Requests\V1\TimeSuggestions\CalendarEventMappingStoreRequest;
 use App\Http\Requests\V1\TimeSuggestions\CalendarEventMatchRequest;
 use App\Http\Requests\V1\TimeSuggestions\TimeSuggestionIndexRequest;
 use App\Http\Requests\V1\TimeSuggestions\TimeSuggestionPinStoreRequest;
-use App\Http\Resources\V1\TimeSuggestions\CalendarEventMatchCollection;
+use App\Http\Resources\V1\TimeSuggestions\CalendarEventMatchesResource;
 use App\Http\Resources\V1\TimeSuggestions\TimeSuggestionPinResource;
 use App\Http\Resources\V1\TimeSuggestions\TimeSuggestionsResource;
 use App\Models\Organization;
@@ -136,7 +136,7 @@ class TimeSuggestionController extends Controller
         CalendarEventMatchRequest $request,
         CalendarEventMatcher $matcher,
         TimeSuggestionService $service,
-    ): CalendarEventMatchCollection {
+    ): CalendarEventMatchesResource {
         $this->checkPermission($organization, 'time-suggestions:use');
         $member = $this->member($organization);
         $email = $this->user()->email;
@@ -152,7 +152,7 @@ class TimeSuggestionController extends Controller
             fn (array $projectIds): array => $service->usableProjectIds($member, $canUseAllProjects, $projectIds),
         );
 
-        return new CalendarEventMatchCollection($matches);
+        return new CalendarEventMatchesResource($matches);
     }
 
     /**

@@ -27,7 +27,7 @@ class TimeSuggestionsResource extends BaseResource
     public function toArray(Request $request): array
     {
         return [
-            /** @var string $week_start Monday of the week of the scheduled suggestions (Y-m-d) */
+            /** Monday of the week of the scheduled suggestions (Y-m-d) */
             'week_start' => $this->resource->weekStart,
             /** @var array<int, array{project_id: string, project_name: string, project_color: string, client_id: string|null, client_name: string|null, task_id: string|null, task_name: string|null, pin_id: string|null, role_label: string|null, planned_seconds: int|null, last_tracked_at: string|null}> $pinned Pinned combinations, oldest pin first */
             'pinned' => array_map(fn (TimeSuggestion $suggestion): array => $this->item($suggestion), $this->resource->pinned),
