@@ -4,9 +4,9 @@ import { api } from '@/packages/api/src';
 import { getCurrentOrganizationId } from '@/utils/useUser';
 import { canUseTimeSuggestions } from '@/utils/permissions';
 import { useNotificationsStore } from '@/utils/notification';
-import type { GoogleCalendarEvent } from '@/Components/GoogleCalendarPanel.vue';
 import {
     type CalendarEventMatch,
+    type GoogleCalendarEvent,
     type TimeSuggestionItem,
     type TimeSuggestionLists,
     withoutPinned,

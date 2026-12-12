@@ -1,5 +1,17 @@
 // A8 time suggestions: pure helpers shared by the suggestions panel, the calendar and the timesheet.
 
+/** An unlogged Google Calendar event, as returned by the Google Calendar integration. */
+export interface GoogleCalendarEvent {
+    key: string;
+    title: string;
+    start: string;
+    end: string;
+    token: string;
+    imported: boolean;
+    // Opaque hashes of the title and attendees, to find a matching project (time suggestions)
+    match_signature?: string;
+}
+
 export interface TimeSuggestionItem {
     project_id: string;
     project_name: string;
