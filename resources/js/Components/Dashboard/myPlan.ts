@@ -1,5 +1,5 @@
 import type { MyResourcing, MyResourcingLine, MyResourcingWeek } from '@/packages/api/src';
-import type { PlannedProjectHint } from '@/packages/ui/src/TimeTracker/types';
+import type { ProjectShortcutItem } from '@/packages/ui/src/Project/projectShortcuts';
 
 /**
  * Short hours label for plan figures: "12h", "1.5h", "45m", "0h".
@@ -51,8 +51,8 @@ export function hasPlanContent(plan: MyResourcing | null | undefined): boolean {
     return plan.lines.length > 0 || plan.coming_up.some((week) => week.planned_seconds > 0);
 }
 
-/** Projects for the "Planned for you this week" group of the timer project picker. */
-export function plannedProjectHints(plan: MyResourcing | null | undefined): PlannedProjectHint[] {
+/** Projects for the "Scheduled on this week" group of the project picker, with the hours left. */
+export function plannedProjectHints(plan: MyResourcing | null | undefined): ProjectShortcutItem[] {
     if (!plan) {
         return [];
     }
