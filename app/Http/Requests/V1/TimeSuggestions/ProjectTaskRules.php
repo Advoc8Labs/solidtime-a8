@@ -16,7 +16,7 @@ use Korridor\LaravelModelValidationRules\Rules\ExistsEloquent;
 /**
  * Rules for a project + task pair the member can track time to (same visibility as creating a time entry).
  *
- * @property Organization|null $organization Organization from model binding
+ * @property Organization $organization Organization from model binding
  */
 trait ProjectTaskRules
 {
@@ -34,8 +34,7 @@ trait ProjectTaskRules
                     /** @var Builder<Project> $builder */
                     $builder = $builder->whereBelongsTo($this->organization, 'organization')->whereNull('archived_at');
                     $permissionStore = app(PermissionStore::class);
-                    if ($this->organization !== null
-                        && ! $permissionStore->has($this->organization, 'time-entries:create:all')
+                    if (! $permissionStore->has($this->organization, 'time-entries:create:all')
                         && ! $permissionStore->has($this->organization, 'projects:view:all')) {
                         $builder = $builder->visibleByEmployee(Auth::user());
                     }

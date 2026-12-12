@@ -131,9 +131,10 @@ final readonly class CalendarEventSignature
             return 0.0;
         }
         $common = count(array_intersect($this->titleTokens, $otherTokens));
+        // Both sides have at least one word, so the union is never empty
         $all = count(array_unique([...$this->titleTokens, ...$otherTokens]));
 
-        return $all === 0 ? 0.0 : $common / $all;
+        return $common / $all;
     }
 
     /**

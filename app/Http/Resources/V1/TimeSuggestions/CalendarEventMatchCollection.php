@@ -9,12 +9,12 @@ use App\Service\TimeSuggestions\CalendarEventMatch;
 use Illuminate\Http\Request;
 
 /**
- * @property array<string, CalendarEventMatch|null> $resource Keyed by event key
+ * @property array<int|string, CalendarEventMatch|null> $resource Keyed by event key
  */
 class CalendarEventMatchCollection extends BaseResource
 {
     /**
-     * @param  array<string, CalendarEventMatch|null>  $resource
+     * @param  array<int|string, CalendarEventMatch|null>  $resource
      */
     public function __construct(array $resource)
     {

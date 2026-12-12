@@ -46,9 +46,9 @@ class CalendarEventSignatureTest extends TestCase
         $signature = CalendarEventSignature::fromEvent('Secret codename review', ['vip@client.test']);
         $encoded = $signature->encode();
 
-        $this->assertStringNotContainsStringIgnoringCase('codename', base64_decode(strtr($encoded, '-_', '+/')));
-        $this->assertStringNotContainsStringIgnoringCase('vip@', base64_decode(strtr($encoded, '-_', '+/')));
-        $this->assertEquals($signature, CalendarEventSignature::decode($encoded));
+        $this->assertStringNotContainsStringIgnoringCase('codename', (string) base64_decode(strtr($encoded, '-_', '+/'), true));
+        $this->assertStringNotContainsStringIgnoringCase('vip@', (string) base64_decode(strtr($encoded, '-_', '+/'), true));
+        $this->assertSame($signature->toArray(), CalendarEventSignature::decode($encoded)?->toArray());
         $this->assertNull(CalendarEventSignature::decode('garbage!'));
         $this->assertNull(CalendarEventSignature::fromArray(['t' => ['<script>'], 'a' => 'not-a-hash']));
     }

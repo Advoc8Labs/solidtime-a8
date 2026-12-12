@@ -235,7 +235,7 @@ class GoogleCalendarEndpointTest extends EndpointTestAbstract
         $response->assertDontSee('client@acme.test')->assertDontSee('room@resource.test');
         $signature = CalendarEventSignature::decode($response->json('events.0.match_signature'));
         // The user and rooms are not attendees for matching
-        $this->assertEquals(CalendarEventSignature::fromEvent('Acme kickoff', ['client@acme.test']), $signature);
+        $this->assertSame(CalendarEventSignature::fromEvent('Acme kickoff', ['client@acme.test'])->toArray(), $signature?->toArray());
     }
 
     public function test_import_teaches_the_calendar_matcher_the_project_and_task(): void

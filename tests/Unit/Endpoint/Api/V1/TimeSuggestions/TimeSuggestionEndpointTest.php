@@ -20,6 +20,7 @@ use App\Service\TimeSuggestions\CalendarEventSignature;
 use App\Service\TimeSuggestions\HistoryCalendarEventMatcher;
 use App\Service\TimeSuggestions\TimeSuggestionService;
 use Illuminate\Support\Carbon;
+use Illuminate\Testing\TestResponse;
 use Laravel\Passport\Passport;
 use PHPUnit\Framework\Attributes\UsesClass;
 use Tests\Unit\Endpoint\Api\V1\ApiEndpointTestAbstract;
@@ -350,7 +351,7 @@ class TimeSuggestionEndpointTest extends ApiEndpointTestAbstract
 
     // ── Calendar matching ────────────────────────────────────────────
 
-    private function match(object $data, array $events): \Illuminate\Testing\TestResponse
+    private function match(object $data, array $events): TestResponse
     {
         return $this->postJson(route('api.v1.time-suggestions.calendar-matches', [$data->organization->getKey()]), ['events' => $events]);
     }
