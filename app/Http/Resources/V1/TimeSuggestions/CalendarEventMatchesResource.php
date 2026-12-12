@@ -5,18 +5,17 @@ declare(strict_types=1);
 namespace App\Http\Resources\V1\TimeSuggestions;
 
 use App\Http\Resources\V1\BaseResource;
-use App\Service\TimeSuggestions\CalendarEventMatch;
+use App\Service\TimeSuggestions\CalendarEventMatches;
 use Illuminate\Http\Request;
 
 /**
- * @property array<int|string, CalendarEventMatch|null> $resource Keyed by event key
+ * Matcher results for calendar events, one item per requested event.
+ *
+ * @property CalendarEventMatches $resource
  */
 class CalendarEventMatchesResource extends BaseResource
 {
-    /**
-     * @param  array<int|string, CalendarEventMatch|null>  $resource
-     */
-    public function __construct(array $resource)
+    public function __construct(CalendarEventMatches $resource)
     {
         parent::__construct($resource);
     }
@@ -27,7 +26,7 @@ class CalendarEventMatchesResource extends BaseResource
     public function toArray(Request $request): array
     {
         $result = [];
-        foreach ($this->resource as $key => $match) {
+        foreach ($this->resource->matches as $key => $match) {
             $result[] = [
                 'key' => (string) $key,
                 // Null when nothing matched

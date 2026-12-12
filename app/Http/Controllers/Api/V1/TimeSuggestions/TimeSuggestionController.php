@@ -18,6 +18,7 @@ use App\Models\Task;
 use App\Models\TimeSuggestionPin;
 use App\Service\Resourcing\WeekService;
 use App\Service\TimeSuggestions\CalendarEventMatcher;
+use App\Service\TimeSuggestions\CalendarEventMatches;
 use App\Service\TimeSuggestions\CalendarEventSignature;
 use App\Service\TimeSuggestions\TimeSuggestionService;
 use App\Service\TimezoneService;
@@ -152,7 +153,7 @@ class TimeSuggestionController extends Controller
             fn (array $projectIds): array => $service->usableProjectIds($member, $canUseAllProjects, $projectIds),
         );
 
-        return new CalendarEventMatchesResource($matches);
+        return new CalendarEventMatchesResource(new CalendarEventMatches($matches));
     }
 
     /**
