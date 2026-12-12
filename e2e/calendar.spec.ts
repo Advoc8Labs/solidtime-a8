@@ -826,7 +826,13 @@ test.describe('Drag-to-Move Events', () => {
         const nowHour = new Date().getHours();
         const scrollTime = `${String(Math.max(0, nowHour - 1)).padStart(2, '0')}:00:00`;
         await scrollCalendarToTime(page, scrollTime);
-        const event = page.locator('.fc-event').filter({ hasText: 'No drag running' }).first();
+        // Just after midnight the entry also has a segment in yesterday's column,
+        // which comes first in the DOM, so pick the segment in today's column.
+        const today = await page.locator('.fc-day-today').first().getAttribute('data-date');
+        const event = page
+            .locator(`.fc-timegrid-col[data-date="${today}"] .fc-event`)
+            .filter({ hasText: 'No drag running' })
+            .first();
         await expect(event).toBeVisible();
 
         const eventBox = await event.boundingBox();
@@ -2307,12 +2313,25 @@ test.describe('Running Entry Behavior', () => {
     });
 
     test('running entry has distinct running-entry class', async ({ page, ctx }) => {
-        await createRunningTimeEntryViaApi(ctx, 'Single running test');
+        const entry = await createRunningTimeEntryViaApi(ctx, 'Single running test');
         await goToCalendar(page);
 
-        // Should have exactly one running-entry element
+        // The entry started 10 minutes ago. Just after midnight that is yesterday, and
+        // the calendar draws one segment per day the entry covers, so expect one
+        // running-entry element for each of those days that is in the visible week.
+        const today = await page.locator('.fc-day-today').first().getAttribute('data-date');
+        const startDay = entry.start.slice(0, 10);
+        const coveredDays = startDay === today ? [today] : [startDay, today];
+        const visibleDays = await page
+            .locator('.fc-timegrid-col[data-date]')
+            .evaluateAll((cols) => cols.map((col) => (col as HTMLElement).dataset.date));
+        const expectedSegments = coveredDays.filter((day) => visibleDays.includes(day!)).length;
+
         const runningEvents = page.locator('.fc-event.running-entry');
-        await expect(runningEvents).toHaveCount(1);
+        await expect(runningEvents).toHaveCount(expectedSegments);
+        await expect(runningEvents.filter({ hasText: 'Single running test' })).toHaveCount(
+            expectedSegments
+        );
     });
 
     test('stopping running entry removes running-entry styling', async ({ page, ctx }) => {
