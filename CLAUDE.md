@@ -9,3 +9,11 @@
 - Keep A8 changes isolated and clearly named so upstream merges stay manageable.
 - Roles/"services" are free text today. Do not create a services table unless
   a prompt asks for it.
+
+## Deploys (Railway project `solidtime`)
+- `staging` environment auto-deploys from `main`: merging to main is a staging deploy
+  (it runs migrations on the staging DB).
+- `production` environment deploys only from the `production` branch. Move it with the
+  "Promote to production" GitHub Actions workflow (fast-forward to a green commit on main).
+  Never push to `production` directly.
+- Production URL: https://time.teamadvoc8.com. Staging: https://solidtime-staging.up.railway.app

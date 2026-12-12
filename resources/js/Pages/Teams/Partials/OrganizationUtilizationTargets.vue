@@ -191,8 +191,10 @@ async function removeDefault(targetDefault: UtilizationTargetDefault) {
                             >Weekly utilization email</FieldLabel
                         >
                         <FieldDescription>
-                            Mondays at 08:00 to owners and admins: last week's utilization against
-                            target, people under target, the bench and contract caps.
+                            Mondays at 08:00 in the organization timezone ({{
+                                organization?.timezone
+                            }}) to owners and admins: last week's utilization against target, people
+                            under target, the bench and contract caps.
                         </FieldDescription>
                     </FieldContent>
                 </Field>

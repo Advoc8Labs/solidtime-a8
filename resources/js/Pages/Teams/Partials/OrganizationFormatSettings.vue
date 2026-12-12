@@ -11,6 +11,7 @@ import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { DateFormat, TimeFormat, IntervalFormat } from '@/packages/ui/src/utils/time';
 import type { CurrencyFormat } from '@/packages/ui/src/utils/money';
 import type { NumberFormat } from '@/packages/ui/src/utils/number';
+import TimezoneCombobox from '@/Components/Common/TimezoneCombobox.vue';
 
 interface FormValues {
     number_format: NumberFormat | undefined;
@@ -18,6 +19,7 @@ interface FormValues {
     date_format: DateFormat | undefined;
     time_format: TimeFormat | undefined;
     interval_format: IntervalFormat | undefined;
+    timezone: string | undefined;
 }
 
 const store = useOrganizationStore();
@@ -31,6 +33,7 @@ const form = ref<FormValues>({
     date_format: undefined,
     time_format: undefined,
     interval_format: undefined,
+    timezone: undefined,
 });
 
 const mutation = useMutation({
@@ -48,6 +51,7 @@ onMounted(async () => {
             date_format: organization.value.date_format as DateFormat,
             time_format: organization.value.time_format as TimeFormat,
             interval_format: organization?.value.interval_format as IntervalFormat,
+            timezone: organization.value.timezone,
         };
     }
 });
@@ -160,6 +164,16 @@ async function submit() {
                     duration reconciles with the billable amount down to the second. Everywhere else
                     (time tracker, calendar, entry rows) seconds are omitted and durations stay in
                     your chosen format.
+                </FieldDescription>
+            </Field>
+
+            <!-- Organization Timezone -->
+            <Field v-if="form.timezone !== undefined" class="col-span-6 sm:col-span-4">
+                <FieldLabel for="organizationTimezone">Organization Timezone</FieldLabel>
+                <TimezoneCombobox id="organizationTimezone" v-model="form.timezone" />
+                <FieldDescription>
+                    Used for organization-wide schedules, like the weekly utilization email on
+                    Mondays at 08:00. Members still see their own times in their own timezone.
                 </FieldDescription>
             </Field>
         </template>
