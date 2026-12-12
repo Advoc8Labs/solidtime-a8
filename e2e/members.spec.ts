@@ -20,6 +20,17 @@ async function goToMembersPage(page: Page) {
     await page.goto(PLAYWRIGHT_BASE_URL + '/members');
 }
 
+// The billable rate field only commits a typed value when it loses focus (or on Enter).
+// Type the rate, move focus away and wait until the field holds the number, so that
+// "Update Member" never saves a stale rate.
+async function fillBillableRate(page: Page, rate: number) {
+    const input = page.getByRole('dialog').getByPlaceholder('Billable Rate');
+    await expect(input).toBeEnabled();
+    await input.fill(rate.toString());
+    await input.blur();
+    await expect(input).toHaveAttribute('aria-valuenow', rate.toString());
+}
+
 async function openInviteMemberModal(page: Page) {
     await Promise.all([
         page.getByRole('button', { name: 'Invite Member' }).click(),
@@ -82,29 +93,34 @@ test('test that organization billable rate can be updated with all existing time
     page,
 }) => {
     await goToMembersPage(page);
-    const newBillableRate = Math.round(Math.random() * 10000);
+    // Never 0: the form treats a rate of 0 as "no rate", which would skip the confirmation.
+    const newBillableRate = 1 + Math.floor(Math.random() * 9999);
     await page.getByRole('row').first().getByRole('button').click();
     await page.getByRole('menuitem').getByText('Edit').click();
-    await page.getByRole('combobox').last().click();
+    await expect(page.getByRole('heading', { name: 'Update Member' })).toBeVisible();
+    const billableRateSelect = page.getByRole('dialog').getByRole('combobox').last();
+    await billableRateSelect.click();
     await page.getByRole('option', { name: 'Custom Rate' }).click();
-    await page.getByPlaceholder('Billable Rate').fill(newBillableRate.toString());
+    await expect(billableRateSelect).toContainText('Custom Rate');
+    await fillBillableRate(page, newBillableRate);
     await page.getByRole('button', { name: 'Update Member' }).click();
+    await expect(page.getByRole('heading', { name: 'Update Member Billable Rate' })).toBeVisible();
 
     await Promise.all([
-        page.getByRole('button', { name: 'Yes, update existing time' }).click(),
         page.waitForRequest(
-            async (request) =>
+            (request) =>
                 request.url().includes('/members/') &&
                 request.method() === 'PUT' &&
                 request.postDataJSON().billable_rate === newBillableRate * 100
         ),
         page.waitForResponse(
             async (response) =>
-                response.url().includes('/organizations/') &&
+                response.url().includes('/members/') &&
                 response.request().method() === 'PUT' &&
                 response.status() === 200 &&
                 (await response.json()).data.billable_rate === newBillableRate * 100
         ),
+        page.getByRole('button', { name: 'Yes, update existing time' }).click(),
     ]);
 });
 
@@ -212,7 +228,7 @@ test('test that cancelling the billable rate confirmation dialog does not update
     await expect(page.getByRole('heading', { name: 'Update Member' })).toBeVisible();
 
     // Change the billable rate
-    await page.getByPlaceholder('Billable Rate').fill('200');
+    await fillBillableRate(page, 200);
 
     // Click Update Member — confirmation dialog should appear
     await page.getByRole('button', { name: 'Update Member' }).click();
@@ -522,7 +538,7 @@ test('test that member context menu edit updates the member billable rate', asyn
     await page.getByRole('option', { name: 'Custom Rate' }).click();
 
     // Set a custom billable rate
-    await page.getByPlaceholder('Billable Rate').fill('150');
+    await fillBillableRate(page, 150);
 
     // Click Update Member — confirmation dialog should appear
     await page.getByRole('button', { name: 'Update Member' }).click();
