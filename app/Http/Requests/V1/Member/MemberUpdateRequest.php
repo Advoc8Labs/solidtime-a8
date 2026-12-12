@@ -12,8 +12,10 @@ use App\Http\Requests\V1\BaseFormRequest;
 use App\Models\Member;
 use App\Models\Organization;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
+use Korridor\LaravelModelValidationRules\Rules\ExistsEloquent;
 
 /**
  * @property Organization $organization
@@ -119,6 +121,16 @@ class MemberUpdateRequest extends BaseFormRequest
                 'min:0',
                 'max:2147483647',
             ],
+            // A8: member who approves this member's time, a member of the same organization (not the member itself), null removes it
+            'approver_member_id' => [
+                'nullable',
+                'string',
+                ExistsEloquent::make(Member::class, null, function (Builder $builder): Builder {
+                    /** @var Builder<Member> $builder */
+                    return $builder->whereBelongsTo($this->organization, 'organization');
+                })->uuid(),
+                ...$this->notSelfRules(),
+            ],
             // Period of the contract cap (month, contract), required with a contract cap
             'contract_cap_period' => array_merge(
                 [
@@ -149,6 +161,18 @@ class MemberUpdateRequest extends BaseFormRequest
         }
 
         return $member->contract_cap_seconds !== null ? ['filled'] : ['prohibited'];
+    }
+
+    /**
+     * A member is not its own approver.
+     *
+     * @return array<string>
+     */
+    private function notSelfRules(): array
+    {
+        $member = $this->route('member');
+
+        return $member instanceof Member ? ['not_in:'.$member->getKey()] : [];
     }
 
     /**
@@ -243,6 +267,13 @@ class MemberUpdateRequest extends BaseFormRequest
         $input = $this->input('contract_cap_seconds');
 
         return $input !== null ? (int) $input : null;
+    }
+
+    public function getApproverMemberId(): ?string
+    {
+        $input = $this->input('approver_member_id');
+
+        return $input !== null ? (string) $input : null;
     }
 
     public function getContractCapPeriod(): ?ContractCapPeriod

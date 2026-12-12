@@ -216,6 +216,24 @@ class MemberService
                 'member_id' => $toMember->getKey(),
             ]);
 
+        // A8: people whose time $fromMember approves get $toMember as approver ($toMember never approves itself)
+        Member::query()
+            ->whereBelongsTo($organization, 'organization')
+            ->where('approver_member_id', '=', $fromMember->getKey())
+            ->whereKeyNot($toMember->getKey())
+            ->update(['approver_member_id' => $toMember->getKey()]);
+        // $toMember takes over the approver of $fromMember if it has none, and never keeps $fromMember as approver
+        $toMember->refresh();
+        if ($toMember->approver_member_id === $fromMember->getKey()) {
+            $toMember->approver_member_id = null;
+        }
+        if ($toMember->approver_member_id === null && $fromMember->approver_member_id !== $toMember->getKey()) {
+            $toMember->approver_member_id = $fromMember->approver_member_id;
+        }
+        if ($toMember->isDirty('approver_member_id')) {
+            $toMember->save();
+        }
+
         // Plan lines: they move to $toMember. If $toMember already has a line on the same project
         // (one line per person per project), the weeks are added to that line and the line of $fromMember is deleted.
         $this->moveAllocationsToDifferentMember($organization, $fromMember, $toMember);

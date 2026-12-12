@@ -179,7 +179,17 @@ class PlanTrackingEndpointTest extends ApiEndpointTestAbstract
             'actual_cost' => 50000,
             'margin' => 50000,
             'planned_margin' => 150000,
+            'planned_billable_to_date' => 200000,
+            'planned_cost_to_date' => 100000,
         ]);
+        // A8: 10 h actual against 20 h planned to date is 50% under the plan, outside the default ±10%
+        $response->assertJsonPath('data.variance', [
+            'percent' => -50,
+            'threshold' => 10,
+            'status' => 'under',
+            'flagged' => true,
+        ]);
+        $response->assertJsonPath('data.people.0.planned_billable_to_date', 200000);
     }
 
     public function test_tracking_hides_money_without_the_view_costs_permission(): void

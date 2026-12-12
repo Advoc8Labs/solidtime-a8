@@ -68,6 +68,8 @@ class MemberResource extends BaseResource
             'contract_cap_seconds' => $this->resource->contract_cap_seconds,
             /** Period of the contract cap (month, contract), null without a cap */
             'contract_cap_period' => $this->resource->contract_cap_period?->value,
+            /** A8: ID of the member (membership) who approves this member's time, null if none is set */
+            'approver_member_id' => $this->resource->approver_member_id,
         ];
         if ($this->showCostRate) {
             /** Cost rate in cents per hour, only included with the resourcing:view-costs permission */

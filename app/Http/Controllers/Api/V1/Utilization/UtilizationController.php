@@ -7,13 +7,18 @@ namespace App\Http\Controllers\Api\V1\Utilization;
 use App\Http\Controllers\Api\V1\Controller;
 use App\Http\Requests\V1\Utilization\UtilizationIndexRequest;
 use App\Http\Requests\V1\Utilization\UtilizationMemberShowRequest;
+use App\Http\Requests\V1\Utilization\UtilizationSummaryMemberRequest;
+use App\Http\Requests\V1\Utilization\UtilizationSummaryRequest;
 use App\Http\Resources\V1\Utilization\UtilizationMemberResource;
 use App\Http\Resources\V1\Utilization\UtilizationReportResource;
+use App\Http\Resources\V1\Utilization\UtilizationSummaryMemberResource;
+use App\Http\Resources\V1\Utilization\UtilizationSummaryResource;
 use App\Models\Member;
 use App\Models\Organization;
 use App\Service\Dto\Utilization\UtilizationFiltersDto;
 use App\Service\TimezoneService;
 use App\Service\Utilization\UtilizationService;
+use App\Service\Utilization\UtilizationSummaryService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
 
@@ -110,6 +115,94 @@ class UtilizationController extends Controller
         );
 
         return new UtilizationMemberResource($detail);
+    }
+
+    /**
+     * Get department utilization
+     *
+     * A8: one row per person for one month or quarter: capacity, billable, non-billable (including internal) and
+     * internal time, utilization against the target with the variance in points and a band (green at or above the
+     * target, amber up to utilization_amber_points under it, red further under), plus totals. Months after the
+     * current month do not count. Filter by department and employment type. Needs utilization:view:all, or
+     * utilization:view:own with member_id set to the current member. Money is only included with resourcing:view-costs.
+     *
+     * @throws AuthorizationException
+     *
+     * @operationId getUtilizationSummary
+     */
+    public function summary(
+        Organization $organization,
+        UtilizationSummaryRequest $request,
+        UtilizationSummaryService $summaryService,
+        TimezoneService $timezoneService,
+    ): UtilizationSummaryResource {
+        $memberId = $request->getMemberId();
+        if (! $this->hasPermission($organization, 'utilization:view:all')) {
+            $this->checkPermission($organization, 'utilization:view:own');
+            if ($memberId === null || $memberId !== $this->member($organization)->getKey()) {
+                throw new AuthorizationException;
+            }
+        }
+
+        $viewer = $this->member($organization);
+        $viewer->setRelation('user', $this->user());
+        $today = Carbon::now($timezoneService->getTimezoneFromUser($this->user()));
+        $period = $request->getPeriod() ?? $today->format('Y-m');
+
+        $summary = $summaryService->summary(
+            $organization,
+            $viewer,
+            $period,
+            new UtilizationFiltersDto(
+                department: $request->getDepartment(),
+                type: $request->getType(),
+                memberId: $memberId,
+                includePlaceholders: $request->getIncludePlaceholders(),
+            ),
+            $this->hasPermission($organization, 'resourcing:view-costs'),
+            $today,
+        );
+
+        return new UtilizationSummaryResource($summary);
+    }
+
+    /**
+     * Get hours by project of a member
+     *
+     * A8: the drill-down of the department utilization: planned (firm) and tracked billable, non-billable and internal
+     * time per project of one person for one month or quarter, time without a project as one row.
+     * Needs utilization:view:all, or utilization:view:own for the current member.
+     *
+     * @throws AuthorizationException
+     *
+     * @operationId getUtilizationSummaryMember
+     */
+    public function summaryMember(
+        Organization $organization,
+        Member $member,
+        UtilizationSummaryMemberRequest $request,
+        UtilizationSummaryService $summaryService,
+        TimezoneService $timezoneService,
+    ): UtilizationSummaryMemberResource {
+        if ($member->organization_id !== $organization->getKey()) {
+            throw new AuthorizationException('Member does not belong to organization');
+        }
+        if (! $this->hasPermission($organization, 'utilization:view:all')) {
+            $this->checkPermission($organization, 'utilization:view:own');
+            if ($member->getKey() !== $this->member($organization)->getKey()) {
+                throw new AuthorizationException;
+            }
+        }
+
+        $today = Carbon::now($timezoneService->getTimezoneFromUser($this->user()));
+        $period = $request->getPeriod() ?? $today->format('Y-m');
+
+        return new UtilizationSummaryMemberResource(
+            $member,
+            $period,
+            $summaryService->periodType($period),
+            $summaryService->memberProjects($organization, $member, $period, $today),
+        );
     }
 
     /**
