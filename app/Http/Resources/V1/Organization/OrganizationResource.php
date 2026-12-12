@@ -64,6 +64,8 @@ class OrganizationResource extends BaseResource
             'breaks_enabled' => $this->resource->breaks_enabled,
             /** Whether owners and admins get the weekly utilization email */
             'utilization_digest_enabled' => $this->resource->utilization_digest_enabled,
+            /** IANA timezone of organization-level scheduled jobs, like the weekly utilization email */
+            'timezone' => $this->resource->timezone,
             /** Currency code (ISO 4217) */
             'currency' => $this->resource->currency,
             /** @var string $currency_symbol Currency symbol */

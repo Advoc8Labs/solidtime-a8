@@ -1,0 +1,76 @@
+# A8: production deploys from the `production` branch only (Railway production services track it).
+# This workflow is the one way to move it: it fast-forwards `production` to a commit that is already on main
+# and whose CI is green. Staging deploys every push to main, so check the commit on staging first.
+name: Promote to production
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Commit on main to deploy (leave empty for the current head of main)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+  checks: read
+
+concurrency:
+  group: promote-production
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Add required reviewers to the "production" GitHub environment to make every promotion need an approval
+    environment: production
+
+    steps:
+      - name: "Checkout code"
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: "Resolve the commit"
+        id: commit
+        env:
+          INPUT_SHA: ${{ inputs.sha }}
+        run: |
+          git fetch origin main
+          sha="${INPUT_SHA:-$(git rev-parse origin/main)}"
+          sha="$(git rev-parse --verify "${sha}^{commit}")"
+          if ! git merge-base --is-ancestor "$sha" origin/main; then
+            echo "::error::$sha is not on main. Only commits on main can be promoted."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Promoting $(git log -1 --format='%h %s' "$sha")"
+
+      - name: "Check that CI passed on the commit"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          runs="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/check-runs?per_page=100" \
+            --jq '[.check_runs[] | select(.name != "promote")]')"
+          if [ "$(echo "$runs" | jq 'length')" -eq 0 ]; then
+            echo "::error::No CI runs found for $SHA."
+            exit 1
+          fi
+          pending="$(echo "$runs" | jq -r '.[] | select(.status != "completed") | .name')"
+          failed="$(echo "$runs" | jq -r '.[] | select(.status == "completed" and (.conclusion | IN("success", "skipped", "neutral") | not)) | "\(.name): \(.conclusion)"')"
+          if [ -n "$pending" ]; then
+            echo "::error::CI is still running on $SHA:"; echo "$pending"; exit 1
+          fi
+          if [ -n "$failed" ]; then
+            echo "::error::CI failed on $SHA:"; echo "$failed"; exit 1
+          fi
+
+      - name: "Fast-forward production"
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          # Not a force push: git refuses unless production is an ancestor of the commit, so this can't roll back
+          # or rewrite production. To roll back, use "Rollback" on the deployment in Railway.
+          git push origin "${SHA}:refs/heads/production"
+          echo "production is now at ${SHA}" >> "$GITHUB_STEP_SUMMARY"

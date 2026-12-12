@@ -105,7 +105,8 @@ jobs:
           retention-days: 7
 
   merge-reports:
-    if: always()
+    # Skip when the run was cancelled (a newer push supersedes it): there are no blob reports to merge
+    if: ${{ !cancelled() }}
     needs: [test]
     runs-on: ubuntu-latest
     steps:
