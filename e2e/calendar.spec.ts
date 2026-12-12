@@ -327,7 +327,8 @@ test('test that deleting time entry from calendar modal works', async ({ page, c
     ]);
 
     // Verify the event is removed from the calendar
-    await expect(page.locator('.fc-event').filter({ hasText: description })).not.toBeVisible();
+    // toHaveCount(0) checks every segment: an entry that spans midnight has two.
+    await expect(page.locator('.fc-event').filter({ hasText: description })).toHaveCount(0);
 });
 
 // =============================================
@@ -402,7 +403,8 @@ test('test that context menu delete removes the time entry', async ({ page, ctx 
         page.getByRole('menuitem', { name: 'Delete' }).click(),
     ]);
 
-    await expect(page.locator('.fc-event').filter({ hasText: description })).not.toBeVisible();
+    // toHaveCount(0) checks every segment: an entry that spans midnight has two.
+    await expect(page.locator('.fc-event').filter({ hasText: description })).toHaveCount(0);
 });
 
 test('test that context menu split divides time entry into two', async ({ page, ctx }) => {
@@ -505,7 +507,8 @@ test('test that context menu discard on running entry deletes it', async ({ page
         page.getByRole('menuitem', { name: 'Discard' }).click(),
     ]);
 
-    await expect(page.locator('.fc-event').filter({ hasText: description })).not.toBeVisible();
+    // toHaveCount(0) checks every segment: an entry that spans midnight has two.
+    await expect(page.locator('.fc-event').filter({ hasText: description })).toHaveCount(0);
 });
 
 // =============================================
