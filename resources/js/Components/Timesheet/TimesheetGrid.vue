@@ -16,8 +16,10 @@ import type {
     Project,
     Tag,
     Task,
+    TimesheetDay,
 } from '@/packages/api/src';
 import type { TimesheetRow as TimesheetRowType, TimesheetRowKey } from '@/utils/useTimesheetGrid';
+import TimesheetDayStatusBadge from '@/Components/Timesheet/TimesheetDayStatusBadge.vue';
 import type { CellSaveStatus } from '@/utils/timesheet/useTimesheetCellMutations';
 
 const organization = inject<ComputedRef<Organization>>('organization');
@@ -45,6 +47,9 @@ defineProps<{
     cellStatuses: Record<string, CellSaveStatus>;
     cellPendingSeconds: Record<string, number>;
     misplacedBreakDates?: Set<string>;
+    // Fork: approval status per date and the dates whose cells are locked
+    timesheetDays?: Record<string, TimesheetDay>;
+    lockedDays?: Record<string, string>;
 }>();
 
 const emit = defineEmits<{
@@ -109,6 +114,10 @@ const emit = defineEmits<{
                             </DropdownMenuContent>
                         </DropdownMenu>
                     </div>
+                    <TimesheetDayStatusBadge
+                        v-if="timesheetDays?.[day]"
+                        :day="timesheetDays[day]"
+                        class="mt-0.5" />
                 </div>
                 <div
                     class="bg-background dark:bg-secondary pl-3 pr-3 py-1 text-right text-xs text-text-tertiary">
@@ -136,6 +145,7 @@ const emit = defineEmits<{
                     :format-duration="formatDuration"
                     :cell-statuses="cellStatuses"
                     :cell-pending-seconds="cellPendingSeconds"
+                    :locked-days="lockedDays"
                     @remove-row="$emit('remove-row', $event)"
                     @cell-update="
                         (dayIndex, seconds) => $emit('cell-update', row, dayIndex, seconds)

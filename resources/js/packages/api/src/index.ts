@@ -199,6 +199,8 @@ export type TeamPerson = ResourcingTeamResponse['data'][0];
 export type TeamWeek = TeamPerson['weeks'][string];
 export type TeamProject = TeamWeek['projects'][0];
 export type TeamUnassignedRole = ResourcingTeamResponse['unassigned_roles'][0];
+export type ProjectShortcutsResponse = ZodiosResponseByAlias<SolidTimeApi, 'getProjectShortcuts'>;
+export type ProjectShortcuts = ProjectShortcutsResponse['data'];
 export type UtilizationReportResponse = ZodiosResponseByAlias<SolidTimeApi, 'getUtilizationReport'>;
 export type UtilizationReportQuery = ZodiosQueryParamsByAlias<SolidTimeApi, 'getUtilizationReport'>;
 export type UtilizationReport = UtilizationReportResponse['data'];
@@ -240,6 +242,22 @@ export type User = ZodiosResponseByAlias<SolidTimeApi, 'getMe'>['data'];
 export type UpdateUserBody = ZodiosBodyByAlias<SolidTimeApi, 'updateUser'>;
 export type DeleteUserBody = ZodiosBodyByAlias<SolidTimeApi, 'deleteUser'>;
 export type DeleteOrganizationBody = ZodiosBodyByAlias<SolidTimeApi, 'deleteOrganization'>;
+
+// Fork: timesheet approvals and the notification bell
+export type MyTimesheet = ZodiosResponseByAlias<SolidTimeApi, 'getMyTimesheetDays'>['data'];
+export type TimesheetDay = MyTimesheet['days'][0];
+export type TimesheetDayStatus = TimesheetDay['status'];
+export type TimesheetSummary = ZodiosResponseByAlias<SolidTimeApi, 'getMyTimesheetSummary'>['data'];
+export type TimesheetReviewEntry = ZodiosResponseByAlias<
+    SolidTimeApi,
+    'getTimesheetApprovalEntries'
+>['data'][0];
+export type TimesheetApprovalsQuery = ZodiosQueryParamsByAlias<
+    SolidTimeApi,
+    'getTimesheetApprovals'
+>;
+export type NotificationList = ZodiosResponseByAlias<SolidTimeApi, 'getMyNotifications'>['data'];
+export type AppNotification = NotificationList['notifications'][0];
 
 const api: ReturnType<typeof createApiClient> = createApiClient('/api', { validate: 'none' });
 

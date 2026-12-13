@@ -11,27 +11,22 @@ import type {
     Task,
     TimeEntry,
 } from '@/packages/api/src';
-import type { PlannedProjectHint } from '@/packages/ui/src/TimeTracker/types';
 
 const currentTimeEntry = defineModel<TimeEntry>('currentTimeEntry', { required: true });
 
-const props = withDefaults(
-    defineProps<{
-        projects: Project[];
-        tasks: Task[];
-        tags: Tag[];
-        clients: Client[];
-        createTag: (name: string) => Promise<Tag | undefined>;
-        createProject: (project: CreateProjectBody) => Promise<Project | undefined>;
-        createClient: (client: CreateClientBody) => Promise<Client | undefined>;
-        currency: string;
-        organizationBillableRate: number | null;
-        enableEstimatedTime: boolean;
-        canCreateProject: boolean;
-        plannedProjects?: PlannedProjectHint[];
-    }>(),
-    { plannedProjects: () => [] }
-);
+const props = defineProps<{
+    projects: Project[];
+    tasks: Task[];
+    tags: Tag[];
+    clients: Client[];
+    createTag: (name: string) => Promise<Tag | undefined>;
+    createProject: (project: CreateProjectBody) => Promise<Project | undefined>;
+    createClient: (client: CreateClientBody) => Promise<Client | undefined>;
+    currency: string;
+    organizationBillableRate: number | null;
+    enableEstimatedTime: boolean;
+    canCreateProject: boolean;
+}>();
 
 const emit = defineEmits<{ updateTimeEntry: [] }>();
 
@@ -60,7 +55,6 @@ function updateProject() {
             :projects="projects"
             :tasks="tasks"
             :enable-estimated-time="enableEstimatedTime"
-            :planned-projects="plannedProjects"
             @changed="updateProject"></TimeTrackerProjectTaskDropdown>
     </div>
     <div class="flex items-center space-x-0 @4xl:space-x-2 px-2 @4xl:px-4 shrink-0">
