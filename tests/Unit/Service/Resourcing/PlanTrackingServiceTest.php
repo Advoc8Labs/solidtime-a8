@@ -604,8 +604,17 @@ class PlanTrackingServiceTest extends TestCaseWithDatabase
             'actual_cost' => 20000,
             'margin' => 28000,
             'planned_margin' => 70000,
+            'planned_billable_to_date' => 120000,
+            'planned_cost_to_date' => 50000,
         ], $withCosts->money);
-        $this->assertSame(['planned_billable' => 120000, 'actual_billable' => 48000, 'planned_cost' => 50000, 'actual_cost' => 20000], $withCosts->people[0]['money']);
+        $this->assertSame([
+            'planned_billable' => 120000,
+            'actual_billable' => 48000,
+            'planned_cost' => 50000,
+            'actual_cost' => 20000,
+            'planned_billable_to_date' => 120000,
+            'planned_cost_to_date' => 50000,
+        ], $withCosts->people[0]['money']);
         $this->assertNull($withoutCosts->money);
         $this->assertNull($withoutCosts->people[0]['money']);
     }

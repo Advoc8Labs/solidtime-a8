@@ -47,6 +47,28 @@ async function openContextMenu(page: Page, description: string) {
     await expect(page.getByRole('menu')).toBeVisible();
 }
 
+function dateStr(d: Date): string {
+    return d.toISOString().split('T')[0];
+}
+
+/**
+ * Returns two consecutive days that are both columns of the visible week: today and
+ * tomorrow, or yesterday and today when today is the last day of the week (Sunday for
+ * a Monday week start), so cross-day tests run on every day of the week.
+ */
+async function getVisibleDayPair(page: Page): Promise<{ first: Date; second: Date }> {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    await expect(page.locator(`.fc-timegrid-col[data-date="${dateStr(today)}"]`)).toHaveCount(1);
+    const tomorrowVisible =
+        (await page.locator(`.fc-timegrid-col[data-date="${dateStr(tomorrow)}"]`).count()) > 0;
+    return tomorrowVisible
+        ? { first: today, second: tomorrow }
+        : { first: yesterday, second: today };
+}
+
 function todayAt(hour: number, minute: number = 0): string {
     const now = new Date();
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute, 0, 0);
@@ -1754,27 +1776,15 @@ test.describe('Click-Drag Selection to Create', () => {
     test('drag-to-create spanning two days opens create modal with correct cross-day times', async ({
         page,
     }) => {
-        const now = new Date();
-        const dayOfWeek = now.getDay();
-        // Need today and tomorrow both visible: tomorrow is in the next week on Sunday
-        // (Monday week start) and on Saturday (Sunday week start)
-        test.skip(
-            dayOfWeek === 0 || dayOfWeek === 6,
-            'Skipping at the end of the week — tomorrow not visible in week view'
-        );
-
         await goToCalendar(page);
         await expect(page.locator('.fc')).toBeVisible();
         // Use mid-day times so both start and end slots are visible in the viewport
         await scrollCalendarToTime(page, '10:00:00');
 
-        // Find today's and tomorrow's columns
-        const todayStr = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-            .toISOString()
-            .split('T')[0];
-        const tomorrowStr = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
-            .toISOString()
-            .split('T')[0];
+        // Two consecutive visible days (today and tomorrow, or yesterday and today at week end)
+        const { first, second } = await getVisibleDayPair(page);
+        const todayStr = dateStr(first);
+        const tomorrowStr = dateStr(second);
 
         const todayCol = page.locator(`.fc-timegrid-col[data-date="${todayStr}"]`);
         const tomorrowCol = page.locator(`.fc-timegrid-col[data-date="${tomorrowStr}"]`);
@@ -1980,18 +1990,15 @@ test.describe('Multi-Day Events', () => {
         page,
         ctx,
     }) => {
-        const now = new Date();
-        const dayOfWeek = now.getDay();
-        // Need today and tomorrow both visible: tomorrow is in the next week on Sunday
-        // (Monday week start) and on Saturday (Sunday week start)
-        test.skip(
-            dayOfWeek === 0 || dayOfWeek === 6,
-            'Skipping at the end of the week — multi-day would span to next week'
-        );
+        // Two consecutive visible days (today and tomorrow, or yesterday and today at week end)
+        await goToCalendar(page);
+        const { first, second } = await getVisibleDayPair(page);
 
-        // Create entry: today 22:00 → tomorrow 02:00 (4 hours, spanning 2 days)
-        const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 22, 0, 0);
-        const endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 2, 0, 0);
+        // Create entry: first day 22:00 → second day 02:00 (4 hours, spanning 2 days)
+        const startDate = new Date(first);
+        startDate.setHours(22, 0, 0, 0);
+        const endDate = new Date(second);
+        endDate.setHours(2, 0, 0, 0);
         const start = startDate.toISOString().replace(/\.\d{3}Z$/, 'Z');
         const end = endDate.toISOString().replace(/\.\d{3}Z$/, 'Z');
 
@@ -2003,10 +2010,8 @@ test.describe('Multi-Day Events', () => {
         await goToCalendar(page);
         await scrollCalendarToTime(page, '00:00:00');
 
-        // Find the clipped segment on tomorrow's column (00:00-02:00)
-        const tomorrowStr = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
-            .toISOString()
-            .split('T')[0];
+        // Find the clipped segment on the second day's column (00:00-02:00)
+        const tomorrowStr = dateStr(second);
         const tomorrowCol = page.locator(`.fc-timegrid-col[data-date="${tomorrowStr}"]`);
         const event = tomorrowCol.locator('.fc-event').filter({ hasText: 'Multi day drag test' });
         await expect(event).toBeVisible({ timeout: 10000 });
@@ -2043,29 +2048,23 @@ test.describe('Multi-Day Events', () => {
         // Duration must be preserved (4 hours)
         expect(Math.abs(newDurationMs - origDurationMs)).toBeLessThan(60000);
 
-        // The start should still be on today (not jumped to tomorrow)
-        const todayStr = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-            .toISOString()
-            .split('T')[0];
-        expect(newStart.toISOString().split('T')[0]).toBe(todayStr);
+        // The start should still be on the first day (not jumped to the second)
+        expect(dateStr(newStart)).toBe(dateStr(first));
     });
 
     test('dragging clipped segment of multi-day event upward shifts event earlier', async ({
         page,
         ctx,
     }) => {
-        const now = new Date();
-        const dayOfWeek = now.getDay();
-        // Need today and tomorrow both visible: tomorrow is in the next week on Sunday
-        // (Monday week start) and on Saturday (Sunday week start)
-        test.skip(
-            dayOfWeek === 0 || dayOfWeek === 6,
-            'Skipping at the end of the week — multi-day would span to next week'
-        );
+        // Two consecutive visible days (today and tomorrow, or yesterday and today at week end)
+        await goToCalendar(page);
+        const { first, second } = await getVisibleDayPair(page);
 
-        // Create entry: today 22:00 → tomorrow 02:00 (4 hours, spanning 2 days)
-        const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 22, 0, 0);
-        const endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 2, 0, 0);
+        // Create entry: first day 22:00 → second day 02:00 (4 hours, spanning 2 days)
+        const startDate = new Date(first);
+        startDate.setHours(22, 0, 0, 0);
+        const endDate = new Date(second);
+        endDate.setHours(2, 0, 0, 0);
         const start = startDate.toISOString().replace(/\.\d{3}Z$/, 'Z');
         const end = endDate.toISOString().replace(/\.\d{3}Z$/, 'Z');
 
@@ -2077,10 +2076,8 @@ test.describe('Multi-Day Events', () => {
         await goToCalendar(page);
         await scrollCalendarToTime(page, '00:00:00');
 
-        // Find the clipped segment on tomorrow's column (00:00-02:00)
-        const tomorrowStr = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
-            .toISOString()
-            .split('T')[0];
+        // Find the clipped segment on the second day's column (00:00-02:00)
+        const tomorrowStr = dateStr(second);
         const tomorrowCol = page.locator(`.fc-timegrid-col[data-date="${tomorrowStr}"]`);
         const event = tomorrowCol
             .locator('.fc-event')

@@ -59,6 +59,18 @@ class OrganizationUpdateRequest extends BaseFormRequest
             'utilization_digest_enabled' => [
                 'boolean',
             ],
+            // A8: plan vs actual, flag projects more than this many percent over or under the plan (1 to 100)
+            'plan_variance_threshold' => [
+                'integer',
+                'min:1',
+                'max:100',
+            ],
+            // A8: utilization colors, amber up to this many points under the target, red further under (0 to 100)
+            'utilization_amber_points' => [
+                'integer',
+                'min:0',
+                'max:100',
+            ],
             // A8: IANA timezone of organization-level scheduled jobs, like the weekly utilization email
             'timezone' => [
                 'string',
@@ -147,6 +159,16 @@ class OrganizationUpdateRequest extends BaseFormRequest
     public function getUtilizationDigestEnabled(): ?bool
     {
         return $this->has('utilization_digest_enabled') ? $this->boolean('utilization_digest_enabled') : null;
+    }
+
+    public function getPlanVarianceThreshold(): ?int
+    {
+        return $this->has('plan_variance_threshold') ? $this->integer('plan_variance_threshold') : null;
+    }
+
+    public function getUtilizationAmberPoints(): ?int
+    {
+        return $this->has('utilization_amber_points') ? $this->integer('utilization_amber_points') : null;
     }
 
     public function getTimezone(): ?string

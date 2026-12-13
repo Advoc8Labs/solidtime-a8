@@ -180,3 +180,8 @@ export function canViewAllUtilization() {
 export function canUseTimeSuggestions() {
     return currentUserHasPermission('time-suggestions:use');
 }
+
+// A8: plan vs actual report (owner, admin, manager)
+export function canViewPlanVsActual() {
+    return currentUserHasPermission('plan-vs-actual:view');
+}

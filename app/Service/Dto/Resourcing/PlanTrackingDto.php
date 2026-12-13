@@ -44,6 +44,8 @@ use App\Models\PlanVersion;
  *     actual_billable: int,
  *     planned_cost: int,
  *     actual_cost: int,
+ *     planned_billable_to_date: int,
+ *     planned_cost_to_date: int,
  * }
  * @phpstan-type TrackingPerson array{
  *     allocation_id: string|null,
@@ -64,6 +66,8 @@ use App\Models\PlanVersion;
  *     actual_cost: int,
  *     margin: int,
  *     planned_margin: int,
+ *     planned_billable_to_date: int,
+ *     planned_cost_to_date: int,
  * }
  */
 readonly class PlanTrackingDto

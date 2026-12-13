@@ -164,6 +164,8 @@ describe('kpiCards', () => {
             actual_billable: 20000,
             planned_cost: 50000,
             actual_cost: 9000,
+            planned_billable_to_date: 0,
+            planned_cost_to_date: 0,
             margin: 11000,
             planned_margin: 50000,
         });

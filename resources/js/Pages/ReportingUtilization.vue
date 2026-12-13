@@ -23,6 +23,7 @@ import { useShowMoneySetting } from '@/Components/Common/Resourcing/useShowMoney
 import { employmentTypeOptions } from '@/Components/Common/Resourcing/memberResourcingForm';
 import { departmentsOf } from '@/Components/Common/Resourcing/teamView';
 import {
+    AMBER_POINTS,
     TONE_TEXT_CLASS,
     addMonths,
     buildUtilizationQuery,
@@ -151,12 +152,16 @@ const kpiMonthValue = computed({
         pickedKpiMonth.value = value;
     },
 });
+// Money and the amber band of the organization
+const { organization } = useOrganizationQuery(getCurrentOrganizationId()!);
+const amberPoints = computed(() => organization.value?.utilization_amber_points ?? AMBER_POINTS);
+
 const kpis = computed(() =>
-    report.value && kpiMonth.value ? utilizationKpis(report.value, kpiMonth.value) : null
+    report.value && kpiMonth.value
+        ? utilizationKpis(report.value, kpiMonth.value, amberPoints.value)
+        : null
 );
 
-// Money
-const { organization } = useOrganizationQuery(getCurrentOrganizationId()!);
 const showMoneySetting = useShowMoneySetting();
 const kpiMoney = computed(() =>
     report.value && kpiMonth.value ? (report.value.totals[kpiMonth.value]?.money ?? null) : null
@@ -422,6 +427,7 @@ const highlighted = computed(() => (panelOpen.value ? selected.value : null));
                 :months="visibleMonths"
                 :loading="isLoading"
                 :selected="highlighted"
+                :amber-points="amberPoints"
                 @select="openCell" />
 
             <div class="text-xs text-text-tertiary flex flex-wrap gap-x-3 gap-y-1">
@@ -431,8 +437,8 @@ const highlighted = computed(() => (panelOpen.value ? selected.value : null));
                     above target</span
                 >
                 <span
-                    ><span class="inline-block size-2.5 rounded-sm bg-amber-500/40"></span> up to 10
-                    points under</span
+                    ><span class="inline-block size-2.5 rounded-sm bg-amber-500/40"></span> up to
+                    {{ amberPoints }} points under</span
                 >
                 <span
                     ><span class="inline-block size-2.5 rounded-sm bg-red-500/40"></span> further
@@ -450,6 +456,7 @@ const highlighted = computed(() => (panelOpen.value ? selected.value : null));
             :member-id="selected?.memberId ?? null"
             :month="selected?.month ?? null"
             :show-money="showMoney"
-            :format-money="formatMoney" />
+            :format-money="formatMoney"
+            :amber-points="amberPoints" />
     </AppLayout>
 </template>

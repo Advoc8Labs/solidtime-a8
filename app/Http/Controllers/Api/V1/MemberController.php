@@ -17,6 +17,7 @@ use App\Exceptions\Api\OrganizationNeedsAtLeastOneOwner;
 use App\Exceptions\Api\ThisPlaceholderCanNotBeInvitedUseTheMergeToolInsteadException;
 use App\Exceptions\Api\UserIsAlreadyMemberOfOrganizationApiException;
 use App\Exceptions\Api\UserNotPlaceholderApiException;
+use App\Http\Requests\V1\Member\MemberBulkUpdateRequest;
 use App\Http\Requests\V1\Member\MemberDestroyRequest;
 use App\Http\Requests\V1\Member\MemberIndexRequest;
 use App\Http\Requests\V1\Member\MemberMergeIntoRequest;
@@ -28,6 +29,7 @@ use App\Models\Organization;
 use App\Service\BillableRateService;
 use App\Service\InvitationService;
 use App\Service\MemberService;
+use App\Service\MemberSettingsService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -105,6 +107,41 @@ class MemberController extends Controller
         }
 
         return new MemberResource($member, $canViewCosts);
+    }
+
+    /**
+     * Update many members
+     *
+     * A8: sets employment_type, department, weekly_capacity, utilization_target, billable_rate, cost_rate and
+     * timesheet_approver_member_id of up to 500 members at once. Each item names a member and only the fields to change; all
+     * items are saved or none. Needs members:bulk-update; setting a cost rate also needs resourcing:view-costs.
+     * A billable rate is ignored if the organization cannot use billable rates; a changed billable rate also updates
+     * the billable rate of the member's time entries. Returns the updated members.
+     *
+     * @throws AuthorizationException
+     *
+     * @operationId updateMultipleMembers
+     */
+    public function updateMultiple(Organization $organization, MemberBulkUpdateRequest $request, MemberSettingsService $settingsService): MemberCollection
+    {
+        $this->checkPermission($organization, 'members:bulk-update');
+        $canViewCosts = $this->hasPermission($organization, 'resourcing:view-costs');
+        if ($request->hasCostRate() && ! $canViewCosts) {
+            throw new AuthorizationException('You do not have permission to set the cost rate.');
+        }
+
+        $changes = $request->getChanges($this->canUseBillableRates($organization));
+        $members = Member::query()
+            ->whereBelongsTo($organization, 'organization')
+            ->whereIn('id', array_keys($changes))
+            ->with(['user'])
+            ->orderBy('created_at', 'desc')
+            ->orderBy('id')
+            ->get();
+
+        $settingsService->applyMany($members, $changes);
+
+        return new MemberCollection($members, $canViewCosts);
     }
 
     /**

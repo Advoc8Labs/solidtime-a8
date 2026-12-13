@@ -64,6 +64,10 @@ class OrganizationResource extends BaseResource
             'breaks_enabled' => $this->resource->breaks_enabled,
             /** Whether owners and admins get the weekly utilization email */
             'utilization_digest_enabled' => $this->resource->utilization_digest_enabled,
+            /** A8: plan vs actual, projects more than this many percent over or under the plan are flagged */
+            'plan_variance_threshold' => $this->resource->plan_variance_threshold,
+            /** A8: utilization colors, amber up to this many points under the target, red further under */
+            'utilization_amber_points' => $this->resource->utilization_amber_points,
             /** IANA timezone of organization-level scheduled jobs, like the weekly utilization email */
             'timezone' => $this->resource->timezone,
             /** Currency code (ISO 4217) */

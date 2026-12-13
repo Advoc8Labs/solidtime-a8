@@ -11,6 +11,7 @@ import OrganizationTimeEntrySettings from '@/Pages/Teams/Partials/OrganizationTi
 import OrganizationTrial from '@/Pages/Teams/Partials/OrganizationTrial.vue';
 import OrganizationHolidays from '@/Pages/Teams/Partials/OrganizationHolidays.vue';
 import OrganizationUtilizationTargets from '@/Pages/Teams/Partials/OrganizationUtilizationTargets.vue';
+import OrganizationReportThresholds from '@/Pages/Teams/Partials/OrganizationReportThresholds.vue';
 import { isBillingActivated, isInTrial } from '@/utils/billing';
 import { canManageBilling, canUpdateOrganization } from '@/utils/permissions';
 import { computed, onMounted, ref } from 'vue';
@@ -69,6 +70,11 @@ onMounted(async () => {
                     <!-- Read-only without organizations:update -->
                     <SectionBorder />
                     <OrganizationUtilizationTargets />
+
+                    <template v-if="canUpdateOrganization()">
+                        <SectionBorder />
+                        <OrganizationReportThresholds />
+                    </template>
 
                     <template v-if="isBillingActivated() && isInTrial() && canManageBilling()">
                         <SectionBorder />

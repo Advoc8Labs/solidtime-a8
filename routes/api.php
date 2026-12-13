@@ -26,6 +26,7 @@ use App\Http\Controllers\Api\V1\Resourcing\PlanController;
 use App\Http\Controllers\Api\V1\Resourcing\PlanImportController;
 use App\Http\Controllers\Api\V1\Resourcing\PlanTrackingController;
 use App\Http\Controllers\Api\V1\Resourcing\PlanVersionController;
+use App\Http\Controllers\Api\V1\Resourcing\PlanVsActualController;
 use App\Http\Controllers\Api\V1\Resourcing\TeamController;
 use App\Http\Controllers\Api\V1\TagController;
 use App\Http\Controllers\Api\V1\TaskController;
@@ -70,6 +71,8 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
         Route::name('members.')->prefix('/organizations/{organization}')->group(static function (): void {
             Route::get('/members', [MemberController::class, 'index'])->name('index');
             Route::put('/members/{member}', [MemberController::class, 'update'])->name('update');
+            // A8: settings of many members at once
+            Route::patch('/members', [MemberController::class, 'updateMultiple'])->name('update-multiple')->middleware('check-organization-blocked');
             Route::delete('/members/{member}', [MemberController::class, 'destroy'])->name('destroy');
             Route::post('/members/{member}/invite-placeholder', [MemberController::class, 'invitePlaceholder'])->name('invite-placeholder');
             Route::post('/members/{member}/make-placeholder', [MemberController::class, 'makePlaceholder'])->name('make-placeholder');
@@ -199,6 +202,8 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::post('/projects/{project}/plan/import', [PlanImportController::class, 'commit'])->name('plan.import')->middleware('check-organization-blocked');
             Route::post('/projects/{project}/plan/copy-from/{source}', [PlanImportController::class, 'copy'])->name('plan.copy-from')->middleware('check-organization-blocked');
             Route::get('/resourcing/team', [TeamController::class, 'index'])->name('team.index');
+            // A8: plan vs actual over all projects
+            Route::get('/resourcing/plan-vs-actual', [PlanVsActualController::class, 'index'])->name('plan-vs-actual');
             Route::get('/resourcing/me', [MyPlanController::class, 'show'])->name('me');
         });
 
@@ -215,6 +220,9 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
         Route::name('utilization.')->prefix('/organizations/{organization}')->group(static function (): void {
             Route::get('/utilization', [UtilizationController::class, 'index'])->name('index');
             Route::get('/utilization/members/{member}', [UtilizationController::class, 'showMember'])->name('members.show');
+            // A8: department utilization for one month or quarter
+            Route::get('/utilization/summary', [UtilizationController::class, 'summary'])->name('summary');
+            Route::get('/utilization/summary/members/{member}', [UtilizationController::class, 'summaryMember'])->name('summary.members.show');
         });
 
         // Chart routes

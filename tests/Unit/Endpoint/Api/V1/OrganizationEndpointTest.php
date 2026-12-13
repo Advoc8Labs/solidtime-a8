@@ -847,4 +847,67 @@ class OrganizationEndpointTest extends ApiEndpointTestAbstract
             'id' => $data->organization->getKey(),
         ]);
     }
+
+    public function test_update_endpoint_can_update_the_report_thresholds(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'organizations:update',
+        ]);
+        $this->assertBillableRateServiceIsUnused();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.organizations.update', [$data->organization->getKey()]), [
+            'plan_variance_threshold' => 15,
+            'utilization_amber_points' => 5,
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $response->assertJsonPath('data.plan_variance_threshold', 15);
+        $response->assertJsonPath('data.utilization_amber_points', 5);
+        $organization = $data->organization->refresh();
+        $this->assertSame(15, $organization->plan_variance_threshold);
+        $this->assertSame(5, $organization->utilization_amber_points);
+    }
+
+    public function test_update_endpoint_keeps_the_report_thresholds_if_they_are_not_part_of_the_request(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'organizations:update',
+        ]);
+        $this->assertBillableRateServiceIsUnused();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.organizations.update', [$data->organization->getKey()]), [
+            'name' => 'Renamed',
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $response->assertJsonPath('data.plan_variance_threshold', Organization::DEFAULT_PLAN_VARIANCE_THRESHOLD);
+        $response->assertJsonPath('data.utilization_amber_points', Organization::DEFAULT_UTILIZATION_AMBER_POINTS);
+    }
+
+    public function test_update_endpoint_fails_if_the_report_thresholds_are_out_of_range(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'organizations:update',
+        ]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.organizations.update', [$data->organization->getKey()]), [
+            'plan_variance_threshold' => 0,
+            'utilization_amber_points' => 101,
+        ]);
+
+        // Assert
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['plan_variance_threshold', 'utilization_amber_points']);
+    }
 }

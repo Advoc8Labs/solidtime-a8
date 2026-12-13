@@ -125,6 +125,19 @@ export function parseTargetPercent(input: number | string | null | undefined): n
     return Math.min(Math.max(Math.round(value), 0), MAX_UTILIZATION_TARGET);
 }
 
+/** A8: a whole-number threshold between min and max (report thresholds), null when empty or out of range. */
+export function parseThreshold(
+    input: number | string | null | undefined,
+    min: number,
+    max: number
+): number | null {
+    const value = parseNumber(input);
+    if (value === null || !Number.isInteger(value) || value < min || value > max) {
+        return null;
+    }
+    return value;
+}
+
 /** Contract cap hours to seconds, rounded to whole minutes. Empty means no cap (null). */
 export function capHoursToSeconds(input: number | string | null | undefined): number | null {
     const value = parseNumber(input);

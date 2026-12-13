@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
-import { canViewAllUtilization, canViewOwnUtilization, canViewReport } from '@/utils/permissions';
+import {
+    canViewAllUtilization,
+    canViewOwnUtilization,
+    canViewPlanVsActual,
+    canViewReport,
+} from '@/utils/permissions';
 import { computed } from 'vue';
 import { TabBar, TabBarItem } from '@/packages/ui/src';
 
 const props = defineProps<{
-    active: 'reporting' | 'detailed' | 'shared' | 'utilization';
+    active: 'reporting' | 'detailed' | 'shared' | 'utilization' | 'departments' | 'plan-vs-actual';
 }>();
 
 const showSharedReports = computed(() => canViewReport());
@@ -28,6 +33,18 @@ const tabs = computed(() => {
             value: 'utilization',
             label: 'Utilization',
             href: route('reporting.utilization'),
+        });
+        items.push({
+            value: 'departments',
+            label: 'Departments',
+            href: route('reporting.departments'),
+        });
+    }
+    if (canViewPlanVsActual()) {
+        items.push({
+            value: 'plan-vs-actual',
+            label: 'Plan vs actual',
+            href: route('reporting.plan-vs-actual'),
         });
     }
     return items;
