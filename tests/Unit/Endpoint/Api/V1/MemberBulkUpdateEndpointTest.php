@@ -9,6 +9,7 @@ use App\Enums\Role;
 use App\Http\Controllers\Api\V1\MemberController;
 use App\Models\Member;
 use App\Models\Organization;
+use App\Models\User;
 use App\Service\BillableRateService;
 use App\Service\BillingContract;
 use App\Service\MemberSettingsService;
@@ -57,7 +58,7 @@ class MemberBulkUpdateEndpointTest extends ApiEndpointTestAbstract
                     'weekly_capacity' => 32 * 3600,
                     'utilization_target' => 75,
                     'cost_rate' => 4500,
-                    'approver_member_id' => $data->member->getKey(),
+                    'timesheet_approver_member_id' => $data->member->getKey(),
                 ],
                 [
                     'id' => $second->getKey(),
@@ -75,7 +76,7 @@ class MemberBulkUpdateEndpointTest extends ApiEndpointTestAbstract
         $this->assertSame(32 * 3600, $first->weekly_capacity);
         $this->assertSame(75, $first->utilization_target);
         $this->assertSame(4500, $first->cost_rate);
-        $this->assertSame($data->member->getKey(), $first->approver_member_id);
+        $this->assertSame($data->member->getKey(), $first->timesheet_approver_member_id);
         $second->refresh();
         $this->assertNull($second->department);
     }
@@ -135,13 +136,13 @@ class MemberBulkUpdateEndpointTest extends ApiEndpointTestAbstract
 
         // Act
         $response = $this->patchJson(route('api.v1.members.update-multiple', [$data->organization->getKey()]), [
-            'members' => [['id' => $member->getKey(), 'approver_member_id' => $member->getKey()]],
+            'members' => [['id' => $member->getKey(), 'timesheet_approver_member_id' => $member->getKey()]],
         ]);
 
         // Assert
         $response->assertUnprocessable();
-        $response->assertJsonValidationErrors(['members.0.approver_member_id']);
-        $this->assertNull($member->refresh()->approver_member_id);
+        $response->assertJsonValidationErrors(['members.0.timesheet_approver_member_id']);
+        $this->assertNull($member->refresh()->timesheet_approver_member_id);
     }
 
     public function test_members_and_approvers_of_other_organizations_are_rejected(): void
@@ -156,16 +157,35 @@ class MemberBulkUpdateEndpointTest extends ApiEndpointTestAbstract
         // Act
         $response = $this->patchJson(route('api.v1.members.update-multiple', [$data->organization->getKey()]), [
             'members' => [
-                ['id' => $member->getKey(), 'approver_member_id' => $foreign->getKey()],
+                ['id' => $member->getKey(), 'timesheet_approver_member_id' => $foreign->getKey()],
                 ['id' => $foreign->getKey(), 'department' => 'Hijacked'],
             ],
         ]);
 
         // Assert
         $response->assertUnprocessable();
-        $response->assertJsonValidationErrors(['members.0.approver_member_id', 'members.1.id']);
-        $this->assertNull($member->refresh()->approver_member_id);
+        $response->assertJsonValidationErrors(['members.0.timesheet_approver_member_id', 'members.1.id']);
+        $this->assertNull($member->refresh()->timesheet_approver_member_id);
         $this->assertNull($foreign->refresh()->department);
+    }
+
+    public function test_a_placeholder_cannot_be_an_approver(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Admin);
+        $member = Member::factory()->forOrganization($data->organization)->create();
+        $placeholder = Member::factory()->forOrganization($data->organization)->forUser(User::factory()->placeholder()->create())->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->patchJson(route('api.v1.members.update-multiple', [$data->organization->getKey()]), [
+            'members' => [['id' => $member->getKey(), 'timesheet_approver_member_id' => $placeholder->getKey()]],
+        ]);
+
+        // Assert
+        $response->assertUnprocessable();
+        $response->assertJsonValidationErrors(['members.0.timesheet_approver_member_id']);
+        $this->assertNull($member->refresh()->timesheet_approver_member_id);
     }
 
     public function test_an_invalid_item_saves_nothing(): void
@@ -268,18 +288,18 @@ class MemberBulkUpdateEndpointTest extends ApiEndpointTestAbstract
 
         // Act
         $responseSet = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member]), [
-            'approver_member_id' => $data->member->getKey(),
+            'timesheet_approver_member_id' => $data->member->getKey(),
         ]);
-        $this->assertSame($data->member->getKey(), $member->refresh()->approver_member_id);
+        $this->assertSame($data->member->getKey(), $member->refresh()->timesheet_approver_member_id);
         $responseClear = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member]), [
-            'approver_member_id' => null,
+            'timesheet_approver_member_id' => null,
         ]);
 
         // Assert
         $responseSet->assertOk();
-        $responseSet->assertJsonPath('data.approver_member_id', $data->member->getKey());
+        $responseSet->assertJsonPath('data.timesheet_approver_member_id', $data->member->getKey());
         $responseClear->assertOk();
-        $this->assertNull($member->refresh()->approver_member_id);
+        $this->assertNull($member->refresh()->timesheet_approver_member_id);
     }
 
     public function test_single_update_rejects_self_and_foreign_approvers(): void
@@ -292,17 +312,17 @@ class MemberBulkUpdateEndpointTest extends ApiEndpointTestAbstract
 
         // Act
         $responseSelf = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member]), [
-            'approver_member_id' => $member->getKey(),
+            'timesheet_approver_member_id' => $member->getKey(),
         ]);
         $responseForeign = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $member]), [
-            'approver_member_id' => $foreign->getKey(),
+            'timesheet_approver_member_id' => $foreign->getKey(),
         ]);
 
         // Assert
         $responseSelf->assertUnprocessable();
-        $responseSelf->assertJsonValidationErrors(['approver_member_id']);
+        $responseSelf->assertJsonValidationErrors(['timesheet_approver_member_id']);
         $responseForeign->assertUnprocessable();
-        $responseForeign->assertJsonValidationErrors(['approver_member_id']);
-        $this->assertNull($member->refresh()->approver_member_id);
+        $responseForeign->assertJsonValidationErrors(['timesheet_approver_member_id']);
+        $this->assertNull($member->refresh()->timesheet_approver_member_id);
     }
 }

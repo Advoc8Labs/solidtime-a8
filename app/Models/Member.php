@@ -33,10 +33,10 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property int|null $cost_rate Cents per hour
  * @property Carbon|null $available_from
  * @property Carbon|null $available_until
+ * @property string|null $timesheet_approver_member_id Member who approves this member's timesheet
  * @property int|null $utilization_target Billable utilization target in percent, null: organization defaults
  * @property int|null $contract_cap_seconds Maximum seconds per contract cap period
  * @property ContractCapPeriod|null $contract_cap_period
- * @property string|null $approver_member_id A8: member who approves this member's time
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Organization $organization
@@ -45,7 +45,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property-read Collection<int, TimeEntry> $timeEntries
  * @property-read Collection<int, MemberLeave> $leaves
  * @property-read Collection<int, ProjectAllocation> $allocations
- * @property-read Member|null $approver
+ * @property-read Member|null $timesheetApprover
  *
  * @method static MemberFactory factory()
  */
@@ -102,21 +102,21 @@ class Member extends Pivot implements AuditableContract
     }
 
     /**
+     * The member who approves this member's timesheet
+     *
+     * @return BelongsTo<Member, $this>
+     */
+    public function timesheetApprover(): BelongsTo
+    {
+        return $this->belongsTo(Member::class, 'timesheet_approver_member_id');
+    }
+
+    /**
      * @return BelongsTo<Organization, $this>
      */
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class, 'organization_id');
-    }
-
-    /**
-     * A8: member who approves this member's time.
-     *
-     * @return BelongsTo<Member, $this>
-     */
-    public function approver(): BelongsTo
-    {
-        return $this->belongsTo(Member::class, 'approver_member_id');
     }
 
     /**

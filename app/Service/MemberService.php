@@ -219,18 +219,18 @@ class MemberService
         // A8: people whose time $fromMember approves get $toMember as approver ($toMember never approves itself)
         Member::query()
             ->whereBelongsTo($organization, 'organization')
-            ->where('approver_member_id', '=', $fromMember->getKey())
+            ->where('timesheet_approver_member_id', '=', $fromMember->getKey())
             ->whereKeyNot($toMember->getKey())
-            ->update(['approver_member_id' => $toMember->getKey()]);
+            ->update(['timesheet_approver_member_id' => $toMember->getKey()]);
         // $toMember takes over the approver of $fromMember if it has none, and never keeps $fromMember as approver
         $toMember->refresh();
-        if ($toMember->approver_member_id === $fromMember->getKey()) {
-            $toMember->approver_member_id = null;
+        if ($toMember->timesheet_approver_member_id === $fromMember->getKey()) {
+            $toMember->timesheet_approver_member_id = null;
         }
-        if ($toMember->approver_member_id === null && $fromMember->approver_member_id !== $toMember->getKey()) {
-            $toMember->approver_member_id = $fromMember->approver_member_id;
+        if ($toMember->timesheet_approver_member_id === null && $fromMember->timesheet_approver_member_id !== $toMember->getKey()) {
+            $toMember->timesheet_approver_member_id = $fromMember->timesheet_approver_member_id;
         }
-        if ($toMember->isDirty('approver_member_id')) {
+        if ($toMember->isDirty('timesheet_approver_member_id')) {
             $toMember->save();
         }
 

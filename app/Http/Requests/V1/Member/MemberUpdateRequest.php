@@ -12,10 +12,8 @@ use App\Http\Requests\V1\BaseFormRequest;
 use App\Models\Member;
 use App\Models\Organization;
 use Illuminate\Contracts\Validation\ValidationRule;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
-use Korridor\LaravelModelValidationRules\Rules\ExistsEloquent;
 
 /**
  * @property Organization $organization
@@ -35,7 +33,7 @@ class MemberUpdateRequest extends BaseFormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, array<string|ValidationRule|\Illuminate\Contracts\Validation\Rule>>
+     * @return array<string, array<string|ValidationRule|\Illuminate\Contracts\Validation\Rule|\Closure>>
      */
     public function rules(): array
     {
@@ -107,6 +105,32 @@ class MemberUpdateRequest extends BaseFormRequest
                 ],
                 $this->availableUntilOrderRules()
             ),
+            // Member who approves this member's timesheet, null for nobody. Has to be another member of the organization, not a placeholder.
+            'timesheet_approver_member_id' => [
+                'nullable',
+                'string',
+                'uuid',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (! is_string($value)) {
+                        return;
+                    }
+                    $member = $this->route('member');
+                    if ($member instanceof Member && $member->getKey() === $value) {
+                        $fail('A member can not approve their own timesheet.');
+
+                        return;
+                    }
+                    /** @var Member|null $approver */
+                    $approver = Member::query()
+                        ->where('organization_id', $this->organization->getKey())
+                        ->whereKey($value)
+                        ->with('user')
+                        ->first();
+                    if ($approver === null || $approver->user->is_placeholder) {
+                        $fail('The approver has to be a member of the organization.');
+                    }
+                },
+            ],
             // Billable utilization target in percent of available capacity, null means the organization defaults
             'utilization_target' => [
                 'nullable',
@@ -120,16 +144,6 @@ class MemberUpdateRequest extends BaseFormRequest
                 'integer',
                 'min:0',
                 'max:2147483647',
-            ],
-            // A8: member who approves this member's time, a member of the same organization (not the member itself), null removes it
-            'approver_member_id' => [
-                'nullable',
-                'string',
-                ExistsEloquent::make(Member::class, null, function (Builder $builder): Builder {
-                    /** @var Builder<Member> $builder */
-                    return $builder->whereBelongsTo($this->organization, 'organization');
-                })->uuid(),
-                ...$this->notSelfRules(),
             ],
             // Period of the contract cap (month, contract), required with a contract cap
             'contract_cap_period' => array_merge(
@@ -161,18 +175,6 @@ class MemberUpdateRequest extends BaseFormRequest
         }
 
         return $member->contract_cap_seconds !== null ? ['filled'] : ['prohibited'];
-    }
-
-    /**
-     * A member is not its own approver.
-     *
-     * @return array<string>
-     */
-    private function notSelfRules(): array
-    {
-        $member = $this->route('member');
-
-        return $member instanceof Member ? ['not_in:'.$member->getKey()] : [];
     }
 
     /**
@@ -248,6 +250,13 @@ class MemberUpdateRequest extends BaseFormRequest
         ));
     }
 
+    public function getTimesheetApproverMemberId(): ?string
+    {
+        $input = $this->input('timesheet_approver_member_id');
+
+        return is_string($input) ? $input : null;
+    }
+
     public function getCostRate(): ?int
     {
         $input = $this->input('cost_rate');
@@ -267,13 +276,6 @@ class MemberUpdateRequest extends BaseFormRequest
         $input = $this->input('contract_cap_seconds');
 
         return $input !== null ? (int) $input : null;
-    }
-
-    public function getApproverMemberId(): ?string
-    {
-        $input = $this->input('approver_member_id');
-
-        return $input !== null ? (string) $input : null;
     }
 
     public function getContractCapPeriod(): ?ContractCapPeriod

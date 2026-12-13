@@ -62,6 +62,10 @@ import { Button } from '@/packages/ui/src/Buttons';
 import { openFeedback } from '@/utils/feedback';
 import { CommandPaletteProvider } from '@/Components/CommandPalette';
 import { useCommandPalette } from '@/utils/useCommandPalette';
+import { provideProjectShortcuts } from '@/utils/useProjectShortcuts';
+import NotificationBell from '@/Components/NotificationBell.vue';
+import { CheckBadgeIcon } from '@heroicons/vue/20/solid';
+import { useTimesheetSummaryQuery } from '@/utils/timesheet/useTimesheetApproval';
 
 const { openPalette } = useCommandPalette();
 
@@ -96,6 +100,14 @@ const { organization, isLoading: isOrganizationLoading } = useOrganizationQuery(
 );
 
 provide('organization', organization);
+// Scheduled, pinned and recently tracked projects at the top of every project picker
+provideProjectShortcuts();
+
+// Fork: the Approvals link shows for approvers and for whoever can approve everybody
+const { data: timesheetSummary } = useTimesheetSummaryQuery();
+const showApprovals = computed(
+    () => !!timesheetSummary.value?.is_approver || !!timesheetSummary.value?.can_approve_all
+);
 
 const showBillableRatesUpgradeModal = ref(false);
 provide(billableRatesLockKey, {
@@ -176,6 +188,7 @@ const page = usePage<{
                     <div class="flex-1 min-w-0 overflow-hidden">
                         <OrganizationSwitcher></OrganizationSwitcher>
                     </div>
+                    <NotificationBell />
                     <Button
                         variant="ghost"
                         size="icon"
@@ -223,6 +236,13 @@ const page = usePage<{
                                 :icon="TableCellsIcon"
                                 :current="route().current('timesheet')"
                                 :href="route('timesheet')"></NavigationSidebarItem>
+                            <NavigationSidebarItem
+                                v-if="showApprovals"
+                                title="Approvals"
+                                :icon="CheckBadgeIcon"
+                                :badge="timesheetSummary?.pending_review_count"
+                                :current="route().current('approvals')"
+                                :href="route('approvals')"></NavigationSidebarItem>
                             <NavigationSidebarItem
                                 title="Reporting"
                                 :icon="ChartBarIcon"
@@ -392,6 +412,7 @@ const page = usePage<{
                     </Button>
                     <div class="flex items-center gap-1">
                         <OrganizationSwitcher></OrganizationSwitcher>
+                        <NotificationBell />
                         <Button
                             variant="ghost"
                             size="icon"

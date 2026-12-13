@@ -59,7 +59,7 @@ class MemberSettingsResourceTest extends FilamentTestCase
             'utilization_target' => 80,
             'billable_rate' => 15000,
             'cost_rate' => 6000,
-            'approver_member_id' => $approver->getKey(),
+            'timesheet_approver_member_id' => $approver->getKey(),
         ]);
         $empty = Member::factory()->forOrganization($organization)->create();
 
@@ -107,7 +107,7 @@ class MemberSettingsResourceTest extends FilamentTestCase
                 'department' => null,
                 'weekly_capacity' => '30',
                 'utilization_target' => '70',
-                'approver_member_id' => $approver->getKey(),
+                'timesheet_approver_member_id' => $approver->getKey(),
             ]);
 
         // Assert
@@ -117,12 +117,12 @@ class MemberSettingsResourceTest extends FilamentTestCase
         $this->assertSame('Keep', $first->department);
         $this->assertSame(30 * 3600, $first->weekly_capacity);
         $this->assertSame(70, $first->utilization_target);
-        $this->assertSame($approver->getKey(), $first->approver_member_id);
-        $this->assertSame($approver->getKey(), $second->refresh()->approver_member_id);
+        $this->assertSame($approver->getKey(), $first->timesheet_approver_member_id);
+        $this->assertSame($approver->getKey(), $second->refresh()->timesheet_approver_member_id);
         $foreign->refresh();
-        $this->assertNull($foreign->approver_member_id);
+        $this->assertNull($foreign->timesheet_approver_member_id);
         $this->assertSame(70, $foreign->utilization_target);
-        $this->assertNull($approver->refresh()->approver_member_id);
+        $this->assertNull($approver->refresh()->timesheet_approver_member_id);
     }
 
     public function test_non_super_admins_cannot_open_the_page(): void

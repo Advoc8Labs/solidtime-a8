@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  * member update endpoint does.
  *
  * Changes are keyed by field: employment_type, department, weekly_capacity (seconds), utilization_target (percent),
- * billable_rate (cents), cost_rate (cents), approver_member_id. A missing key leaves the field as it is.
+ * billable_rate (cents), cost_rate (cents), timesheet_approver_member_id. A missing key leaves the field as it is.
  * The caller validates the values and the permissions (cost_rate, billable_rate).
  *
  * @phpstan-type MemberSettings array{
@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\DB;
  *     utilization_target?: int|null,
  *     billable_rate?: int|null,
  *     cost_rate?: int|null,
- *     approver_member_id?: string|null,
+ *     timesheet_approver_member_id?: string|null,
  * }
  */
 class MemberSettingsService
@@ -37,7 +37,7 @@ class MemberSettingsService
         'utilization_target',
         'billable_rate',
         'cost_rate',
-        'approver_member_id',
+        'timesheet_approver_member_id',
     ];
 
     public function __construct(
@@ -75,8 +75,8 @@ class MemberSettingsService
         if (array_key_exists('cost_rate', $changes)) {
             $member->cost_rate = $changes['cost_rate'];
         }
-        if (array_key_exists('approver_member_id', $changes)) {
-            $member->approver_member_id = $changes['approver_member_id'];
+        if (array_key_exists('timesheet_approver_member_id', $changes)) {
+            $member->timesheet_approver_member_id = $changes['timesheet_approver_member_id'];
         }
 
         if (! $member->isDirty()) {

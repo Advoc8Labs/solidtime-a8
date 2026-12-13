@@ -113,7 +113,7 @@ class MemberController extends Controller
      * Update many members
      *
      * A8: sets employment_type, department, weekly_capacity, utilization_target, billable_rate, cost_rate and
-     * approver_member_id of up to 500 members at once. Each item names a member and only the fields to change; all
+     * timesheet_approver_member_id of up to 500 members at once. Each item names a member and only the fields to change; all
      * items are saved or none. Needs members:bulk-update; setting a cost rate also needs resourcing:view-costs.
      * A billable rate is ignored if the organization cannot use billable rates; a changed billable rate also updates
      * the billable rate of the member's time entries. Returns the updated members.
@@ -174,6 +174,10 @@ class MemberController extends Controller
         if ($request->has('available_until')) {
             $member->available_until = $request->getAvailableUntil();
         }
+        // Fork: timesheet approval
+        if ($request->has('timesheet_approver_member_id')) {
+            $member->timesheet_approver_member_id = $request->getTimesheetApproverMemberId();
+        }
         $this->fillUtilizationFields($member, $request);
     }
 
@@ -191,9 +195,6 @@ class MemberController extends Controller
         }
         if ($request->has('contract_cap_period')) {
             $member->contract_cap_period = $request->getContractCapPeriod();
-        }
-        if ($request->has('approver_member_id')) {
-            $member->approver_member_id = $request->getApproverMemberId();
         }
         if ($member->contract_cap_seconds === null) {
             $member->contract_cap_period = null;

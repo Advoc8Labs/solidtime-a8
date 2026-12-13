@@ -106,11 +106,11 @@ class MemberSettingsResource extends Resource
                     ->rules(['nullable', 'numeric', 'min:0', 'max:21474836'])
                     ->state(fn (Member $record): ?string => self::moneyOf($record->cost_rate))
                     ->updateStateUsing(fn (Member $record, mixed $state): mixed => self::save($record, 'cost_rate', self::centsOf($state))),
-                SelectColumn::make('approver_member_id')
+                SelectColumn::make('timesheet_approver_member_id')
                     ->label('Approver')
                     ->options(fn (Member $record): array => self::approverOptions($record))
                     ->rules(fn (Member $record): array => ['nullable', 'uuid', 'in:'.implode(',', array_keys(self::approverOptions($record)))])
-                    ->updateStateUsing(fn (Member $record, ?string $state): mixed => self::save($record, 'approver_member_id', $state)),
+                    ->updateStateUsing(fn (Member $record, ?string $state): mixed => self::save($record, 'timesheet_approver_member_id', $state)),
             ])
             ->filters([
                 SelectFilter::make('organization')
@@ -171,7 +171,7 @@ class MemberSettingsResource extends Resource
                                 ->label('Cost rate per hour')
                                 ->numeric()
                                 ->minValue(0),
-                            Select::make('approver_member_id')
+                            Select::make('timesheet_approver_member_id')
                                 ->label('Approver')
                                 ->helperText('Only set for selected people in the same organization as the approver.')
                                 ->searchable()
@@ -215,7 +215,7 @@ class MemberSettingsResource extends Resource
                 ->orWhereNull('utilization_target')
                 ->orWhereNull('billable_rate')
                 ->orWhereNull('cost_rate')
-                ->orWhereNull('approver_member_id');
+                ->orWhereNull('timesheet_approver_member_id');
         });
     }
 
@@ -253,7 +253,7 @@ class MemberSettingsResource extends Resource
         if (! isset(self::$approverOptions[$organizationId])) {
             self::$approverOptions[$organizationId] = Member::query()
                 ->where('organization_id', '=', $organizationId)
-                ->where('role', '!=', 'placeholder')
+                ->whereHas('user', fn (Builder $user): Builder => $user->where('is_placeholder', '=', false))
                 ->with('user')
                 ->get()
                 ->sortBy(fn (Member $member): string => mb_strtolower($member->user->name))
@@ -294,7 +294,7 @@ class MemberSettingsResource extends Resource
         if (filled($data['cost_rate'] ?? null)) {
             $changes['cost_rate'] = self::centsOf($data['cost_rate']);
         }
-        $approver = filled($data['approver_member_id'] ?? null) ? Member::query()->find((string) $data['approver_member_id']) : null;
+        $approver = filled($data['timesheet_approver_member_id'] ?? null) ? Member::query()->find((string) $data['timesheet_approver_member_id']) : null;
 
         $byMember = [];
         $skippedApprover = 0;
@@ -302,7 +302,7 @@ class MemberSettingsResource extends Resource
             $memberChanges = $changes;
             if ($approver !== null) {
                 if ($approver->organization_id === $record->organization_id && $approver->getKey() !== $record->getKey()) {
-                    $memberChanges['approver_member_id'] = $approver->getKey();
+                    $memberChanges['timesheet_approver_member_id'] = $approver->getKey();
                 } else {
                     $skippedApprover++;
                 }

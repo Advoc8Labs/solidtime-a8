@@ -380,16 +380,16 @@ class MemberServiceTest extends TestCaseWithDatabase
         // Arrange
         $organization = Organization::factory()->create();
         $lead = Member::factory()->forOrganization($organization)->create();
-        $fromMember = Member::factory()->forOrganization($organization)->create(['approver_member_id' => $lead->getKey()]);
+        $fromMember = Member::factory()->forOrganization($organization)->create(['timesheet_approver_member_id' => $lead->getKey()]);
         $toMember = Member::factory()->forOrganization($organization)->create();
-        $approvedByFrom = Member::factory()->forOrganization($organization)->create(['approver_member_id' => $fromMember->getKey()]);
+        $approvedByFrom = Member::factory()->forOrganization($organization)->create(['timesheet_approver_member_id' => $fromMember->getKey()]);
 
         // Act
         $this->memberService->assignOrganizationEntitiesToDifferentMember($organization, $fromMember, $toMember);
 
         // Assert
-        $this->assertSame($toMember->getKey(), $approvedByFrom->refresh()->approver_member_id);
-        $this->assertSame($lead->getKey(), $toMember->refresh()->approver_member_id);
+        $this->assertSame($toMember->getKey(), $approvedByFrom->refresh()->timesheet_approver_member_id);
+        $this->assertSame($lead->getKey(), $toMember->refresh()->timesheet_approver_member_id);
     }
 
     public function test_assign_organization_entities_to_different_member_never_makes_a_member_its_own_approver(): void
@@ -397,13 +397,13 @@ class MemberServiceTest extends TestCaseWithDatabase
         // Arrange
         $organization = Organization::factory()->create();
         $fromMember = Member::factory()->forOrganization($organization)->create();
-        $toMember = Member::factory()->forOrganization($organization)->create(['approver_member_id' => $fromMember->getKey()]);
-        $fromMember->update(['approver_member_id' => $toMember->getKey()]);
+        $toMember = Member::factory()->forOrganization($organization)->create(['timesheet_approver_member_id' => $fromMember->getKey()]);
+        $fromMember->update(['timesheet_approver_member_id' => $toMember->getKey()]);
 
         // Act
         $this->memberService->assignOrganizationEntitiesToDifferentMember($organization, $fromMember, $toMember);
 
         // Assert
-        $this->assertNull($toMember->refresh()->approver_member_id);
+        $this->assertNull($toMember->refresh()->timesheet_approver_member_id);
     }
 }

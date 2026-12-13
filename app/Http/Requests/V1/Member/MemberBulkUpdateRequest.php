@@ -79,11 +79,15 @@ class MemberBulkUpdateRequest extends BaseFormRequest
             'members.*.billable_rate' => array_merge(['nullable'], $this->moneyRules()),
             // Cost rate in cents per hour, requires the resourcing:view-costs permission
             'members.*.cost_rate' => array_merge(['nullable'], $this->moneyRules()),
-            // Member who approves this member's time, a member of the same organization (not the member itself)
-            'members.*.approver_member_id' => [
+            // Member who approves this member's timesheet, another member of the same organization, not a placeholder
+            'members.*.timesheet_approver_member_id' => [
                 'nullable',
                 'string',
-                $this->memberRule(),
+                ExistsEloquent::make(Member::class, null, function (Builder $builder): Builder {
+                    /** @var Builder<Member> $builder */
+                    return $builder->whereBelongsTo($this->organization, 'organization')
+                        ->whereHas('user', fn (Builder $user): Builder => $user->where('is_placeholder', '=', false));
+                })->uuid(),
             ],
         ];
     }
@@ -102,8 +106,8 @@ class MemberBulkUpdateRequest extends BaseFormRequest
                     return;
                 }
                 foreach ($items as $index => $item) {
-                    if (is_array($item) && isset($item['id'], $item['approver_member_id']) && $item['id'] === $item['approver_member_id']) {
-                        $validator->errors()->add('members.'.$index.'.approver_member_id', 'A member cannot be their own approver.');
+                    if (is_array($item) && isset($item['id'], $item['timesheet_approver_member_id']) && $item['id'] === $item['timesheet_approver_member_id']) {
+                        $validator->errors()->add('members.'.$index.'.timesheet_approver_member_id', 'A member cannot be their own approver.');
                     }
                 }
             },
@@ -144,7 +148,7 @@ class MemberBulkUpdateRequest extends BaseFormRequest
                 $value = $item[$field];
                 $fields[$field] = match ($field) {
                     'employment_type' => EmploymentType::from((string) $value),
-                    'department', 'approver_member_id' => $value !== null ? (string) $value : null,
+                    'department', 'timesheet_approver_member_id' => $value !== null ? (string) $value : null,
                     default => $value !== null ? (int) $value : null,
                 };
             }
