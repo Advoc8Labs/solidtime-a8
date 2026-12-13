@@ -1756,8 +1756,12 @@ test.describe('Click-Drag Selection to Create', () => {
     }) => {
         const now = new Date();
         const dayOfWeek = now.getDay();
-        // Need today and tomorrow both visible (skip Saturday with Monday week start)
-        test.skip(dayOfWeek === 6, 'Skipping on Saturday — tomorrow not visible in week view');
+        // Need today and tomorrow both visible: tomorrow is in the next week on Sunday
+        // (Monday week start) and on Saturday (Sunday week start)
+        test.skip(
+            dayOfWeek === 0 || dayOfWeek === 6,
+            'Skipping at the end of the week — tomorrow not visible in week view'
+        );
 
         await goToCalendar(page);
         await expect(page.locator('.fc')).toBeVisible();
@@ -1978,8 +1982,12 @@ test.describe('Multi-Day Events', () => {
     }) => {
         const now = new Date();
         const dayOfWeek = now.getDay();
-        // Need today and tomorrow both visible (skip Saturday)
-        test.skip(dayOfWeek === 6, 'Skipping on Saturday — multi-day would span to next week');
+        // Need today and tomorrow both visible: tomorrow is in the next week on Sunday
+        // (Monday week start) and on Saturday (Sunday week start)
+        test.skip(
+            dayOfWeek === 0 || dayOfWeek === 6,
+            'Skipping at the end of the week — multi-day would span to next week'
+        );
 
         // Create entry: today 22:00 → tomorrow 02:00 (4 hours, spanning 2 days)
         const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 22, 0, 0);
@@ -2048,8 +2056,12 @@ test.describe('Multi-Day Events', () => {
     }) => {
         const now = new Date();
         const dayOfWeek = now.getDay();
-        // Need today and tomorrow both visible (skip Saturday)
-        test.skip(dayOfWeek === 6, 'Skipping on Saturday — multi-day would span to next week');
+        // Need today and tomorrow both visible: tomorrow is in the next week on Sunday
+        // (Monday week start) and on Saturday (Sunday week start)
+        test.skip(
+            dayOfWeek === 0 || dayOfWeek === 6,
+            'Skipping at the end of the week — multi-day would span to next week'
+        );
 
         // Create entry: today 22:00 → tomorrow 02:00 (4 hours, spanning 2 days)
         const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 22, 0, 0);
