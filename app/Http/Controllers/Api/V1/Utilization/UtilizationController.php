@@ -163,7 +163,7 @@ class UtilizationController extends Controller
             $today,
         );
 
-        return new UtilizationSummaryResource($summary);
+        return new UtilizationSummaryResource($organization, $summary);
     }
 
     /**

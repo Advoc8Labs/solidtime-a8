@@ -161,3 +161,8 @@ export function canViewOwnUtilization() {
 export function canViewAllUtilization() {
     return currentUserHasPermission('utilization:view:all');
 }
+
+// A8: plan vs actual report (owner, admin, manager)
+export function canViewPlanVsActual() {
+    return currentUserHasPermission('plan-vs-actual:view');
+}

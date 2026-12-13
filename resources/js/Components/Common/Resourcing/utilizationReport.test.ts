@@ -182,6 +182,10 @@ describe('cell colours', () => {
         expect(utilizationTone(69, 80)).toBe('red');
         expect(utilizationTone(50, null)).toBe('neutral');
         expect(utilizationTone(null, 80)).toBe('neutral');
+        // A8: the amber band comes from the organization setting
+        expect(utilizationTone(74, 80, 5)).toBe('red');
+        expect(utilizationTone(75, 80, 5)).toBe('amber');
+        expect(utilizationTone(79, 80, 0)).toBe('red');
     });
 
     it('shows actual in past months', () => {

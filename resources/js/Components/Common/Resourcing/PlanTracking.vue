@@ -30,6 +30,11 @@ import {
     splitSentence,
     type PlanFixCall,
 } from './planTracking';
+import {
+    VARIANCE_STATUS_CLASS,
+    VARIANCE_STATUS_LABEL,
+    formatVariancePercent,
+} from './planVsActual';
 import { usePlanTrackingFixes, usePlanTrackingQuery } from './usePlanTracking';
 import { useProjectPlanQuery } from './useProjectPlan';
 import { useShowMoneySetting } from './useShowMoney';
@@ -70,6 +75,8 @@ const notice = computed(() =>
     tracking.value ? compareNotice(tracking.value.compare, tracking.value.compared_to) : null
 );
 const kpis = computed(() => (tracking.value ? kpiCards(tracking.value.kpis) : []));
+// A8: actual to date against planned to date, flagged outside ±threshold % (organization setting)
+const variance = computed(() => tracking.value?.variance ?? null);
 const moneyKpis = computed(() => (money.value ? moneyKpiCards(money.value) : []));
 
 function formatMoney(cents: number): string {
@@ -126,6 +133,18 @@ function onFix(key: string, call: PlanFixCall) {
                     <span :class="TONE_TEXT_CLASS[statusTone]">{{ sentence.status }}</span
                     ><template v-if="sentence.rest"> · {{ sentence.rest }}</template>
                 </h2>
+                <span
+                    v-if="variance && variance.status !== 'no_activity'"
+                    class="text-xs px-2 py-0.5 rounded-full whitespace-nowrap"
+                    :class="VARIANCE_STATUS_CLASS[variance.status]"
+                    :title="`Actual to date against planned to date, flagged outside ±${variance.threshold}%`"
+                    data-testid="tracking_variance">
+                    {{ formatVariancePercent(variance.percent) }}
+                    {{ VARIANCE_STATUS_LABEL[variance.status].toLowerCase() }}
+                    <template v-if="variance.flagged">
+                        · outside ±{{ variance.threshold }}%</template
+                    >
+                </span>
                 <LoadingSpinner v-if="isFetching" class="size-4" />
                 <div class="flex-1"></div>
                 <ShowMoneyToggle

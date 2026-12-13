@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources\V1\Utilization;
 
 use App\Http\Resources\V1\BaseResource;
+use App\Models\Organization;
 use App\Service\Utilization\UtilizationSummaryService;
 use Illuminate\Http\Request;
 
@@ -13,15 +14,17 @@ use Illuminate\Http\Request;
  *
  * @phpstan-import-type Summary from UtilizationSummaryService
  * @phpstan-import-type SummaryFigures from UtilizationSummaryService
+ *
+ * @property Organization $resource
  */
 class UtilizationSummaryResource extends BaseResource
 {
     /**
      * @param  Summary  $summary
      */
-    public function __construct(private readonly array $summary)
+    public function __construct(Organization $resource, private readonly array $summary)
     {
-        parent::__construct($summary);
+        parent::__construct($resource);
     }
 
     /**
@@ -36,42 +39,42 @@ class UtilizationSummaryResource extends BaseResource
         $people = [];
         foreach ($summary['people'] as $row) {
             $people[] = [
-                /** ID of the member */
+                /** @var string $member_id ID of the member */
                 'member_id' => $row['member_id'],
-                /** Name */
+                /** @var string $name Name */
                 'name' => $row['name'],
-                /** Job title */
+                /** @var string|null $job_title Job title */
                 'job_title' => $row['job_title'],
-                /** Department */
+                /** @var string|null $department Department */
                 'department' => $row['department'],
-                /** Employment type (fte, freelance, crew) */
+                /** @var string $employment_type Employment type (fte, freelance, crew) */
                 'employment_type' => $row['employment_type'],
-                /** Whether the member is a placeholder */
+                /** @var bool $is_placeholder Whether the member is a placeholder */
                 'is_placeholder' => $row['is_placeholder'],
-                /** Where the target comes from: member, job_title, department or employment_type; null without a target */
+                /** @var string|null $target_source Where the target comes from: member, job_title, department or employment_type; null without a target */
                 'target_source' => $row['target_source'],
                 ...$this->figures($row['figures']),
             ];
         }
 
         return [
-            /** Period: a month (Y-m) or a quarter (Y-Qn) */
+            /** @var string $period Period: a month (Y-m) or a quarter (Y-Qn) */
             'period' => $summary['period'],
-            /** month or quarter */
+            /** @var 'month'|'quarter' $period_type month or quarter */
             'period_type' => $summary['period_type'],
             /** @var list<string> $months Months of the period (Y-m) */
             'months' => $summary['months'],
             /** @var list<string> $counted_months Months that count: up to and including the current month (Y-m) */
             'counted_months' => $summary['counted_months'],
-            /** Month of today (Y-m) */
+            /** @var string $current_month Month of today (Y-m) */
             'current_month' => $summary['current_month'],
-            /** Whether the period is not over yet (it contains the current month or a later one) */
+            /** @var bool $is_partial Whether the period is not over yet (it contains the current month or a later one) */
             'is_partial' => $summary['is_partial'],
-            /** Amber band: up to this many points under the target (organization setting), red further under */
+            /** @var int $amber_points Amber band: up to this many points under the target (organization setting), red further under */
             'amber_points' => $summary['amber_points'],
             /** One row per person, sorted by department (none last), then name */
             'people' => $people,
-            /** Totals over the people shown; the target is the capacity-weighted target of the people with a target */
+            /** @var array{capacity_seconds: int, billable_seconds: int, non_billable_seconds: int, internal_seconds: int, tracked_seconds: int, planned_billable_seconds: int, utilization: int|null, target: int|null, variance: int|null, band: 'green'|'amber'|'red'|'none', money?: array{revenue: int|null, cost: int|null, margin: int|null}} $totals Totals over the people shown; the target is the capacity-weighted target of the people with a target */
             'totals' => $this->figures($summary['totals']),
         ];
     }
@@ -83,31 +86,29 @@ class UtilizationSummaryResource extends BaseResource
     private function figures(array $figures): array
     {
         $data = [
-            /** Available capacity of the counted months */
+            /** @var int $capacity_seconds Available capacity of the counted months */
             'capacity_seconds' => $figures['capacity_seconds'],
-            /** Tracked billable time that is not internal */
+            /** @var int $billable_seconds Tracked billable time that is not internal */
             'billable_seconds' => $figures['billable_seconds'],
-            /** Tracked non-billable time, including internal time (billable + non-billable = all tracked time) */
+            /** @var int $non_billable_seconds Tracked non-billable time, including internal time (billable + non-billable = all tracked time) */
             'non_billable_seconds' => $figures['non_billable_seconds'],
-            /** Internal part of the non-billable time (internal projects or tasks, time without a project) */
+            /** @var int $internal_seconds Internal part of the non-billable time (internal projects or tasks, time without a project) */
             'internal_seconds' => $figures['internal_seconds'],
-            /** All tracked time */
+            /** @var int $tracked_seconds All tracked time */
             'tracked_seconds' => $figures['tracked_seconds'],
-            /** Firm planned billable time of every month of the period */
+            /** @var int $planned_billable_seconds Firm planned billable time of every month of the period */
             'planned_billable_seconds' => $figures['planned_billable_seconds'],
-            /** Billable utilization in percent (billable ÷ capacity), null without capacity */
+            /** @var int|null $utilization Billable utilization in percent (billable ÷ capacity), null without capacity */
             'utilization' => $figures['utilization'],
-            /** Billable utilization target in percent, null without a target */
+            /** @var int|null $target Billable utilization target in percent, null without a target */
             'target' => $figures['target'],
-            /** Utilization − target in points, null without utilization or target */
+            /** @var int|null $variance Utilization − target in points, null without utilization or target */
             'variance' => $figures['variance'],
-            /** green (at or above target), amber (up to amber_points under), red (further under), none (no target or capacity) */
+            /** @var 'green'|'amber'|'red'|'none' $band green (at or above target), amber (up to amber_points under), red (further under), none (no target or capacity) */
             'band' => $figures['band'],
+            /** @var array{revenue: int|null, cost: int|null, margin: int|null} $money Revenue (billable amount of the time entries), cost and margin in cents, only with resourcing:view-costs; null parts when a rate is missing */
+            'money' => $this->when($figures['money'] !== null, $figures['money']),
         ];
-        if ($figures['money'] !== null) {
-            /** Revenue (billable amount of the time entries), cost and margin in cents, only with resourcing:view-costs; null parts when a rate is missing */
-            $data['money'] = $figures['money'];
-        }
 
         return $data;
     }

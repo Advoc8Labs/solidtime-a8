@@ -207,6 +207,36 @@ export type UtilizationMonth = UtilizationReport['totals'][string];
 export type MemberUtilizationResponse = ZodiosResponseByAlias<SolidTimeApi, 'getMemberUtilization'>;
 export type MemberUtilization = MemberUtilizationResponse['data'];
 export type UtilizationProject = MemberUtilization['projects'][0];
+// A8: department utilization for a month or quarter, and its drill-down by project
+export type UtilizationSummaryResponse = ZodiosResponseByAlias<
+    SolidTimeApi,
+    'getUtilizationSummary'
+>;
+export type UtilizationSummaryQuery = ZodiosQueryParamsByAlias<
+    SolidTimeApi,
+    'getUtilizationSummary'
+>;
+export type UtilizationSummary = UtilizationSummaryResponse['data'];
+export type UtilizationSummaryRow = UtilizationSummary['people'][0];
+export type UtilizationSummaryFigures = UtilizationSummary['totals'];
+export type UtilizationBand = UtilizationSummaryRow['band'];
+export type UtilizationSummaryMemberResponse = ZodiosResponseByAlias<
+    SolidTimeApi,
+    'getUtilizationSummaryMember'
+>;
+export type UtilizationSummaryProject = UtilizationSummaryMemberResponse['data']['projects'][0];
+// A8: plan vs actual report
+export type PlanVsActualResponse = ZodiosResponseByAlias<SolidTimeApi, 'getPlanVsActualReport'>;
+export type PlanVsActualQuery = ZodiosQueryParamsByAlias<SolidTimeApi, 'getPlanVsActualReport'>;
+export type PlanVsActualReport = PlanVsActualResponse['data'];
+export type PlanVsActualProject = PlanVsActualReport['projects'][0];
+export type PlanVsActualClient = PlanVsActualReport['clients'][0];
+export type PlanVsActualFigures = PlanVsActualReport['totals'];
+export type PlanVsActualStatus = PlanVsActualFigures['status'];
+export type PlanVsActualMoney = NonNullable<PlanVsActualFigures['money']>;
+export type PlanTrackingVariance = ProjectPlanTracking['variance'];
+// A8: bulk member settings
+export type UpdateMultipleMembersBody = ZodiosBodyByAlias<SolidTimeApi, 'updateMultipleMembers'>;
 export type MyResourcingResponse = ZodiosResponseByAlias<SolidTimeApi, 'getMyResourcing'>;
 export type MyResourcing = MyResourcingResponse['data'];
 export type MyResourcingLine = MyResourcing['lines'][0];

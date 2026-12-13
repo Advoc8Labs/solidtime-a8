@@ -40,33 +40,33 @@ class UtilizationSummaryMemberResource extends BaseResource
         $projects = [];
         foreach ($this->projects as $project) {
             $projects[] = [
-                /** ID of the project, null for time without a project */
+                /** @var string|null $project_id ID of the project, null for time without a project */
                 'project_id' => $project['project_id'],
-                /** Name of the project ("No project" for time without a project) */
+                /** @var string $name Name of the project ("No project" for time without a project) */
                 'name' => $project['name'],
-                /** Color of the project */
+                /** @var string|null $color Color of the project */
                 'color' => $project['color'],
-                /** Name of the client */
+                /** @var string|null $client_name Name of the client */
                 'client_name' => $project['client_name'],
-                /** Whether the project is internal */
+                /** @var bool $is_internal Whether the project is internal */
                 'is_internal' => $project['is_internal'],
-                /** Whether the project is billable */
+                /** @var bool $is_billable Whether the project is billable */
                 'is_billable' => $project['is_billable'],
-                /** Firm planned time in the period */
+                /** @var int $planned_seconds Firm planned time in the period */
                 'planned_seconds' => $project['planned_seconds'],
-                /** Tracked billable time that is not internal */
+                /** @var int $billable_seconds Tracked billable time that is not internal */
                 'billable_seconds' => $project['billable_seconds'],
-                /** Tracked non-billable time that is not internal */
+                /** @var int $non_billable_seconds Tracked non-billable time that is not internal */
                 'non_billable_seconds' => $project['non_billable_seconds'],
-                /** Tracked internal time */
+                /** @var int $internal_seconds Tracked internal time */
                 'internal_seconds' => $project['internal_seconds'],
             ];
         }
 
         return [
-            /** ID of the member */
+            /** @var string $member_id ID of the member */
             'member_id' => $this->resource->getKey(),
-            /** Period: a month (Y-m) or a quarter (Y-Qn) */
+            /** @var string $period Period: a month (Y-m) or a quarter (Y-Qn) */
             'period' => $this->period,
             /** month or quarter */
             'period_type' => $this->periodType,

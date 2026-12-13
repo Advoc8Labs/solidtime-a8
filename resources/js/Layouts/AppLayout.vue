@@ -37,6 +37,7 @@ import {
     canViewInvoices,
     canViewMembers,
     canViewOwnUtilization,
+    canViewPlanVsActual,
     canViewProjects,
     canViewReport,
     canViewTags,
@@ -246,12 +247,24 @@ const page = usePage<{
                                         route: 'reporting.utilization',
                                         show: canViewAllUtilization() || canViewOwnUtilization(),
                                     },
+                                    {
+                                        title: 'Departments',
+                                        route: 'reporting.departments',
+                                        show: canViewAllUtilization() || canViewOwnUtilization(),
+                                    },
+                                    {
+                                        title: 'Plan vs actual',
+                                        route: 'reporting.plan-vs-actual',
+                                        show: canViewPlanVsActual(),
+                                    },
                                 ]"
                                 :current="
                                     route().current('reporting') ||
                                     route().current('reporting.detailed') ||
                                     route().current('reporting.shared') ||
-                                    route().current('reporting.utilization')
+                                    route().current('reporting.utilization') ||
+                                    route().current('reporting.departments') ||
+                                    route().current('reporting.plan-vs-actual')
                                 "
                                 :href="route('reporting')">
                             </NavigationSidebarItem>

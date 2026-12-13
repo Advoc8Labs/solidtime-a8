@@ -32,6 +32,7 @@ function member(overrides: Partial<Member> = {}): Member {
         utilization_target: null,
         contract_cap_seconds: null,
         contract_cap_period: null,
+        approver_member_id: null,
         ...overrides,
     };
 }

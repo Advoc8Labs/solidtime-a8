@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { UtilizationTargetDefault, UtilizationTargetKind } from '@/packages/api/src';
 import {
+    parseThreshold,
     capHoursToSeconds,
     capSecondsToHours,
     groupTargetDefaults,
@@ -250,5 +251,16 @@ describe('isDuplicateTargetDefault', () => {
         expect(
             isDuplicateTargetDefault(defaults, 'job_title', 'Designer', 'job_title-Designer')
         ).toBe(false);
+    });
+});
+
+describe('parseThreshold', () => {
+    it('accepts whole numbers in range only', () => {
+        expect(parseThreshold('10', 1, 100)).toBe(10);
+        expect(parseThreshold(' 0 ', 0, 100)).toBe(0);
+        expect(parseThreshold('0', 1, 100)).toBeNull();
+        expect(parseThreshold('101', 1, 100)).toBeNull();
+        expect(parseThreshold('7.5', 1, 100)).toBeNull();
+        expect(parseThreshold('', 1, 100)).toBeNull();
     });
 });

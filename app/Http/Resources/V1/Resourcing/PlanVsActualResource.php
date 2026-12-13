@@ -35,29 +35,29 @@ class PlanVsActualResource extends BaseResource
         $projects = [];
         foreach ($report->projects as $row) {
             $projects[] = [
-                /** ID of the project */
+                /** @var string $project_id ID of the project */
                 'project_id' => $row['project_id'],
-                /** Name of the project */
+                /** @var string $name Name of the project */
                 'name' => $row['name'],
-                /** Color of the project */
+                /** @var string $color Color of the project */
                 'color' => $row['color'],
-                /** ID of the client, null without a client */
+                /** @var string|null $client_id ID of the client, null without a client */
                 'client_id' => $row['client_id'],
-                /** Name of the client, null without a client */
+                /** @var string|null $client_name Name of the client, null without a client */
                 'client_name' => $row['client_name'],
-                /** Whether the project is archived */
+                /** @var bool $is_archived Whether the project is archived */
                 'is_archived' => $row['is_archived'],
-                /** Whether the project is billable */
+                /** @var bool $is_billable Whether the project is billable */
                 'is_billable' => $row['is_billable'],
-                /** Plan status of the project (none, estimate, approved) */
+                /** @var 'none'|'estimate'|'approved' $plan_status Plan status of the project (none, estimate, approved) */
                 'plan_status' => $row['plan_status'],
-                /** Plan that was compared: baseline (version 0), version (a change after approval) or live (no saved version) */
+                /** @var 'baseline'|'version'|'live' $plan_source Plan that was compared: baseline (version 0), version (a change after approval) or live (no saved version) */
                 'plan_source' => $row['plan_source'],
-                /** Number of the compared version, null for the live plan */
+                /** @var int|null $version_number Number of the compared version, null for the live plan */
                 'version_number' => $row['version_number'],
-                /** Start of the project window (Y-m-d) */
+                /** @var string|null $starts_on Start of the project window (Y-m-d) */
                 'starts_on' => $row['starts_on'],
-                /** End of the project window (Y-m-d) */
+                /** @var string|null $ends_on End of the project window (Y-m-d) */
                 'ends_on' => $row['ends_on'],
                 ...$this->figures($row['figures']),
             ];
@@ -66,13 +66,13 @@ class PlanVsActualResource extends BaseResource
         $clients = [];
         foreach ($report->clients as $row) {
             $clients[] = [
-                /** ID of the client, null for projects without a client */
+                /** @var string|null $client_id ID of the client, null for projects without a client */
                 'client_id' => $row['client_id'],
-                /** Name of the client, null for projects without a client */
+                /** @var string|null $client_name Name of the client, null for projects without a client */
                 'client_name' => $row['client_name'],
-                /** Number of projects of the client in the report */
+                /** @var int $project_count Number of projects of the client in the report */
                 'project_count' => $row['project_count'],
-                /** Number of flagged projects of the client */
+                /** @var int $flagged_project_count Number of flagged projects of the client */
                 'flagged_project_count' => $row['flagged_project_count'],
                 ...$this->figures($row['figures']),
             ];
@@ -87,7 +87,7 @@ class PlanVsActualResource extends BaseResource
             'current_week' => $report->currentWeek,
             /** Tolerance in percent: a variance outside ±threshold is flagged (organization setting) */
             'threshold' => $report->threshold,
-            /** Requested compare target (latest, baseline, live) */
+            /** @var 'latest'|'baseline'|'live' $compare Requested compare target (latest, baseline, live) */
             'compare' => $report->compare->value,
             /** Per project, sorted by client name (no client last), then project name */
             'projects' => $projects,
@@ -105,25 +105,23 @@ class PlanVsActualResource extends BaseResource
     private function figures(array $figures): array
     {
         $data = [
-            /** Planned seconds of the whole compared plan */
+            /** @var int $planned_total_seconds Planned seconds of the whole compared plan */
             'planned_total_seconds' => $figures['planned_total_seconds'],
-            /** Planned seconds in the window */
+            /** @var int $planned_seconds Planned seconds in the window */
             'planned_seconds' => $figures['planned_seconds'],
-            /** Tracked seconds in the window */
+            /** @var int $actual_seconds Tracked seconds in the window */
             'actual_seconds' => $figures['actual_seconds'],
-            /** Actual minus planned seconds in the window */
+            /** @var int $variance_seconds Actual minus planned seconds in the window */
             'variance_seconds' => $figures['variance_seconds'],
-            /** (actual − planned) ÷ planned in percent (one decimal), null if nothing was planned */
+            /** @var float|null $variance_percent (actual − planned) ÷ planned in percent (one decimal), null if nothing was planned */
             'variance_percent' => $figures['variance_percent'],
-            /** over, under, on_track (within ±threshold), unplanned (time without plan) or no_activity */
+            /** @var 'over'|'under'|'on_track'|'unplanned'|'no_activity' $status over, under, on_track (within ±threshold), unplanned (time without plan) or no_activity */
             'status' => $figures['status'],
-            /** Whether the status is over, under or unplanned */
+            /** @var bool $flagged Whether the status is over, under or unplanned */
             'flagged' => $figures['flagged'],
+            /** @var array{planned_billable: int, actual_billable: int, variance_billable: int, planned_cost: int, actual_cost: int, variance_cost: int, planned_margin: int, actual_margin: int} $money Money in cents (planned and actual billable amounts and costs, their variances and margins), only with resourcing:view-costs */
+            'money' => $this->when($this->showCosts && $figures['money'] !== null, $figures['money']),
         ];
-        if ($this->showCosts && $figures['money'] !== null) {
-            /** Money in cents (planned and actual billable amounts and costs, their variances and margins), only with resourcing:view-costs */
-            $data['money'] = $figures['money'];
-        }
 
         return $data;
     }

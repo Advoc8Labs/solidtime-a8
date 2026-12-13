@@ -69,6 +69,16 @@ Route::middleware([
         return Inertia::render('ReportingUtilization');
     })->name('reporting.utilization');
 
+    // A8: department utilization for a month or quarter
+    Route::get('/reporting/departments', function () {
+        return Inertia::render('ReportingDepartmentUtilization');
+    })->name('reporting.departments');
+
+    // A8: plan vs actual per project and client
+    Route::get('/reporting/plan-vs-actual', function () {
+        return Inertia::render('ReportingPlanVsActual');
+    })->name('reporting.plan-vs-actual');
+
     Route::get('/resourcing', function () {
         return Inertia::render('Resourcing');
     })->name('resourcing');

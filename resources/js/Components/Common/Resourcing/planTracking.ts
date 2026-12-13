@@ -262,14 +262,14 @@ export function moneyKpiCards(money: PlanTrackingMoney): MoneyKpiCard[] {
             key: 'billable',
             title: 'Billable to date',
             cents: money.actual_billable,
-            sub: { label: 'plan', cents: money.planned_billable },
+            sub: { label: 'plan to date', cents: money.planned_billable_to_date },
             percent: null,
         },
         {
             key: 'cost',
             title: 'Cost to date',
             cents: money.actual_cost,
-            sub: { label: 'plan', cents: money.planned_cost },
+            sub: { label: 'plan to date', cents: money.planned_cost_to_date },
             percent: null,
         },
         {
