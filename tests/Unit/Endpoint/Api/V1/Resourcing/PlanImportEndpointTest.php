@@ -88,7 +88,28 @@ class PlanImportEndpointTest extends ApiEndpointTestAbstract
         $response->assertJsonPath('data.rows.0.total_seconds', 12 * self::HOUR + 1800);
         $response->assertJsonPath('data.rows.1.match.status', 'unmatched');
         $response->assertJsonPath('data.rows.1.role_label', 'Designer');
+        $response->assertJsonPath('data.checks.0.code', 'totals_match');
         $this->assertSame(0, ProjectAllocation::query()->count());
+    }
+
+    public function test_preview_returns_the_checks_against_the_totals_of_the_sheet(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Manager);
+        $project = $this->project($data->organization);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.resourcing.plan.import.preview', [$data->organization->getKey(), $project->getKey()]), [
+            'csv' => "Person,2027-01-04,2027-01-11,Total\nAnna,8,8,20\n",
+        ]);
+
+        // Assert
+        $this->assertResponseCode($response, 200);
+        $response->assertJsonPath('data.checks.0.level', 'error');
+        $response->assertJsonPath('data.checks.0.code', 'total_mismatch');
+        $response->assertJsonPath('data.checks.0.row', 2);
+        $response->assertJsonPath('data.checks.0.message', 'Anna: the sheet\'s total is 20 h, but the weeks add up to 16 h. Check for a week cell that is not a number, or hours in a week without a date.');
     }
 
     public function test_preview_accepts_a_csv_file_and_the_date_format(): void

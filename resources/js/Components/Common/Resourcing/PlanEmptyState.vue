@@ -56,7 +56,7 @@ const statusText = computed(() => {
                     :icon="TableCellsIcon"
                     data-testid="plan_empty_import"
                     @click="showImport = true">
-                    Import CSV
+                    Import estimate
                 </SecondaryButton>
             </div>
             <div

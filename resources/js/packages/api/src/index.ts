@@ -153,6 +153,7 @@ export type PlanImportPreviewRow = PlanImportPreview['rows'][0];
 export type PlanImportMatch = PlanImportPreviewRow['match'];
 export type PlanImportCandidate = PlanImportMatch['candidates'][0];
 export type PlanImportError = PlanImportPreview['errors'][0];
+export type PlanImportCheck = PlanImportPreview['checks'][0];
 export type PlanImportDateFormat = NonNullable<PlanImportPreviewBody['date_format']>;
 export type CommitPlanImportBody = ZodiosBodyByAlias<SolidTimeApi, 'commitPlanImport'>;
 export type PlanImportCommitRow = CommitPlanImportBody['rows'][0];

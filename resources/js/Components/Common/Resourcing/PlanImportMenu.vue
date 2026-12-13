@@ -11,11 +11,15 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/packages/ui/src';
+import SecondaryButton from '@/packages/ui/src/Buttons/SecondaryButton.vue';
 import type { ProjectPlan } from '@/packages/api/src';
 import PlanImportModal from './PlanImportModal.vue';
 import PlanCopyModal from './PlanCopyModal.vue';
 
-/** Overflow menu of the Plan toolbar: import the estimate sheet or copy a plan into a plan that has lines. */
+/**
+ * Import button and overflow menu of the Plan toolbar: import the estimate sheet, or copy a plan into a plan that
+ * has lines.
+ */
 defineProps<{
     plan: ProjectPlan;
 }>();
@@ -25,6 +29,13 @@ const showCopy = ref(false);
 </script>
 
 <template>
+    <SecondaryButton
+        type="button"
+        :icon="TableCellsIcon"
+        data-testid="plan_import_button"
+        @click="showImport = true">
+        Import estimate
+    </SecondaryButton>
     <DropdownMenu>
         <DropdownMenuTrigger as-child>
             <button
@@ -36,13 +47,6 @@ const showCopy = ref(false);
             </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-            <DropdownMenuItem
-                class="flex items-center gap-3 cursor-pointer"
-                data-testid="plan_menu_import"
-                @click="showImport = true">
-                <TableCellsIcon class="w-4 text-text-tertiary" />
-                Import estimate sheet…
-            </DropdownMenuItem>
             <DropdownMenuItem
                 class="flex items-center gap-3 cursor-pointer"
                 data-testid="plan_menu_copy"

@@ -489,6 +489,114 @@ class PlanImportServiceTest extends TestCaseWithDatabase
         $this->assertCount(5, $preview['rows']);
     }
 
+    // ----- checks against the sheet's own totals -----
+
+    /**
+     * @param  array{level: string, code: string, row: int|null, message: string}[]  $checks
+     * @return list<string>
+     */
+    private function checkCodes(array $checks): array
+    {
+        return array_map(fn (array $check): string => $check['level'].':'.$check['code'].':'.($check['row'] ?? '-'), $checks);
+    }
+
+    /**
+     * The calculator sheet with the TOTAL HOURS column filled in like the real sheet: row totals in hours, onsite rows
+     * and their subtotal in days.
+     *
+     * @return list<list<string>>
+     */
+    private function calculatorTableWithTotals(): array
+    {
+        $table = $this->calculatorTable();
+        $table[5][5] = '40';
+        $table[9][5] = '53.5';
+        $table[11][5] = '2.5';
+        $table[12][5] = '2.5';
+
+        return $table;
+    }
+
+    public function test_parse_reports_that_the_calculator_matches_the_totals_of_the_sheet(): void
+    {
+        // Act
+        $preview = $this->service->parseTable($this->organization, $this->calculatorTableWithTotals());
+
+        // Assert
+        $this->assertSame(['ok:totals_match:-', 'warning:no_team_member:8'], $this->checkCodes($preview['checks']));
+        $this->assertSame('The hours of 2 rows and 2 subtotals match the sheet\'s own totals.', $preview['checks'][0]['message']);
+        $this->assertSame('Coordinator has no team member, so it imports as a role line. Pick the person under "Goes to", or add the name in the sheet.', $preview['checks'][1]['message']);
+    }
+
+    public function test_parse_reports_rows_and_subtotals_that_do_not_match_the_totals_of_the_sheet(): void
+    {
+        // Arrange
+        $table = $this->calculatorTableWithTotals();
+        $table[5][5] = '42';
+        $table[12][5] = '3';
+
+        // Act
+        $preview = $this->service->parseTable($this->organization, $table);
+
+        // Assert
+        $this->assertSame(['error:total_mismatch:6', 'error:subtotal_mismatch:13', 'warning:no_team_member:8'], $this->checkCodes($preview['checks']));
+        $this->assertSame('Casey (EP): the sheet\'s total is 42 h, but the weeks add up to 40 h. Check for a week cell that is not a number, or hours in a week without a date.', $preview['checks'][0]['message']);
+        $this->assertSame('"SUBTOTAL - ONSITE" is 3 days, but the rows above it add up to 2.5 days. A row may have been skipped, or the subtotal formula may leave a row out.', $preview['checks'][1]['message']);
+        // The rows are still imported as read from the weeks
+        $this->assertSame(40 * self::HOUR, $preview['rows'][0]['total_seconds']);
+    }
+
+    public function test_parse_reports_a_row_with_a_total_but_no_hours_in_its_weeks(): void
+    {
+        // Arrange
+        $table = $this->calculatorTableWithTotals();
+        $table[15][7] = '';
+        $table[15][5] = '4';
+
+        // Act
+        $preview = $this->service->parseTable($this->organization, $table);
+
+        // Assert
+        $this->assertContains('warning:total_without_weeks:16', $this->checkCodes($preview['checks']));
+        $this->assertNotContains(16, array_column($preview['rows'], 'row'));
+    }
+
+    public function test_parse_reports_a_person_with_different_roles_and_a_wrong_overall_total(): void
+    {
+        // Arrange
+        $table = $this->calculatorTableWithTotals();
+        $table[11][2] = 'Senior Producer';
+        $overall = array_fill(0, 18, '');
+        $overall[2] = 'Overall Totals';
+        $overall[5] = '10 Hours';
+        array_splice($table, 17, 0, [$overall]);
+
+        // Act
+        $preview = $this->service->parseTable($this->organization, $table);
+
+        // Assert
+        $codes = $this->checkCodes($preview['checks']);
+        $this->assertContains('warning:overall_total_mismatch:18', $codes);
+        $this->assertContains('warning:role_differs:6', $codes);
+        $messages = array_column($preview['checks'], 'message', 'code');
+        // 40 + 8 + 5.5 hours, 2.5 onsite days at 9 h, 4 hours
+        $this->assertSame('The sheet\'s "Overall Totals" says 10 h, but the rows add up to 80 h (onsite days at 9 h a day). The import uses the rows, so the sheet\'s total formula may need fixing.', $messages['overall_total_mismatch']);
+        $this->assertSame('Casey has different roles: Producer (row 6), Senior Producer (row 12). It only matters for rows that go to role lines; check the sheet.', $messages['role_differs']);
+    }
+
+    public function test_parse_checks_a_total_column_of_a_plain_sheet(): void
+    {
+        // Act
+        $matching = $this->service->parse($this->organization, "Person,Total,2027-01-04,2027-01-11\nAnna,\"1,000\",500,500\nBen,8,8,\n");
+        $wrong = $this->service->parse($this->organization, "Person,2027-01-04,2027-01-11,Total hours\nAnna,8,8,16\nBen,8,,10\n");
+        $none = $this->service->parse($this->organization, "Person,2027-01-04\nAnna,8\n");
+
+        // Assert
+        $this->assertSame(['ok:totals_match:-'], $this->checkCodes($matching['checks']));
+        $this->assertSame(['error:total_mismatch:3'], $this->checkCodes($wrong['checks']));
+        $this->assertSame([], $none['checks']);
+    }
+
     // ----- commit -----
 
     public function test_commit_adds_lines_for_people_and_roles_and_sets_an_empty_window(): void

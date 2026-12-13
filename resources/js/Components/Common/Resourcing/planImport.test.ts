@@ -4,13 +4,16 @@ import {
     commitRows,
     copySourceProjects,
     defaultFirstWeek,
+    employmentLabel,
     importTotalSeconds,
     initialMapping,
     isImportableFile,
     isSpreadsheetFile,
+    mappingChecks,
     mappingToValue,
     memberOptionsFor,
     membersWithSeveralRows,
+    monthlyBreakdown,
     needsAttention,
     parseScalePercent,
     scaledSeconds,
@@ -241,5 +244,101 @@ describe('copy source', () => {
         expect(copySourceProjects(projects, 'p1', '').map((p) => p.id)).toEqual(['p3', 'p2']);
         expect(copySourceProjects(projects, 'p1', 'FILM').map((p) => p.id)).toEqual(['p3', 'p2']);
         expect(copySourceProjects(projects, 'p1', 'brand').map((p) => p.id)).toEqual(['p3']);
+    });
+});
+
+describe('employmentLabel', () => {
+    it('tags staff, freelancers and crew', () => {
+        expect(employmentLabel('fte')).toBe('Staff');
+        expect(employmentLabel('freelance')).toBe('Freelance');
+        expect(employmentLabel('crew')).toBe('Crew');
+        expect(employmentLabel(undefined)).toBeNull();
+    });
+});
+
+describe('mappingChecks', () => {
+    const project = { starts_on: '2027-01-04', ends_on: '2027-01-31' };
+    const anna = { id: 'm-anna', name: 'Anna Berg', employment_type: 'fte', weekly_capacity: null };
+
+    it('finds nothing for matched rows inside the project', () => {
+        expect(mappingChecks([row()], [initialMapping(row())], [anna], project)).toEqual([]);
+    });
+
+    it('flags a person-like name that still goes to a role line, but not roles or freelancers', () => {
+        const casey = row({
+            row: 5,
+            name: 'Casey (EP)',
+            role: 'Producer',
+            role_label: 'Producer',
+            match: { ...unmatched.match },
+        });
+        const freelance = row({ ...casey, row: 6, name: 'Freelance' });
+        const onsiteRole = row({ ...casey, row: 7, name: 'Producer (onsite days)' });
+        const rows = [casey, freelance, onsiteRole, unmatched];
+        const checks = mappingChecks(rows, rows.map(initialMapping), [anna], project);
+        expect(checks.map((check) => `${check.code}:${check.row}`)).toEqual(['name_unresolved:5']);
+        expect(checks[0]?.message).toBe(
+            'Casey (EP): no one on the team matches, so it imports as a role line. Pick the person under "Goes to" if they are on the team.'
+        );
+        // Once a person is picked, the check is gone
+        const picked: ImportRowMapping[] = rows.map(initialMapping);
+        picked[0] = { kind: 'member', memberId: 'm-anna' };
+        expect(mappingChecks(rows, picked, [anna], project)).toEqual([]);
+    });
+
+    it('adds up the rows of a person and flags weeks over their capacity', () => {
+        const hours = row({ row: 2, weeks: { '2027-01-11': 30 * HOUR, '2027-01-18': 10 * HOUR } });
+        const onsite = row({ row: 3, weeks: { '2027-01-11': 16 * HOUR } });
+        const checks = mappingChecks(
+            [hours, onsite],
+            [initialMapping(hours), initialMapping(onsite)],
+            [anna],
+            project
+        );
+        expect(checks).toEqual([
+            {
+                level: 'warning',
+                code: 'over_capacity',
+                row: 2,
+                message:
+                    'Anna Berg is planned over their 40 h a week: 46 h in the week of 11 Jan. Their rows are added up.',
+            },
+        ]);
+        expect(
+            mappingChecks(
+                [hours, onsite],
+                [initialMapping(hours), initialMapping(onsite)],
+                [{ ...anna, weekly_capacity: 50 * HOUR }],
+                project
+            )
+        ).toEqual([]);
+    });
+
+    it('flags hours outside the project dates, skipped rows aside', () => {
+        const early = row({ row: 4, weeks: { '2026-12-28': 4 * HOUR } });
+        const late = row({ row: 9, weeks: { '2027-02-01': 4 * HOUR } });
+        const rows = [early, late];
+        const checks = mappingChecks(rows, rows.map(initialMapping), [anna], project);
+        expect(checks.map((check) => check.code)).toEqual(['outside_project']);
+        expect(checks[0]?.message).toBe(
+            "Rows 4, 9 have hours outside the project's dates (from 4 Jan until 31 Jan). They are imported anyway."
+        );
+        expect(mappingChecks(rows, [{ kind: 'skip' }, { kind: 'skip' }], [anna], project)).toEqual(
+            []
+        );
+    });
+});
+
+describe('monthlyBreakdown', () => {
+    it('rolls weeks up into the month of their monday and totals the imported rows', () => {
+        const first = row({ weeks: { '2027-01-25': 8 * HOUR, '2027-02-01': 4 * HOUR } });
+        const second = row({ weeks: { '2027-02-08': 2 * HOUR } });
+        const result = monthlyBreakdown([first, second], [initialMapping(first), { kind: 'skip' }]);
+        expect(result.months).toEqual(['2027-01', '2027-02']);
+        expect(result.perRow).toEqual([
+            { '2027-01': 8 * HOUR, '2027-02': 4 * HOUR },
+            { '2027-02': 2 * HOUR },
+        ]);
+        expect(result.totals).toEqual({ '2027-01': 8 * HOUR, '2027-02': 4 * HOUR });
     });
 });
