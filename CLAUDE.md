@@ -40,8 +40,11 @@
    Source/branch changes through the Railway MCP apply to every environment unless made
    with `staged: true` and an `environmentId`; review with `get-staged-changes` before
    `accept-deploy`.
-8. The staging scheduler has `SCHEDULING_TASK_UTILIZATION_SEND_DIGEST=false`, because
-   staging sends real email. Keep it off; test the digest with
-   `php artisan utilization:send-digest --dry-run` (or `--force` on purpose).
+8. Scheduled emails are off in both environments for now: the staging and production
+   schedulers have `SCHEDULING_TASK_UTILIZATION_SEND_DIGEST=false` (weekly utilization
+   digest) and `SCHEDULING_TASK_TIMESHEET_SEND_REMINDERS=false` (Friday/Monday timesheet
+   reminders), because both environments send real email. Keep them off until Ben asks to
+   turn them on; test with `php artisan utilization:send-digest --dry-run` (or `--force` on
+   purpose) and `php artisan timesheet:send-reminders --dry-run`.
 9. Cloud sessions can push only to their own branch. Deleting branches or other
    repository admin needs Ben in the GitHub UI: ask instead of working around it.
