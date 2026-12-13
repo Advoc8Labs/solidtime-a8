@@ -7,14 +7,8 @@ import PopoverTrigger from '@/packages/ui/src/popover/PopoverTrigger.vue';
 import { CalendarDays, Check, ChevronDown, LockKeyhole, RefreshCw, Search } from '@lucide/vue';
 import { Button } from '@/packages/ui/src/Buttons';
 
-export interface GoogleCalendarEvent {
-    key: string;
-    title: string;
-    start: string;
-    end: string;
-    token: string;
-    imported: boolean;
-}
+import type { GoogleCalendarEvent } from '@/utils/timeSuggestions';
+export type { GoogleCalendarEvent };
 const props = defineProps<{ start?: string; end?: string; refreshKey: number }>();
 const emit = defineEmits<{
     events: [events: GoogleCalendarEvent[]];

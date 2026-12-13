@@ -127,7 +127,12 @@ export function provideProjectShortcuts() {
                 queryClient.setQueryData(queryKey.value, context.previous);
             }
         },
-        onSettled: () => queryClient.invalidateQueries({ queryKey: [QUERY_KEY] }),
+        onSettled: () =>
+            Promise.all([
+                queryClient.invalidateQueries({ queryKey: [QUERY_KEY] }),
+                // A8: project pins also show in the time suggestions panel
+                queryClient.invalidateQueries({ queryKey: ['timeSuggestions'] }),
+            ]),
     });
 
     function togglePin(projectId: string) {

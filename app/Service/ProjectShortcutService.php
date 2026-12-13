@@ -42,6 +42,8 @@ class ProjectShortcutService
     {
         $pinned = PinnedProject::query()
             ->whereBelongsTo($member, 'member')
+            // A8: pins of a task only show in the time suggestions panel
+            ->whereNull('task_id')
             ->orderBy('created_at')
             ->orderBy('id')
             ->pluck('project_id')

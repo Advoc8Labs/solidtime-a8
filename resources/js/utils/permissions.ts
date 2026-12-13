@@ -176,6 +176,10 @@ export function canViewOwnUtilization() {
 export function canViewAllUtilization() {
     return currentUserHasPermission('utilization:view:all');
 }
+// A8 time suggestions panel (calendar and timesheet)
+export function canUseTimeSuggestions() {
+    return currentUserHasPermission('time-suggestions:use');
+}
 
 // A8: plan vs actual report (owner, admin, manager)
 export function canViewPlanVsActual() {

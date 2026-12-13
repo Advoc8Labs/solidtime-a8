@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Resources\V1\TimeSuggestions;
+
+use App\Http\Resources\V1\BaseResource;
+use App\Models\PinnedProject;
+use Illuminate\Http\Request;
+
+/**
+ * @property PinnedProject $resource
+ */
+class TimeSuggestionPinResource extends BaseResource
+{
+    /**
+     * @return array<string, string|null>
+     */
+    public function toArray(Request $request): array
+    {
+        return [
+            /** ID of the pin */
+            'id' => $this->resource->id,
+            /** ID of the project */
+            'project_id' => $this->resource->project_id,
+            /** ID of the task, null when the project is pinned without a task */
+            'task_id' => $this->resource->task_id,
+        ];
+    }
+}

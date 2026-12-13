@@ -33,6 +33,7 @@ use App\Http\Controllers\Api\V1\TaskController;
 use App\Http\Controllers\Api\V1\TimeEntryController;
 use App\Http\Controllers\Api\V1\Timesheet\TimesheetApprovalController;
 use App\Http\Controllers\Api\V1\Timesheet\TimesheetController;
+use App\Http\Controllers\Api\V1\TimeSuggestions\TimeSuggestionController;
 use App\Http\Controllers\Api\V1\TimeZoneController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\UserMembershipController;
@@ -204,6 +205,15 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             // A8: plan vs actual over all projects
             Route::get('/resourcing/plan-vs-actual', [PlanVsActualController::class, 'index'])->name('plan-vs-actual');
             Route::get('/resourcing/me', [MyPlanController::class, 'show'])->name('me');
+        });
+
+        // A8 time suggestions (suggestions panel of the calendar and timesheet)
+        Route::name('time-suggestions.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/time-suggestions', [TimeSuggestionController::class, 'index'])->name('index');
+            Route::post('/time-suggestions/pins', [TimeSuggestionController::class, 'storePin'])->name('pins.store')->middleware('check-organization-blocked');
+            Route::delete('/time-suggestions/pins/{pinnedProject}', [TimeSuggestionController::class, 'destroyPin'])->name('pins.destroy');
+            Route::post('/time-suggestions/calendar-matches', [TimeSuggestionController::class, 'matchCalendarEvents'])->name('calendar-matches');
+            Route::post('/time-suggestions/calendar-mappings', [TimeSuggestionController::class, 'storeCalendarMapping'])->name('calendar-mappings.store')->middleware('check-organization-blocked');
         });
 
         // Utilization routes

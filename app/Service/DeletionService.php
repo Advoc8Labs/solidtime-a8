@@ -8,6 +8,7 @@ use App\Enums\Role;
 use App\Events\BeforeOrganizationDeletion;
 use App\Events\BeforeUserDeletion;
 use App\Exceptions\Api\CanNotDeleteUserWhoIsOwnerOfOrganizationWithMultipleMembers;
+use App\Models\CalendarEventMapping;
 use App\Models\Client;
 use App\Models\Export;
 use App\Models\Import;
@@ -76,6 +77,9 @@ class DeletionService
         // Plan lines reference members with a restrict foreign key, so they have to go before the members.
         ProjectAllocation::query()->whereBelongsTo($organization, 'organization')->delete();
         PlanVersion::query()->whereBelongsTo($organization, 'organization')->delete();
+
+        // A8 time suggestions: pins and calendar event mappings reference members, projects and tasks
+        CalendarEventMapping::query()->where('organization_id', '=', $organization->getKey())->delete();
 
         // Delete all project members
         ProjectMember::query()->whereBelongsToOrganization($organization)->delete();
