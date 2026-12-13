@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { ArrowUpTrayIcon, ExclamationTriangleIcon } from '@heroicons/vue/20/solid';
+import {
+    ArrowUpTrayIcon,
+    CheckCircleIcon,
+    ExclamationTriangleIcon,
+    XCircleIcon,
+} from '@heroicons/vue/20/solid';
 import DialogModal from '@/packages/ui/src/DialogModal.vue';
 import PrimaryButton from '@/packages/ui/src/Buttons/PrimaryButton.vue';
 import SecondaryButton from '@/packages/ui/src/Buttons/SecondaryButton.vue';
@@ -11,6 +16,7 @@ import { getDayJsInstance } from '@/packages/ui/src/utils/time';
 import { useMembersQuery } from '@/utils/useMembersQuery';
 import { useNotificationsStore } from '@/utils/notification';
 import type {
+    PlanImportCheck,
     PlanImportDateFormat,
     PlanImportMode,
     PlanImportPreview,
@@ -21,12 +27,15 @@ import {
     MAX_IMPORT_BYTES,
     commitRows,
     defaultFirstWeek,
+    employmentLabel,
     importTotalSeconds,
     initialMapping,
     isImportableFile,
+    mappingChecks,
     mappingToValue,
     memberOptionsFor,
     membersWithSeveralRows,
+    monthlyBreakdown,
     needsAttention,
     valueToMapping,
     weekRange,
@@ -58,6 +67,12 @@ const busy = ref(false);
 const preview = ref<PlanImportPreview | null>(null);
 const mappings = ref<ImportRowMapping[]>([]);
 const fileError = ref<string | null>(null);
+/** Hours column of the review: the row's total, or its hours per month. */
+const reviewView = ref<'total' | 'months'>('total');
+/** Whether the user chose to import although a check found an error. */
+const acknowledged = ref(false);
+/** Sheet row that was jumped to from a check, highlighted for a moment. */
+const highlightedRow = ref<number | null>(null);
 
 watch(show, (open) => {
     if (!open) return;
@@ -71,6 +86,9 @@ watch(show, (open) => {
     preview.value = null;
     mappings.value = [];
     fileError.value = null;
+    reviewView.value = 'total';
+    acknowledged.value = false;
+    highlightedRow.value = null;
 });
 
 const { members } = useMembersQuery({ enabled: () => show.value });
@@ -110,6 +128,7 @@ async function loadPreview() {
         });
         preview.value = result;
         mappings.value = result.rows.map(initialMapping);
+        acknowledged.value = false;
         step.value = 'review';
     } catch {
         // The notification already says what went wrong
@@ -123,12 +142,58 @@ const range = computed(() => weekRange(weeksWithHours(rows.value)));
 const totalSeconds = computed(() => importTotalSeconds(rows.value, mappings.value));
 const committedRows = computed(() => commitRows(rows.value, mappings.value));
 const repeatedMembers = computed(() => membersWithSeveralRows(mappings.value));
-const attentionCount = computed(
-    () =>
-        rows.value.filter(
-            (row, index) => needsAttention(row) && mappings.value[index]?.kind !== 'member'
-        ).length
+
+const LEVEL_ORDER: Record<PlanImportCheck['level'], number> = { error: 0, warning: 1, ok: 2 };
+
+/** The server's checks of the sheet and the checks of the current mappings, errors first. */
+const checks = computed<PlanImportCheck[]>(() => {
+    if (!preview.value) return [];
+    const all = [
+        ...(preview.value.checks ?? []),
+        ...mappingChecks(rows.value, mappings.value, members.value, props.project),
+    ];
+    return all
+        .map((check, order) => ({ check, order }))
+        .sort(
+            (a, b) => LEVEL_ORDER[a.check.level] - LEVEL_ORDER[b.check.level] || a.order - b.order
+        )
+        .map(({ check }) => check);
+});
+const errorCount = computed(() => checks.value.filter((check) => check.level === 'error').length);
+const warningCount = computed(
+    () => checks.value.filter((check) => check.level === 'warning').length
 );
+const canCommit = computed(
+    () =>
+        !busy.value &&
+        committedRows.value.length > 0 &&
+        (errorCount.value === 0 || acknowledged.value)
+);
+
+const monthly = computed(() => monthlyBreakdown(rows.value, mappings.value));
+
+function formatMonth(month: string): string {
+    return dayjs(`${month}-01`).format('MMM YYYY');
+}
+
+/** Tag of what the row goes to: the person's employment type, or a role line. */
+function targetTag(index: number): string | null {
+    const mapping = mappings.value[index];
+    if (!mapping || mapping.kind === 'skip') return null;
+    if (mapping.kind === 'role') return 'Role line';
+    const member = members.value.find((candidate) => candidate.id === mapping.memberId);
+    return employmentLabel(member?.employment_type);
+}
+
+let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+function showRow(rowNumber: number) {
+    highlightedRow.value = rowNumber;
+    document
+        .querySelector(`[data-import-row="${rowNumber}"]`)
+        ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(() => (highlightedRow.value = null), 2000);
+}
 
 function setMapping(index: number, value: string) {
     const row = rows.value[index];
@@ -145,6 +210,7 @@ function isRepeatedMember(index: number): boolean {
 
 function rowClass(index: number): string {
     const row = rows.value[index];
+    if (row && highlightedRow.value === row.row) return 'bg-accent';
     if (!row || mappings.value[index]?.kind === 'skip') return 'opacity-50';
     if (needsAttention(row) && mappings.value[index]?.kind !== 'member') {
         return row.match.status === 'ambiguous' ? 'bg-yellow-500/10' : 'bg-orange-500/10';
@@ -174,7 +240,7 @@ function formatDay(date: string, withYear = false): string {
 }
 
 async function commit() {
-    if (busy.value || committedRows.value.length === 0) return;
+    if (!canCommit.value) return;
     busy.value = true;
     try {
         const lineCount = await planImport.commit(props.project.id, {
@@ -204,7 +270,7 @@ function submit() {
 </script>
 
 <template>
-    <DialogModal closeable max-width="4xl" :show="show" @close="show = false" @submit="submit">
+    <DialogModal closeable max-width="5xl" :show="show" @close="show = false" @submit="submit">
         <template #title>Import the estimate sheet</template>
         <template #content>
             <div class="space-y-4" data-testid="plan_import_modal">
@@ -287,12 +353,6 @@ function submit() {
                             }}
                             week{{ range.count === 1 ? '' : 's' }})
                         </span>
-                        <span
-                            v-if="attentionCount > 0"
-                            class="text-orange-500"
-                            data-testid="plan_import_attention">
-                            {{ attentionCount }} name{{ attentionCount === 1 ? '' : 's' }} to check
-                        </span>
                     </div>
 
                     <div
@@ -316,20 +376,101 @@ function submit() {
                         </ul>
                     </div>
 
+                    <div
+                        v-if="checks.length > 0"
+                        class="rounded-lg border border-card-border px-3 py-2 text-sm"
+                        data-testid="plan_import_checks">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-medium text-text-primary">Checks</span>
+                            <span class="text-xs text-text-secondary">
+                                <span v-if="errorCount > 0" class="text-red-500"
+                                    >{{ errorCount }} to fix</span
+                                >
+                                <span v-if="errorCount > 0 && warningCount > 0"> · </span>
+                                <span v-if="warningCount > 0">{{ warningCount }} to look at</span>
+                                <span v-if="errorCount === 0 && warningCount === 0"
+                                    >Everything lines up</span
+                                >
+                            </span>
+                        </div>
+                        <ul class="mt-1 max-h-40 overflow-y-auto space-y-1 text-xs">
+                            <li
+                                v-for="(check, index) in checks"
+                                :key="`${check.code}-${check.row}-${index}`"
+                                class="flex items-start gap-1.5"
+                                :data-testid="`plan_import_check_${check.level}`">
+                                <XCircleIcon
+                                    v-if="check.level === 'error'"
+                                    class="mt-px w-4 shrink-0 text-red-500"
+                                    aria-label="Error" />
+                                <ExclamationTriangleIcon
+                                    v-else-if="check.level === 'warning'"
+                                    class="mt-px w-4 shrink-0 text-yellow-600"
+                                    aria-label="Warning" />
+                                <CheckCircleIcon
+                                    v-else
+                                    class="mt-px w-4 shrink-0 text-green-600"
+                                    aria-label="OK" />
+                                <span class="text-text-secondary">
+                                    <button
+                                        v-if="check.row"
+                                        type="button"
+                                        class="tabular-nums font-medium text-text-primary underline-offset-2 hover:underline"
+                                        @click="showRow(check.row)">
+                                        Row {{ check.row }}</button
+                                    ><span v-if="check.row">: </span>{{ check.message }}
+                                </span>
+                            </li>
+                        </ul>
+                    </div>
+
                     <p v-if="rows.length === 0" class="text-sm text-text-secondary">
                         No rows with hours were found. Check the problems above, the date format and
                         the week of W1, then go back and try again.
                     </p>
                     <div
-                        v-else
-                        class="max-h-80 overflow-y-auto rounded-lg border border-card-border">
-                        <table class="w-full text-sm" data-testid="plan_import_rows">
+                        v-if="rows.length > 0"
+                        class="flex rounded-md border border-input-border overflow-hidden text-xs w-fit"
+                        role="radiogroup"
+                        aria-label="Hours">
+                        <button
+                            v-for="option in ['total', 'months'] as const"
+                            :key="option"
+                            type="button"
+                            role="radio"
+                            :aria-checked="reviewView === option"
+                            class="px-2.5 py-1"
+                            :class="
+                                reviewView === option
+                                    ? 'bg-card-background-active text-text-primary font-medium'
+                                    : 'text-text-secondary hover:text-text-primary'
+                            "
+                            :data-testid="`plan_import_view_${option}`"
+                            @click="reviewView = option">
+                            {{ option === 'total' ? 'Total' : 'By month' }}
+                        </button>
+                    </div>
+                    <div
+                        v-if="rows.length > 0"
+                        class="max-h-80 overflow-auto rounded-lg border border-card-border">
+                        <table
+                            class="w-full text-sm"
+                            :class="reviewView === 'months' ? 'min-w-max' : ''"
+                            data-testid="plan_import_rows">
                             <thead
                                 class="sticky top-0 bg-card-background text-left text-xs text-text-secondary">
                                 <tr>
                                     <th class="px-3 py-2 font-medium w-12">Row</th>
                                     <th class="px-3 py-2 font-medium">In the sheet</th>
                                     <th class="px-3 py-2 font-medium">Goes to</th>
+                                    <template v-if="reviewView === 'months'">
+                                        <th
+                                            v-for="month in monthly.months"
+                                            :key="month"
+                                            class="px-3 py-2 font-medium text-right whitespace-nowrap">
+                                            {{ formatMonth(month) }}
+                                        </th>
+                                    </template>
                                     <th class="px-3 py-2 font-medium text-right">Hours</th>
                                 </tr>
                             </thead>
@@ -337,11 +478,13 @@ function submit() {
                                 <tr
                                     v-for="(row, index) in rows"
                                     :key="row.row"
+                                    :data-import-row="row.row"
+                                    class="transition-colors"
                                     :class="rowClass(index)">
                                     <td class="px-3 py-1.5 tabular-nums text-text-tertiary">
                                         {{ row.row }}
                                     </td>
-                                    <td class="px-3 py-1.5">
+                                    <td class="px-3 py-1.5 min-w-48 max-w-72">
                                         <span class="text-text-primary">{{ row.name }}</span>
                                         <span
                                             v-if="row.role && row.role !== row.name"
@@ -359,10 +502,10 @@ function submit() {
                                             >{{ matchLabel(index) }}</span
                                         >
                                     </td>
-                                    <td class="px-3 py-1.5">
+                                    <td class="px-3 py-1.5 w-60">
                                         <select
                                             :value="mappingToValue(mappings[index]!)"
-                                            class="h-8 w-full rounded-md border-input-border bg-input-background text-sm text-text-primary"
+                                            class="h-8 w-56 rounded-md border-input-border bg-input-background text-sm text-text-primary"
                                             :aria-label="`Who ${row.name} is`"
                                             @change="
                                                 setMapping(
@@ -384,19 +527,65 @@ function submit() {
                                                 }}
                                             </option>
                                         </select>
-                                        <span
-                                            v-if="isRepeatedMember(index)"
-                                            class="block text-xs text-text-tertiary">
-                                            Several rows: their hours are added up
+                                        <span class="flex flex-wrap items-center gap-x-2 text-xs">
+                                            <span
+                                                v-if="targetTag(index)"
+                                                class="mt-1 rounded border border-card-border px-1.5 py-px text-text-secondary"
+                                                data-testid="plan_import_tag"
+                                                >{{ targetTag(index) }}</span
+                                            >
+                                            <span
+                                                v-if="isRepeatedMember(index)"
+                                                class="mt-1 text-text-tertiary">
+                                                + other rows, added up
+                                            </span>
                                         </span>
                                     </td>
+                                    <template v-if="reviewView === 'months'">
+                                        <td
+                                            v-for="month in monthly.months"
+                                            :key="month"
+                                            class="px-3 py-1.5 text-right tabular-nums text-text-secondary">
+                                            {{ formatHours(monthly.perRow[index]?.[month] ?? 0) }}
+                                        </td>
+                                    </template>
                                     <td class="px-3 py-1.5 text-right tabular-nums">
                                         {{ formatHours(row.total_seconds) }}
                                     </td>
                                 </tr>
                             </tbody>
+                            <tfoot
+                                v-if="reviewView === 'months'"
+                                class="sticky bottom-0 bg-card-background text-sm font-medium">
+                                <tr>
+                                    <td class="px-3 py-2" colspan="3">Imported</td>
+                                    <td
+                                        v-for="month in monthly.months"
+                                        :key="month"
+                                        class="px-3 py-2 text-right tabular-nums">
+                                        {{ formatHours(monthly.totals[month] ?? 0) || '0' }}
+                                    </td>
+                                    <td class="px-3 py-2 text-right tabular-nums">
+                                        {{ formatHours(totalSeconds) || '0' }}
+                                    </td>
+                                </tr>
+                            </tfoot>
                         </table>
                     </div>
+
+                    <label
+                        v-if="errorCount > 0 && rows.length > 0"
+                        class="flex items-start gap-2 text-sm text-text-secondary"
+                        data-testid="plan_import_acknowledge">
+                        <input
+                            v-model="acknowledged"
+                            type="checkbox"
+                            class="mt-0.5 rounded border-input-border" />
+                        <span>
+                            Import anyway. The rows are imported as read from the week columns, even
+                            where they don't match the sheet's totals.
+                        </span>
+                    </label>
 
                     <Field v-if="hasLines && rows.length > 0">
                         <FieldLabel for="planImportMode">People already on the plan</FieldLabel>
@@ -427,7 +616,7 @@ function submit() {
             <PrimaryButton
                 v-else
                 class="ms-3"
-                :disabled="busy || committedRows.length === 0"
+                :disabled="!canCommit"
                 data-testid="plan_import_commit"
                 @click="commit">
                 {{

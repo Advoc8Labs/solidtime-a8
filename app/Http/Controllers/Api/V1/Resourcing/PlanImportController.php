@@ -25,7 +25,8 @@ class PlanImportController extends ResourcingController
      *
      * Reads an export of the estimate sheet (a CSV file or text, or an XLSX file) and returns what an import would
      * add: one row per person or role with its hours per week, the member each name matches (matched, unmatched or
-     * ambiguous with candidates), the weeks of the sheet, and the problems found. Nothing is saved.
+     * ambiguous with candidates), the weeks of the sheet, the problems found, and checks against the sheet's own totals
+     * and layout (level error, warning or ok, with a code, the sheet row and a message). Nothing is saved.
      *
      * @throws AuthorizationException
      *

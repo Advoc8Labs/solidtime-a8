@@ -1,10 +1,11 @@
 import type {
+    PlanImportCheck,
     PlanImportCommitRow,
     PlanImportPreviewRow,
     PlanLine,
     Project,
 } from '@/packages/api/src';
-import { addDays, mondayOf, weeksBetween } from './planGrid';
+import { addDays, formatHours, monthOfWeek, mondayOf, weeksBetween } from './planGrid';
 
 /** Largest file or pasted text the preview endpoint accepts. */
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
@@ -129,6 +130,170 @@ export function weekRange(weeks: string[]): { from: string; to: string; count: n
     const from = mondayOf(sorted[0]!);
     const lastMonday = mondayOf(sorted[sorted.length - 1]!);
     return { from, to: addDays(lastMonday, 6), count: weeksBetween(from, lastMonday).length };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Checks of the preview that depend on the mappings (the server checks the sheet itself)
+// ---------------------------------------------------------------------------------------------
+
+/** Capacity of a member without one of their own: the organization default of 40 hours. */
+export const DEFAULT_WEEKLY_CAPACITY = 40 * 3600;
+
+/** Team member cells that are deliberately not a person; their rows are role lines by design. */
+const NOT_A_PERSON = /^(freelance|freelancer|tbd|tbc|tba|open|hire)\b/i;
+
+export type ImportMember = {
+    id: string;
+    name: string;
+    employment_type?: string | null;
+    weekly_capacity?: number | null;
+};
+
+/** Short tag for a member's employment type: Staff (fte), Freelance or Crew. */
+export function employmentLabel(type: string | null | undefined): string | null {
+    switch (type) {
+        case 'fte':
+            return 'Staff';
+        case 'freelance':
+            return 'Freelance';
+        case 'crew':
+            return 'Crew';
+        default:
+            return null;
+    }
+}
+
+function shortDay(date: string): string {
+    const [year, month, day] = date.split('-').map(Number);
+    return new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1)).toLocaleDateString(
+        'en-GB',
+        { day: 'numeric', month: 'short', timeZone: 'UTC' }
+    );
+}
+
+/**
+ * Checks of what the rows will turn into, updated as the user maps them: names that still go to a role line
+ * although they look like a person, people planned over their weekly capacity once their rows are added up,
+ * and hours outside the project's dates.
+ */
+export function mappingChecks(
+    rows: PlanImportPreviewRow[],
+    mappings: ImportRowMapping[],
+    members: ImportMember[],
+    project: { starts_on: string | null; ends_on: string | null }
+): PlanImportCheck[] {
+    const checks: PlanImportCheck[] = [];
+    const membersById = new Map(members.map((member) => [member.id, member]));
+    const perMember = new Map<string, { firstRow: number; weeks: Map<string, number> }>();
+    const outside: number[] = [];
+    const firstMonday = project.starts_on ? mondayOf(project.starts_on) : null;
+    const lastMonday = project.ends_on ? mondayOf(project.ends_on) : null;
+
+    rows.forEach((row, index) => {
+        const mapping = mappings[index] ?? initialMapping(row);
+        if (mapping.kind === 'skip') return;
+
+        const isRoleName =
+            row.name === row.role_label ||
+            row.name.startsWith(`${row.role_label} (`) ||
+            NOT_A_PERSON.test(row.name);
+        if (mapping.kind === 'role' && needsAttention(row) && !isRoleName) {
+            const why =
+                row.match.status === 'ambiguous'
+                    ? `${row.match.candidates.length} people match`
+                    : 'no one on the team matches';
+            checks.push({
+                level: 'warning',
+                code: 'name_unresolved',
+                row: row.row,
+                message: `${row.name}: ${why}, so it imports as a role line. Pick the person under "Goes to" if they are on the team.`,
+            });
+        }
+
+        if (mapping.kind === 'member') {
+            const entry = perMember.get(mapping.memberId) ?? {
+                firstRow: row.row,
+                weeks: new Map(),
+            };
+            for (const [week, seconds] of Object.entries(row.weeks)) {
+                entry.weeks.set(week, (entry.weeks.get(week) ?? 0) + seconds);
+            }
+            perMember.set(mapping.memberId, entry);
+        }
+
+        const weeks = Object.keys(row.weeks);
+        if (
+            weeks.some(
+                (week) =>
+                    (firstMonday !== null && week < firstMonday) ||
+                    (lastMonday !== null && week > lastMonday)
+            )
+        ) {
+            outside.push(row.row);
+        }
+    });
+
+    for (const [memberId, entry] of perMember) {
+        const member = membersById.get(memberId);
+        const capacity = member?.weekly_capacity ?? DEFAULT_WEEKLY_CAPACITY;
+        const over = [...entry.weeks.entries()]
+            .filter(([, seconds]) => seconds > capacity)
+            .sort(([a], [b]) => a.localeCompare(b));
+        if (over.length === 0) continue;
+        const listed = over
+            .slice(0, 3)
+            .map(([week, seconds]) => `${formatHours(seconds)} h in the week of ${shortDay(week)}`)
+            .join(', ');
+        const more = over.length > 3 ? ` and ${over.length - 3} more` : '';
+        checks.push({
+            level: 'warning',
+            code: 'over_capacity',
+            row: entry.firstRow,
+            message: `${member?.name ?? 'A person'} is planned over their ${formatHours(capacity)} h a week: ${listed}${more}. Their rows are added up.`,
+        });
+    }
+
+    if (outside.length > 0) {
+        const dates = [
+            project.starts_on ? `from ${shortDay(project.starts_on)}` : null,
+            project.ends_on ? `until ${shortDay(project.ends_on)}` : null,
+        ]
+            .filter(Boolean)
+            .join(' ');
+        checks.push({
+            level: 'warning',
+            code: 'outside_project',
+            row: outside[0] ?? null,
+            message: `${outside.length === 1 ? 'Row' : 'Rows'} ${outside.join(', ')} ${outside.length === 1 ? 'has' : 'have'} hours outside the project's dates (${dates}). They are imported anyway.`,
+        });
+    }
+
+    return checks;
+}
+
+/** Hours per month (the month of each week's monday) of every row, for the by-month view of the preview. */
+export function monthlyBreakdown(
+    rows: PlanImportPreviewRow[],
+    mappings: ImportRowMapping[]
+): { months: string[]; perRow: Record<string, number>[]; totals: Record<string, number> } {
+    const months = new Set<string>();
+    const totals: Record<string, number> = {};
+    const perRow = rows.map((row, index) => {
+        const result: Record<string, number> = {};
+        for (const [week, seconds] of Object.entries(row.weeks)) {
+            if (seconds <= 0) continue;
+            const month = monthOfWeek(week);
+            months.add(month);
+            result[month] = (result[month] ?? 0) + seconds;
+        }
+        if ((mappings[index] ?? initialMapping(row)).kind !== 'skip') {
+            for (const [month, seconds] of Object.entries(result)) {
+                totals[month] = (totals[month] ?? 0) + seconds;
+            }
+        }
+        return result;
+    });
+    return { months: [...months].sort(), perRow, totals };
 }
 
 /** Whether a file is read as a spreadsheet (XLSX) rather than as CSV text. */

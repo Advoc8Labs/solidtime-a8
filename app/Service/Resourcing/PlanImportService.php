@@ -33,7 +33,8 @@ use PhpOffice\PhpSpreadsheet\Shared\Date as SpreadsheetDate;
  * @phpstan-type ImportMatch array{status: 'matched'|'unmatched'|'ambiguous', member_id: string|null, member_name: string|null, matched_by: 'name'|'job_title'|'first_name'|null, candidates: list<ImportCandidate>}
  * @phpstan-type ImportPreviewRow array{row: int, name: string, role: string|null, role_label: string, match: ImportMatch, weeks: array<string, int>, total_seconds: int}
  * @phpstan-type ImportError array{row: int|null, message: string}
- * @phpstan-type ImportPreview array{header_row: int|null, rows: list<ImportPreviewRow>, weeks: list<string>, errors: list<ImportError>}
+ * @phpstan-type ImportCheck array{level: 'error'|'warning'|'ok', code: string, row: int|null, message: string}
+ * @phpstan-type ImportPreview array{header_row: int|null, rows: list<ImportPreviewRow>, weeks: list<string>, errors: list<ImportError>, checks: list<ImportCheck>}
  * @phpstan-type ImportLine array{member_id: string|null, role_label: string|null, weeks: array<string, int>}
  */
 class PlanImportService
@@ -119,6 +120,7 @@ class PlanImportService
                 'rows' => [],
                 'weeks' => [],
                 'errors' => [['row' => null, 'message' => 'The file could not be read as a spreadsheet. Export the sheet as CSV and try again.']],
+                'checks' => [],
             ];
         }
 
@@ -146,6 +148,7 @@ class PlanImportService
                 'rows' => [],
                 'weeks' => [],
                 'errors' => [['row' => null, 'message' => 'No header row found. The sheet needs a column called Person, Name, Role or Who, followed by one column per week.']],
+                'checks' => [],
             ];
         }
         [$headerIndex, $nameColumn, $roleColumn] = $header;
@@ -155,8 +158,11 @@ class PlanImportService
         if (count($weekColumns) === 0) {
             $errors[] = ['row' => $headerRow, 'message' => 'The header row has no week columns. Week headers have to be dates (like 2027-01-04, 1/4/2027 or Jan 4) or weeks (W1, W2, …).'];
 
-            return ['header_row' => $headerRow, 'rows' => [], 'weeks' => [], 'errors' => $errors];
+            return ['header_row' => $headerRow, 'rows' => [], 'weeks' => [], 'errors' => $errors, 'checks' => []];
         }
+
+        $totalColumn = $this->totalColumn($table[$headerIndex], array_keys($weekColumns));
+        $totals = [];
 
         $matcher = $this->memberMatcher($organization);
         $rows = [];
@@ -215,12 +221,17 @@ class PlanImportService
                 'weeks' => $weeks,
                 'total_seconds' => array_sum($weeks),
             ];
+            $sheetTotal = $totalColumn !== null ? $this->sheetNumber($cells[$totalColumn] ?? '') : null;
+            if ($sheetTotal !== null) {
+                $totals[] = ['row' => $rowNumber, 'name' => $label, 'kind' => 'row', 'in_days' => false, 'sheet' => $sheetTotal, 'parsed' => array_sum($weeks) / 3600];
+            }
         }
+        $checks = $this->totalChecks($totals, self::CALCULATOR_HOURS_PER_DAY);
 
         $weekKeys = array_values(array_unique(array_values($weekColumns)));
         sort($weekKeys);
 
-        return ['header_row' => $headerRow, 'rows' => $rows, 'weeks' => $weekKeys, 'errors' => $errors];
+        return ['header_row' => $headerRow, 'rows' => $rows, 'weeks' => $weekKeys, 'errors' => $errors, 'checks' => $checks];
     }
 
     /**
@@ -285,6 +296,7 @@ class PlanImportService
                 'rows' => [],
                 'weeks' => [],
                 'errors' => [['row' => $headerRow, 'message' => 'This looks like the hours calculator, but no section header with ROLE and TEAM MEMBER columns was found.']],
+                'checks' => [],
             ];
         }
 
@@ -349,7 +361,7 @@ class PlanImportService
             $previousWeek = $week;
         }
         if (count($weekColumns) === 0) {
-            return ['header_row' => $headerRow, 'rows' => [], 'weeks' => [], 'errors' => $errors];
+            return ['header_row' => $headerRow, 'rows' => [], 'weeks' => [], 'errors' => $errors, 'checks' => []];
         }
 
         $hoursPerDay = $this->calculatorHoursPerDay($table);
@@ -357,6 +369,21 @@ class PlanImportService
         $rows = [];
         $inDays = false;
         $firstWeekColumn = min(array_keys($weekColumns));
+        // For the checks: the TOTAL HOURS column of the current section, the sheet's own totals, and the rows since
+        // the last subtotal (in the sheet's unit: hours, or days for onsite rows)
+        $totalColumn = null;
+        $lastTotalColumn = null;
+        $totals = [];
+        $blockParsed = 0.0;
+        $blockRows = 0;
+        $blankMembers = [];
+        $personRoles = [];
+        for ($index = 0; $index <= $labelsIndex; $index++) {
+            if ($this->isCalculatorSectionHeader($table[$index])) {
+                $totalColumn = $this->totalColumn($table[$index], array_keys($weekColumns)) ?? $totalColumn;
+                $lastTotalColumn = $totalColumn;
+            }
+        }
         for ($index = $labelsIndex + 1; $index < $countAll; $index++) {
             $cells = $table[$index];
             $rowNumber = $index + 1;
@@ -366,7 +393,30 @@ class PlanImportService
             $role = $this->cleanText($cells[$roleColumn] ?? '');
             $member = $this->cleanText($cells[$nameColumn] ?? '');
             $roleKey = $this->normalize($role);
-            if ($this->isCalculatorSectionHeader($cells) || $this->isCalculatorWeekTotalsRow($cells) || preg_match('/^(sub ?total|total|overall|grand total)\b/', $roleKey) === 1) {
+            if ($this->isCalculatorSectionHeader($cells)) {
+                $inDays = false;
+                $totalColumn = $this->totalColumn($cells, array_keys($weekColumns));
+                $lastTotalColumn = $totalColumn ?? $lastTotalColumn;
+                $blockParsed = 0.0;
+                $blockRows = 0;
+
+                continue;
+            }
+            if ($this->isCalculatorWeekTotalsRow($cells) || preg_match('/^(sub ?total|total|overall|grand total)\b/', $roleKey) === 1) {
+                $sheetTotal = $totalColumn !== null ? $this->sheetNumber($cells[$totalColumn] ?? '') : null;
+                if (preg_match('/^sub ?total\b/', $roleKey) === 1) {
+                    if ($sheetTotal !== null && $blockRows > 0) {
+                        $totals[] = ['row' => $rowNumber, 'name' => $role, 'kind' => 'subtotal', 'in_days' => $inDays, 'sheet' => $sheetTotal, 'parsed' => $blockParsed];
+                    }
+                    $blockParsed = 0.0;
+                    $blockRows = 0;
+                } elseif (preg_match('/^(overall|grand total)\b/', $roleKey) === 1) {
+                    // Below the last section, whose total column may be another one (the misc roles)
+                    $overall = $lastTotalColumn !== null ? $this->sheetNumber($cells[$lastTotalColumn] ?? '') : null;
+                    if ($overall !== null) {
+                        $totals[] = ['row' => $rowNumber, 'name' => $role, 'kind' => 'overall', 'in_days' => false, 'sheet' => $overall, 'parsed' => 0.0];
+                    }
+                }
                 $inDays = false;
 
                 continue;
@@ -385,6 +435,7 @@ class PlanImportService
             }
 
             $weeks = [];
+            $rowUnits = 0.0;
             foreach ($weekColumns as $column => $weekKey) {
                 $text = $cells[$column] ?? '';
                 if ($this->normalize($text) === 'days' || $this->normalize($text) === 'hours') {
@@ -399,6 +450,7 @@ class PlanImportService
                 if ($seconds <= 0) {
                     continue;
                 }
+                $rowUnits += $seconds / 3600;
                 if ($inDays) {
                     // Days to hours, still rounded to whole minutes
                     $seconds = ((int) round($seconds * $hoursPerDay / 60)) * 60;
@@ -412,15 +464,33 @@ class PlanImportService
                     unset($weeks[$weekKey]);
                 }
             }
+            $sheetTotal = $totalColumn !== null ? $this->sheetNumber($cells[$totalColumn] ?? '') : null;
+            $label = $member !== '' ? $member : $role;
+            $name = $inDays ? $label.' (onsite days)' : $label;
             if (count($weeks) === 0) {
+                // A row the sheet counts (a total above 0) that has no hours in its weeks would be lost without a word
+                if ($sheetTotal !== null && $sheetTotal > 0 && ! str_starts_with($roleKey, 'example')) {
+                    $totals[] = ['row' => $rowNumber, 'name' => $name, 'kind' => 'no_weeks', 'in_days' => $inDays, 'sheet' => $sheetTotal, 'parsed' => 0.0];
+                }
+
                 continue;
+            }
+            $blockParsed += $rowUnits;
+            $blockRows++;
+            if ($sheetTotal !== null) {
+                $totals[] = ['row' => $rowNumber, 'name' => $name, 'kind' => 'row', 'in_days' => $inDays, 'sheet' => $sheetTotal, 'parsed' => $rowUnits];
+            }
+            if ($member === '' && $role !== '') {
+                $blankMembers[] = ['row' => $rowNumber, 'role' => $role, 'in_days' => $inDays];
             }
 
             $person = $this->calculatorPersonName($member);
-            $label = $member !== '' ? $member : $role;
+            if ($person !== null && $role !== '') {
+                $personRoles[mb_strtolower($person)][] = ['row' => $rowNumber, 'name' => $person, 'role' => $role];
+            }
             $rows[] = [
                 'row' => $rowNumber,
-                'name' => $inDays ? $label.' (onsite days)' : $label,
+                'name' => $name,
                 'role' => $role === '' ? null : $role,
                 'role_label' => $role !== '' ? $role : $label,
                 'match' => $person !== null ? $matcher($person) : $this->unmatched(),
@@ -431,8 +501,156 @@ class PlanImportService
 
         $weekKeys = array_values(array_unique(array_values($weekColumns)));
         sort($weekKeys);
+        $checks = [
+            ...$this->totalChecks($totals, $hoursPerDay, array_sum(array_column($rows, 'total_seconds')) / 3600),
+            ...$this->calculatorStructureChecks($blankMembers, $personRoles),
+        ];
 
-        return ['header_row' => $headerRow, 'rows' => $rows, 'weeks' => $weekKeys, 'errors' => $errors];
+        return ['header_row' => $headerRow, 'rows' => $rows, 'weeks' => $weekKeys, 'errors' => $errors, 'checks' => $checks];
+    }
+
+    /**
+     * The column of a header row that holds the sheet's own total hours of a row ("Total", "TOTAL HOURS", …), or null.
+     * Week columns are never the total column. "Total hours per person" (the misc roles) is not a total of the row.
+     *
+     * @param  list<string>  $headerCells
+     * @param  list<int>  $weekColumns
+     */
+    private function totalColumn(array $headerCells, array $weekColumns): ?int
+    {
+        foreach ($headerCells as $column => $cell) {
+            if (in_array($column, $weekColumns, true)) {
+                continue;
+            }
+            if (preg_match('/^(total|totals|sum)( hours| hrs)?$/', $this->normalize($cell)) === 1) {
+                return $column;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * A number the sheet shows in a total cell ("343", "1,149", "3.5", "138 Hours", "12.5 days"). Null if the cell is
+     * empty, a dash, money or a percentage.
+     */
+    private function sheetNumber(string $text): ?float
+    {
+        $value = $this->normalize($text);
+        $value = trim((string) preg_replace('/\s*(hours|hour|hrs|hr|h|days|day)$/u', '', $value));
+        if ($value === '' || $value === '-' || $value === '–' || $value === '—' || str_contains($value, '$') || str_contains($value, '%')) {
+            return null;
+        }
+        if (preg_match('/^-?\d{1,3}(,\d{3})+(\.\d+)?$/', $value) === 1) {
+            return (float) str_replace(',', '', $value);
+        }
+        $seconds = $this->parseHours($value);
+
+        return $seconds === null ? null : $seconds / 3600;
+    }
+
+    /**
+     * Compares the sheet's own totals with what was read from the week columns: every row and subtotal with a total,
+     * rows that have a total but no hours in their weeks, and the overall total (against all imported hours).
+     *
+     * @param  list<array{row: int, name: string, kind: 'row'|'subtotal'|'no_weeks'|'overall', in_days: bool, sheet: float, parsed: float}>  $totals
+     * @return list<ImportCheck>
+     */
+    private function totalChecks(array $totals, float $hoursPerDay, ?float $importedHours = null): array
+    {
+        $checks = [];
+        $compared = 0;
+        $subtotals = 0;
+        $mismatches = 0;
+        foreach ($totals as $total) {
+            $unit = $total['in_days'] ? 'days' : 'h';
+            switch ($total['kind']) {
+                case 'row':
+                case 'subtotal':
+                    $compared++;
+                    if ($total['kind'] === 'subtotal') {
+                        $subtotals++;
+                    }
+                    if (abs($total['sheet'] - $total['parsed']) < 0.02) {
+                        break;
+                    }
+                    $mismatches++;
+                    $checks[] = $total['kind'] === 'row'
+                        ? ['level' => 'error', 'code' => 'total_mismatch', 'row' => $total['row'], 'message' => sprintf(
+                            '%s: the sheet\'s total is %s %s, but the weeks add up to %s %s. Check for a week cell that is not a number, or hours in a week without a date.',
+                            $total['name'], $this->formatAmount($total['sheet']), $unit, $this->formatAmount($total['parsed']), $unit
+                        )]
+                        : ['level' => 'error', 'code' => 'subtotal_mismatch', 'row' => $total['row'], 'message' => sprintf(
+                            '"%s" is %s %s, but the rows above it add up to %s %s. A row may have been skipped, or the subtotal formula may leave a row out.',
+                            $total['name'], $this->formatAmount($total['sheet']), $unit, $this->formatAmount($total['parsed']), $unit
+                        )];
+                    break;
+                case 'no_weeks':
+                    $checks[] = ['level' => 'warning', 'code' => 'total_without_weeks', 'row' => $total['row'], 'message' => sprintf(
+                        '%s has %s %s in its total but no hours in the week columns, so nothing is imported for it.',
+                        $total['name'], $this->formatAmount($total['sheet']), $unit
+                    )];
+                    break;
+                case 'overall':
+                    if ($importedHours === null || abs($total['sheet'] - $importedHours) < 0.02) {
+                        break;
+                    }
+                    $checks[] = ['level' => 'warning', 'code' => 'overall_total_mismatch', 'row' => $total['row'], 'message' => sprintf(
+                        'The sheet\'s "%s" says %s h, but the rows add up to %s h (onsite days at %s h a day). The import uses the rows, so the sheet\'s total formula may need fixing.',
+                        $total['name'], $this->formatAmount($total['sheet']), $this->formatAmount($importedHours), $this->formatAmount($hoursPerDay)
+                    )];
+                    break;
+            }
+        }
+        if ($compared > 0 && $mismatches === 0) {
+            $rowCount = $compared - $subtotals;
+            $parts = [sprintf('%d row%s', $rowCount, $rowCount === 1 ? '' : 's')];
+            if ($subtotals > 0) {
+                $parts[] = sprintf('%d subtotal%s', $subtotals, $subtotals === 1 ? '' : 's');
+            }
+            array_unshift($checks, ['level' => 'ok', 'code' => 'totals_match', 'row' => null, 'message' => sprintf(
+                'The hours of %s match the sheet\'s own totals.', implode(' and ', $parts)
+            )]);
+        }
+
+        return $checks;
+    }
+
+    /**
+     * Rows of the calculator without a team member (they become role lines), and people with a different role on
+     * different rows.
+     *
+     * @param  list<array{row: int, role: string, in_days: bool}>  $blankMembers
+     * @param  array<string, list<array{row: int, name: string, role: string}>>  $personRoles
+     * @return list<ImportCheck>
+     */
+    private function calculatorStructureChecks(array $blankMembers, array $personRoles): array
+    {
+        $checks = [];
+        foreach ($blankMembers as $blank) {
+            $checks[] = ['level' => 'warning', 'code' => 'no_team_member', 'row' => $blank['row'], 'message' => sprintf(
+                '%s%s has no team member, so it imports as a role line. Pick the person under "Goes to", or add the name in the sheet.',
+                $blank['role'], $blank['in_days'] ? ' (onsite days)' : ''
+            )];
+        }
+        foreach ($personRoles as $entries) {
+            $roles = array_unique(array_map(fn (array $entry): string => mb_strtolower($entry['role']), $entries));
+            if (count($roles) < 2) {
+                continue;
+            }
+            $parts = array_map(fn (array $entry): string => sprintf('%s (row %d)', $entry['role'], $entry['row']), $entries);
+            $checks[] = ['level' => 'warning', 'code' => 'role_differs', 'row' => $entries[0]['row'], 'message' => sprintf(
+                '%s has different roles: %s. It only matters for rows that go to role lines; check the sheet.',
+                $entries[0]['name'], implode(', ', $parts)
+            )];
+        }
+
+        return $checks;
+    }
+
+    private function formatAmount(float $value): string
+    {
+        return rtrim(rtrim(number_format($value, 2, '.', ','), '0'), '.');
     }
 
     /**

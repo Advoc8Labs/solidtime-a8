@@ -895,6 +895,16 @@ const PlanImportPreview = z
                 .object({ row: z.union([z.number().int(), z.null()]), message: z.string() })
                 .passthrough()
         ),
+        checks: z.array(
+            z
+                .object({
+                    level: z.enum(['error', 'warning', 'ok']),
+                    code: z.string(),
+                    row: z.union([z.number().int(), z.null()]),
+                    message: z.string(),
+                })
+                .passthrough()
+        ),
     })
     .passthrough();
 const PlanImportCommitRequest = z
