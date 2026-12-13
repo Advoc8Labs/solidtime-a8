@@ -162,6 +162,7 @@ class PlanImportService
         }
 
         $totalColumn = $this->totalColumn($table[$headerIndex], array_keys($weekColumns));
+        /** @var list<array{row: int, name: string, kind: 'row'|'subtotal'|'no_weeks'|'overall', in_days: bool, sheet: float, parsed: float}> $totals */
         $totals = [];
 
         $matcher = $this->memberMatcher($organization);
@@ -373,6 +374,7 @@ class PlanImportService
         // the last subtotal (in the sheet's unit: hours, or days for onsite rows)
         $totalColumn = null;
         $lastTotalColumn = null;
+        /** @var list<array{row: int, name: string, kind: 'row'|'subtotal'|'no_weeks'|'overall', in_days: bool, sheet: float, parsed: float}> $totals */
         $totals = [];
         $blockParsed = 0.0;
         $blockRows = 0;
@@ -480,7 +482,8 @@ class PlanImportService
             if ($sheetTotal !== null) {
                 $totals[] = ['row' => $rowNumber, 'name' => $name, 'kind' => 'row', 'in_days' => $inDays, 'sheet' => $sheetTotal, 'parsed' => $rowUnits];
             }
-            if ($member === '' && $role !== '') {
+            // A row without a role and a team member was skipped above, so this row has a role
+            if ($member === '') {
                 $blankMembers[] = ['row' => $rowNumber, 'role' => $role, 'in_days' => $inDays];
             }
 
