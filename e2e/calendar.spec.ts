@@ -15,6 +15,17 @@ import {
     updateUserProfileViaApi,
     updateOrganizationSettingViaApi,
 } from './utils/api';
+import type { TestContext } from './utils/api';
+
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+/**
+ * Starts the user's week today, so today and tomorrow are both in the visible week view on any
+ * day of the week (with the default Monday start, tomorrow is in the next week on Sundays).
+ */
+async function startWeekToday(ctx: TestContext, now: Date) {
+    await updateUserProfileViaApi(ctx, { week_start: WEEKDAYS[now.getDay()] });
+}
 
 async function goToCalendar(page: Page) {
     await page.goto(PLAYWRIGHT_BASE_URL + '/calendar');
@@ -1753,11 +1764,11 @@ test.describe('Click-Drag Selection to Create', () => {
 
     test('drag-to-create spanning two days opens create modal with correct cross-day times', async ({
         page,
+        ctx,
     }) => {
         const now = new Date();
-        const dayOfWeek = now.getDay();
-        // Need today and tomorrow both visible (skip Saturday with Monday week start)
-        test.skip(dayOfWeek === 6, 'Skipping on Saturday — tomorrow not visible in week view');
+        // Need today and tomorrow both visible
+        await startWeekToday(ctx, now);
 
         await goToCalendar(page);
         await expect(page.locator('.fc')).toBeVisible();
@@ -1900,9 +1911,8 @@ test.describe('Multi-Day Events', () => {
     test('event spanning 2 days renders and is visible', async ({ page, ctx }) => {
         // Create entry that spans from today 22:00 to tomorrow 02:00
         const now = new Date();
-        const dayOfWeek = now.getDay();
-        // If today is Saturday (6), the entry would span to next week and may not be visible
-        test.skip(dayOfWeek === 6, 'Skipping on Saturday — multi-day would span to next week');
+        // Need today and tomorrow both visible
+        await startWeekToday(ctx, now);
 
         const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 22, 0, 0);
         const endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 2, 0, 0);
@@ -1977,9 +1987,8 @@ test.describe('Multi-Day Events', () => {
         ctx,
     }) => {
         const now = new Date();
-        const dayOfWeek = now.getDay();
-        // Need today and tomorrow both visible (skip Saturday)
-        test.skip(dayOfWeek === 6, 'Skipping on Saturday — multi-day would span to next week');
+        // Need today and tomorrow both visible
+        await startWeekToday(ctx, now);
 
         // Create entry: today 22:00 → tomorrow 02:00 (4 hours, spanning 2 days)
         const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 22, 0, 0);
@@ -2047,9 +2056,8 @@ test.describe('Multi-Day Events', () => {
         ctx,
     }) => {
         const now = new Date();
-        const dayOfWeek = now.getDay();
-        // Need today and tomorrow both visible (skip Saturday)
-        test.skip(dayOfWeek === 6, 'Skipping on Saturday — multi-day would span to next week');
+        // Need today and tomorrow both visible
+        await startWeekToday(ctx, now);
 
         // Create entry: today 22:00 → tomorrow 02:00 (4 hours, spanning 2 days)
         const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 22, 0, 0);
