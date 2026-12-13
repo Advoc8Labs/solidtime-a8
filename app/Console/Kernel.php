@@ -18,6 +18,12 @@ class Kernel extends ConsoleKernel
             ->when(fn (): bool => config('scheduling.tasks.time_entry_send_still_running_mails'))
             ->everyTenMinutes();
 
+        // Fork: timesheet approval reminders (each user gets them at a fixed local time, so this runs every hour)
+        $schedule->command('timesheet:send-reminders')
+            ->when(fn (): bool => config('scheduling.tasks.timesheet_send_reminders'))
+            ->hourly()
+            ->onOneServer();
+
         $schedule->command('auth:send-mails-expiring-api-tokens')
             ->when(fn (): bool => config('scheduling.tasks.auth_send_mails_expiring_api_tokens'))
             ->everyTenMinutes();

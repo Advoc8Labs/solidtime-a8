@@ -31,6 +31,8 @@ const props = defineProps<{
     months: string[];
     loading: boolean;
     selected: { memberId: string; month: string } | null;
+    /** Amber band in points under the target (organization setting) */
+    amberPoints?: number;
 }>();
 
 const emit = defineEmits<{
@@ -52,11 +54,18 @@ const groups = computed(() => groupByDepartment(props.report?.people ?? []));
 const showGroups = computed(() => groups.value.length > 1 || groups.value[0]?.key !== '');
 
 function view(person: UtilizationPerson, month: string): CellView {
-    return cellView(person.months?.[month], monthPhase(month, currentMonth.value), person.target);
+    return cellView(
+        person.months?.[month],
+        monthPhase(month, currentMonth.value),
+        person.target,
+        props.amberPoints
+    );
 }
 
 function totals(month: string): CellView {
-    return props.report ? totalsCellView(props.report, month) : cellView(undefined, 'past', null);
+    return props.report
+        ? totalsCellView(props.report, month, props.amberPoints)
+        : cellView(undefined, 'past', null);
 }
 
 function cap(person: UtilizationPerson) {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ChevronRightIcon, ChevronDownIcon } from '@heroicons/vue/16/solid';
 import Dropdown from '@/packages/ui/src/Input/Dropdown.vue';
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, inject, nextTick, ref, watch } from 'vue';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import ProjectDropdownItem from '@/packages/ui/src/Project/ProjectDropdownItem.vue';
 import type {
@@ -16,16 +16,33 @@ import { PlusCircleIcon, MinusIcon } from '@heroicons/vue/16/solid';
 import ProjectCreateModal from '@/packages/ui/src/Project/ProjectCreateModal.vue';
 import { twMerge } from 'tailwind-merge';
 import { Button } from '@/packages/ui/src/Buttons';
-import type { PlannedProjectHint } from '@/packages/ui/src/TimeTracker/types';
+import { projectShortcutsKey } from '@/packages/ui/src/Project/projectShortcuts';
+import PinIcon from '@/packages/ui/src/Project/PinIcon.vue';
 
 const NO_PROJECT_ID = '';
-// Rows of the optional "Planned for you this week" group repeat projects of the normal list,
-// so they get their own IDs (prefix + project ID) to keep highlighting and keyboard navigation unique.
-const PLANNED_GROUP_ID = 'planned_for_you';
-const PLANNED_ID_PREFIX = 'planned:';
+// Rows of the shortcut groups ("Scheduled on this week", "Pinned", "Recently tracked") repeat projects of
+// the normal list, so they get their own IDs ("shortcut:<group>:<project ID>") to keep highlighting and
+// keyboard navigation unique. The groups come from the app via projectShortcutsKey.
+const SHORTCUT_GROUP_PREFIX = 'shortcut-group:';
+const SHORTCUT_ROW_PREFIX = 'shortcut:';
 
 function projectIdOfRow(rowId: string): string {
-    return rowId.startsWith(PLANNED_ID_PREFIX) ? rowId.slice(PLANNED_ID_PREFIX.length) : rowId;
+    if (!rowId.startsWith(SHORTCUT_ROW_PREFIX)) {
+        return rowId;
+    }
+    return rowId.slice(rowId.indexOf(':', SHORTCUT_ROW_PREFIX.length) + 1);
+}
+
+const shortcuts = inject(projectShortcutsKey, null);
+const pinnedProjectIds = computed(() => new Set(shortcuts?.pinnedProjectIds.value ?? []));
+
+function isPinned(rowId: string): boolean {
+    return pinnedProjectIds.value.has(projectIdOfRow(rowId));
+}
+
+function togglePin(rowId: string) {
+    shortcuts?.togglePin(projectIdOfRow(rowId));
+    searchInput.value?.focus({ preventScroll: true });
 }
 
 const task = defineModel<string | null>('task', {
@@ -52,7 +69,7 @@ watch(open, (isOpen) => {
     }
 });
 
-type ProjectWithTasks = Project & { expanded: boolean; tasks: Task[]; plannedHint?: string };
+type ProjectWithTasks = Project & { expanded: boolean; tasks: Task[]; shortcutHint?: string };
 
 type ClientWithProjectsWithTasks = Client & { projects: ProjectWithTasks[] };
 
@@ -75,8 +92,6 @@ const props = withDefaults(
         variant?: 'input' | 'ghost' | 'outline';
         align?: 'center' | 'end' | 'start';
         size?: 'default' | 'xs' | 'sm' | 'lg' | 'icon';
-        /** Optional: projects shown first in a "Planned for you this week" group, in this order */
-        plannedProjects?: PlannedProjectHint[];
     }>(),
     {
         emptyPlaceholder: 'No Project',
@@ -84,7 +99,6 @@ const props = withDefaults(
         variant: 'ghost',
         align: 'center',
         size: 'sm',
-        plannedProjects: () => [],
     }
 );
 
@@ -107,9 +121,7 @@ const flatRows = computed<FlatRow[]>(() => {
     const rows: FlatRow[] = [];
     for (const client of filteredResults.value) {
         // The "No Project" group renders its project inline without a client header.
-        if (client.id === PLANNED_GROUP_ID) {
-            rows.push({ kind: 'client', key: 'client-' + client.id, name: client.name });
-        } else if (client.id !== 'no_project_no_client') {
+        if (client.id !== 'no_project_no_client') {
             rows.push({ kind: 'client', key: 'client-' + client.id, name: client.name });
         }
         for (const projectWithTasks of client.projects) {
@@ -246,12 +258,8 @@ function updateFilteredResults() {
         });
     }
 
-    if (searchValue.value.length === 0 && props.plannedProjects.length > 0) {
-        const plannedGroup = plannedProjectsGroup();
-        if (plannedGroup.projects.length > 0) {
-            tempFilteredClients.push(plannedGroup);
-        }
-    }
+    // Shortcut groups are only shown without a search term, above everything else
+    const shortcutGroups = searchValue.value.length === 0 ? shortcutProjectGroups() : [];
 
     const searchTerm = searchValue.value?.toLowerCase()?.trim() || '';
     const groupIndexByKey = new Map<string, number>();
@@ -302,13 +310,6 @@ function updateFilteredResults() {
 
     // sort tempFilteredClients by client name
     tempFilteredClients.sort((a, b) => {
-        // The planned group comes first, above the No Project entry
-        if (a.id === PLANNED_GROUP_ID) {
-            return -1;
-        }
-        if (b.id === PLANNED_GROUP_ID) {
-            return 1;
-        }
         // Make sure No Project entry is always on top
         if (a.id === 'no_project_no_client') {
             return -1;
@@ -333,38 +334,49 @@ function updateFilteredResults() {
         return 0;
     });
 
-    filteredResults.value = tempFilteredClients;
+    filteredResults.value = [...shortcutGroups, ...tempFilteredClients];
 }
 
-function plannedProjectsGroup(): ClientWithProjectsWithTasks {
+function shortcutProjectGroups(): ClientWithProjectsWithTasks[] {
+    const groups = shortcuts?.groups.value ?? [];
+    if (groups.length === 0) {
+        return [];
+    }
     const projectsById = new Map<string, Project>();
     for (const projectItem of props.projects) {
         projectsById.set(projectItem.id, projectItem);
     }
-    const plannedProjects: ProjectWithTasks[] = [];
-    for (const planned of props.plannedProjects) {
-        const plannedProject = projectsById.get(planned.projectId);
-        if (!plannedProject || plannedProject.is_archived) {
+    const result: ClientWithProjectsWithTasks[] = [];
+    for (const group of groups) {
+        const groupProjects: ProjectWithTasks[] = [];
+        for (const item of group.items) {
+            const shortcutProject = projectsById.get(item.projectId);
+            if (!shortcutProject || shortcutProject.is_archived) {
+                continue;
+            }
+            groupProjects.push({
+                ...shortcutProject,
+                id: SHORTCUT_ROW_PREFIX + group.id + ':' + shortcutProject.id,
+                expanded: false,
+                tasks: [],
+                shortcutHint: item.hint,
+            });
+        }
+        if (groupProjects.length === 0) {
             continue;
         }
-        plannedProjects.push({
-            ...plannedProject,
-            id: PLANNED_ID_PREFIX + plannedProject.id,
-            expanded: false,
-            tasks: [],
-            plannedHint: planned.hint,
+        result.push({
+            id: SHORTCUT_GROUP_PREFIX + group.id,
+            name: group.name,
+            color: 'var(--theme-color-icon-default)',
+            created_at: '',
+            updated_at: '',
+            value: '',
+            is_archived: false,
+            projects: groupProjects,
         });
     }
-    return {
-        id: PLANNED_GROUP_ID,
-        name: 'Planned for you this week',
-        color: 'var(--theme-color-icon-default)',
-        created_at: '',
-        updated_at: '',
-        value: '',
-        is_archived: false,
-        projects: plannedProjects,
-    };
+    return result;
 }
 
 // Recompute filtered results when search value changes while open
@@ -686,7 +698,7 @@ const showCreateProject = ref(false);
                                 :data-project-id="row.project.id"
                                 @click="selectProject(row.project.id)">
                                 <div
-                                    class="rounded-lg"
+                                    class="rounded-lg group"
                                     :class="{
                                         'bg-card-background-active':
                                             row.project.id === highlightedItemId,
@@ -699,10 +711,40 @@ const showCreateProject = ref(false);
                                         @mouseenter="setHighlightItemId(row.project.id)">
                                         <template #actions>
                                             <span
-                                                v-if="row.project.plannedHint"
+                                                v-if="row.project.shortcutHint"
                                                 class="px-3 text-xs text-text-tertiary whitespace-nowrap shrink-0"
-                                                >{{ row.project.plannedHint }}</span
+                                                >{{ row.project.shortcutHint }}</span
                                             >
+                                            <button
+                                                v-if="
+                                                    shortcuts &&
+                                                    projectIdOfRow(row.project.id) !== ''
+                                                "
+                                                type="button"
+                                                tabindex="-1"
+                                                data-testid="pin_project_button"
+                                                :aria-label="
+                                                    isPinned(row.project.id)
+                                                        ? 'Unpin project'
+                                                        : 'Pin project'
+                                                "
+                                                :aria-pressed="isPinned(row.project.id)"
+                                                class="mr-1.5 p-1 rounded shrink-0 transition hover:bg-white/5 hover:text-text-primary focus-visible:opacity-100"
+                                                :class="
+                                                    isPinned(row.project.id)
+                                                        ? 'text-accent-300'
+                                                        : [
+                                                              'text-text-tertiary',
+                                                              row.project.id === highlightedItemId
+                                                                  ? 'opacity-100'
+                                                                  : 'opacity-0 group-hover:opacity-100',
+                                                          ]
+                                                "
+                                                @click.prevent.stop="togglePin(row.project.id)">
+                                                <PinIcon
+                                                    :filled="isPinned(row.project.id)"
+                                                    class="w-3.5 h-3.5"></PinIcon>
+                                            </button>
                                             <button
                                                 v-if="row.project.tasks.length > 0"
                                                 tabindex="-1"

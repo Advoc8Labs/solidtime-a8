@@ -17,6 +17,11 @@ export function canUpdateOrganization() {
     return currentUserHasPermission('organizations:update');
 }
 
+// Pinned and recently tracked projects at the top of the project picker are personal, every member who tracks time has them
+export function canUseProjectShortcuts() {
+    return currentUserHasPermission('time-entries:create:own');
+}
+
 export function canViewProjects() {
     return currentUserHasPermission('projects:view');
 }
@@ -154,10 +159,25 @@ export function canViewResourcingCosts() {
     return currentUserHasPermission('resourcing:view-costs');
 }
 
+// Fork: timesheet approvals. Members submit their own days; approvers are set per member,
+// owners and admins can review everybody (but never their own days).
+export function canSubmitTimesheet() {
+    return currentUserHasPermission('timesheets:submit');
+}
+
+export function canApproveAllTimesheets() {
+    return currentUserHasPermission('timesheets:approve:all');
+}
+
 export function canViewOwnUtilization() {
     return currentUserHasPermission('utilization:view:own');
 }
 
 export function canViewAllUtilization() {
     return currentUserHasPermission('utilization:view:all');
+}
+
+// A8: plan vs actual report (owner, admin, manager)
+export function canViewPlanVsActual() {
+    return currentUserHasPermission('plan-vs-actual:view');
 }

@@ -46,7 +46,10 @@ use Illuminate\Support\Facades\DB;
  */
 class UtilizationService
 {
-    /** under_target: actual utilization more than this many points under the target in a completed month */
+    /**
+     * under_target: actual utilization more than this many points under the target in a completed month.
+     * Default only: the organization's utilization_amber_points setting decides (A8).
+     */
     public const int UNDER_TARGET_POINTS = 10;
 
     /** bench: firm planned utilization more than this many points under the target in the current or a future month */
@@ -465,6 +468,7 @@ class UtilizationService
                     $capSeconds,
                     $capUsed,
                     $withCosts,
+                    $organization->utilization_amber_points,
                 );
             }
 
@@ -502,6 +506,7 @@ class UtilizationService
         ?int $capSeconds,
         ?int $capUsed,
         bool $withCosts,
+        int $underTargetPoints = self::UNDER_TARGET_POINTS,
     ): UtilizationMonthDto {
         $isPast = $monthKey < $currentMonth;
         $isFuture = $monthKey > $currentMonth;
@@ -515,7 +520,7 @@ class UtilizationService
         }
 
         $flags = [];
-        if ($isPast && $target !== null && $utilization !== null && $utilization < $target - self::UNDER_TARGET_POINTS) {
+        if ($isPast && $target !== null && $utilization !== null && $utilization < $target - $underTargetPoints) {
             $flags[] = self::FLAG_UNDER_TARGET;
         }
         if (! $isFuture && $actual['total'] > 0 && $actual['total'] > $capacity) {

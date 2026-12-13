@@ -192,16 +192,20 @@ export function targetSourceLabel(
 
 export type UtilizationTone = 'green' | 'amber' | 'red' | 'neutral';
 
-/** ≥ target green, within 10 points under amber, further under red; no target or no value neutral. */
+/**
+ * ≥ target green, within `amberPoints` (the organization's utilization_amber_points, 10 by default) under amber,
+ * further under red; no target or no value neutral.
+ */
 export function utilizationTone(
     value: number | null | undefined,
-    target: number | null | undefined
+    target: number | null | undefined,
+    amberPoints: number = AMBER_POINTS
 ): UtilizationTone {
     if (value === null || value === undefined || target === null || target === undefined) {
         return 'neutral';
     }
     if (value >= target) return 'green';
-    if (value >= target - AMBER_POINTS) return 'amber';
+    if (value >= target - amberPoints) return 'amber';
     return 'red';
 }
 
@@ -257,7 +261,8 @@ export type CellView = {
 export function cellView(
     month: UtilizationMonth | undefined,
     phase: MonthPhase,
-    target: number | null
+    target: number | null,
+    amberPoints: number = AMBER_POINTS
 ): CellView {
     if (!month) {
         return {
@@ -275,7 +280,7 @@ export function cellView(
             main: month.planned_utilization,
             planned: null,
             isPlanned: true,
-            tone: utilizationTone(month.planned_utilization, target),
+            tone: utilizationTone(month.planned_utilization, target, amberPoints),
             tentative,
             flags: month.flags,
         };
@@ -285,7 +290,7 @@ export function cellView(
             main: month.utilization,
             planned: null,
             isPlanned: false,
-            tone: utilizationTone(month.utilization, target),
+            tone: utilizationTone(month.utilization, target, amberPoints),
             tentative,
             flags: month.flags,
         };
@@ -294,7 +299,11 @@ export function cellView(
         main: month.utilization,
         planned: month.planned_utilization,
         isPlanned: false,
-        tone: utilizationTone(maxOrNull(month.utilization, month.planned_utilization), target),
+        tone: utilizationTone(
+            maxOrNull(month.utilization, month.planned_utilization),
+            target,
+            amberPoints
+        ),
         tentative,
         flags: month.flags,
     };
@@ -451,7 +460,11 @@ export type UtilizationKpis = {
  * KPI figures of one month of the report. "Under target" counts the people with a target whose utilization
  * (planned utilization in future months) is below it.
  */
-export function utilizationKpis(report: UtilizationReport, month: string): UtilizationKpis {
+export function utilizationKpis(
+    report: UtilizationReport,
+    month: string,
+    amberPoints: number = AMBER_POINTS
+): UtilizationKpis {
     const phase = monthPhase(month, report.current_month);
     const totals = report.totals[month];
     const isFuture = phase === 'future';
@@ -488,7 +501,8 @@ export function utilizationKpis(report: UtilizationReport, month: string): Utili
         blendedTarget: target,
         tone: utilizationTone(
             phase === 'current' ? maxOrNull(utilization, totals?.planned_utilization) : utilization,
-            target
+            target,
+            amberPoints
         ),
         billableSeconds: totals
             ? isFuture
@@ -520,11 +534,16 @@ export function defaultKpiMonth(months: string[], currentMonth: string): string 
 // ---------------------------------------------------------------------------------------------
 
 /** The totals cell of a month, coloured against the blended target of the people shown. */
-export function totalsCellView(report: UtilizationReport, month: string): CellView {
+export function totalsCellView(
+    report: UtilizationReport,
+    month: string,
+    amberPoints: number = AMBER_POINTS
+): CellView {
     return cellView(
         report.totals[month],
         monthPhase(month, report.current_month),
-        blendedTarget(report.people, month)
+        blendedTarget(report.people, month),
+        amberPoints
     );
 }
 

@@ -30,6 +30,8 @@ defineEmits<{
 
         <!-- Right: Week total -->
         <div class="flex items-center gap-2.5">
+            <!-- Fork: timesheet submission -->
+            <slot name="actions" />
             <span class="text-xs text-text-tertiary uppercase tracking-wider">Week Total</span>
             <span
                 data-testid="timesheet_grand_total"

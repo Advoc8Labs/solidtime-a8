@@ -2,7 +2,7 @@ import { computed, ref, watch } from 'vue';
 import type { Dayjs } from 'dayjs';
 import { useQueryClient } from '@tanstack/vue-query';
 import { getDayJsInstance } from '@/packages/ui/src/utils/time';
-import { getUserTimezone } from '@/packages/ui/src/utils/settings';
+import { getUserTimezone, getWeekStartDayNumber } from '@/packages/ui/src/utils/settings';
 import { prefetchTimesheetWeek } from '@/utils/useTimesheetQuery';
 import { getInitialWeekRange } from '@/utils/useTimeEntriesCalendarQuery';
 
@@ -16,11 +16,24 @@ import { getInitialWeekRange } from '@/utils/useTimeEntriesCalendarQuery';
  * Also prefetches the adjacent weeks whenever `weekStart` changes so
  * that clicking prev/next feels instant.
  */
+/**
+ * Fork: the week of the `?week=YYYY-MM-DD` query parameter, e.g. from a "your timesheet was returned" link
+ */
+function getWeekFromUrl(): Dayjs | null {
+    if (typeof window === 'undefined') return null;
+    const param = new URLSearchParams(window.location.search).get('week');
+    if (!param || !/^\d{4}-\d{2}-\d{2}$/.test(param)) return null;
+    const date = getDayJsInstance()(param);
+    if (!date.isValid()) return null;
+    const daysFromWeekStart = (date.day() - getWeekStartDayNumber() + 7) % 7;
+    return date.subtract(daysFromWeekStart, 'day').startOf('day');
+}
+
 export function useTimesheetWeek() {
     const dayjs = getDayJsInstance();
     const queryClient = useQueryClient();
 
-    const weekStart = ref<Dayjs>(getInitialWeekRange().start);
+    const weekStart = ref<Dayjs>(getWeekFromUrl() ?? getInitialWeekRange().start);
     const weekEnd = computed(() => weekStart.value.add(7, 'day'));
 
     const weekDays = computed(() => {

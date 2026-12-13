@@ -11,9 +11,11 @@ use App\Http\Controllers\Api\V1\ExportController;
 use App\Http\Controllers\Api\V1\ImportController;
 use App\Http\Controllers\Api\V1\InvitationController;
 use App\Http\Controllers\Api\V1\MemberController;
+use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\OrganizationController;
 use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\ProjectMemberController;
+use App\Http\Controllers\Api\V1\ProjectShortcutController;
 use App\Http\Controllers\Api\V1\Public\ReportController as PublicReportController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\Resourcing\AllocationController;
@@ -24,10 +26,13 @@ use App\Http\Controllers\Api\V1\Resourcing\PlanController;
 use App\Http\Controllers\Api\V1\Resourcing\PlanImportController;
 use App\Http\Controllers\Api\V1\Resourcing\PlanTrackingController;
 use App\Http\Controllers\Api\V1\Resourcing\PlanVersionController;
+use App\Http\Controllers\Api\V1\Resourcing\PlanVsActualController;
 use App\Http\Controllers\Api\V1\Resourcing\TeamController;
 use App\Http\Controllers\Api\V1\TagController;
 use App\Http\Controllers\Api\V1\TaskController;
 use App\Http\Controllers\Api\V1\TimeEntryController;
+use App\Http\Controllers\Api\V1\Timesheet\TimesheetApprovalController;
+use App\Http\Controllers\Api\V1\Timesheet\TimesheetController;
 use App\Http\Controllers\Api\V1\TimeZoneController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\UserMembershipController;
@@ -65,6 +70,8 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
         Route::name('members.')->prefix('/organizations/{organization}')->group(static function (): void {
             Route::get('/members', [MemberController::class, 'index'])->name('index');
             Route::put('/members/{member}', [MemberController::class, 'update'])->name('update');
+            // A8: settings of many members at once
+            Route::patch('/members', [MemberController::class, 'updateMultiple'])->name('update-multiple')->middleware('check-organization-blocked');
             Route::delete('/members/{member}', [MemberController::class, 'destroy'])->name('destroy');
             Route::post('/members/{member}/invite-placeholder', [MemberController::class, 'invitePlaceholder'])->name('invite-placeholder');
             Route::post('/members/{member}/make-placeholder', [MemberController::class, 'makePlaceholder'])->name('make-placeholder');
@@ -109,6 +116,31 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::post('/projects', [ProjectController::class, 'store'])->name('store')->middleware('check-organization-blocked');
             Route::put('/projects/{project}', [ProjectController::class, 'update'])->name('update')->middleware('check-organization-blocked');
             Route::delete('/projects/{project}', [ProjectController::class, 'destroy'])->name('destroy');
+        });
+
+        // Project picker shortcuts of the current member (pinned and recently tracked projects)
+        Route::name('project-shortcuts.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/project-shortcuts', [ProjectShortcutController::class, 'index'])->name('index');
+            Route::post('/pinned-projects', [ProjectShortcutController::class, 'store'])->name('pin')->middleware('check-organization-blocked');
+            Route::delete('/pinned-projects/{project}', [ProjectShortcutController::class, 'destroy'])->name('unpin');
+        });
+
+        // Fork: timesheet approval
+        Route::name('timesheet.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/timesheet/days', [TimesheetController::class, 'index'])->name('days');
+            Route::get('/timesheet/summary', [TimesheetController::class, 'summary'])->name('summary');
+            Route::post('/timesheet/submit', [TimesheetController::class, 'submit'])->name('submit')->middleware('check-organization-blocked');
+            Route::post('/timesheet/withdraw', [TimesheetController::class, 'withdraw'])->name('withdraw')->middleware('check-organization-blocked');
+            Route::get('/timesheet-approvals', [TimesheetApprovalController::class, 'index'])->name('approvals.index');
+            Route::get('/timesheet-approvals/entries', [TimesheetApprovalController::class, 'entries'])->name('approvals.entries');
+            Route::post('/timesheet-approvals/approve', [TimesheetApprovalController::class, 'approve'])->name('approvals.approve')->middleware('check-organization-blocked');
+            Route::post('/timesheet-approvals/return', [TimesheetApprovalController::class, 'sendBack'])->name('approvals.return')->middleware('check-organization-blocked');
+        });
+
+        // Fork: notification bell
+        Route::name('notifications.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/notifications', [NotificationController::class, 'index'])->name('index');
+            Route::post('/notifications/read', [NotificationController::class, 'markRead'])->name('read');
         });
 
         // Project member routes
@@ -169,6 +201,8 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::post('/projects/{project}/plan/import', [PlanImportController::class, 'commit'])->name('plan.import')->middleware('check-organization-blocked');
             Route::post('/projects/{project}/plan/copy-from/{source}', [PlanImportController::class, 'copy'])->name('plan.copy-from')->middleware('check-organization-blocked');
             Route::get('/resourcing/team', [TeamController::class, 'index'])->name('team.index');
+            // A8: plan vs actual over all projects
+            Route::get('/resourcing/plan-vs-actual', [PlanVsActualController::class, 'index'])->name('plan-vs-actual');
             Route::get('/resourcing/me', [MyPlanController::class, 'show'])->name('me');
         });
 
@@ -176,6 +210,9 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
         Route::name('utilization.')->prefix('/organizations/{organization}')->group(static function (): void {
             Route::get('/utilization', [UtilizationController::class, 'index'])->name('index');
             Route::get('/utilization/members/{member}', [UtilizationController::class, 'showMember'])->name('members.show');
+            // A8: department utilization for one month or quarter
+            Route::get('/utilization/summary', [UtilizationController::class, 'summary'])->name('summary');
+            Route::get('/utilization/summary/members/{member}', [UtilizationController::class, 'summaryMember'])->name('summary.members.show');
         });
 
         // Chart routes

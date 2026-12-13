@@ -355,6 +355,7 @@ const MemberResource = z
         contract_cap_seconds: z.union([z.number(), z.null()]),
         contract_cap_period: z.union([ContractCapPeriod, z.null()]),
         cost_rate: z.union([z.number(), z.null()]).optional(),
+        timesheet_approver_member_id: z.union([z.string(), z.null()]),
     })
     .passthrough();
 const Role = z.enum(['owner', 'admin', 'manager', 'employee', 'placeholder']);
@@ -382,6 +383,7 @@ const MemberUpdateRequest = z
         utilization_target: z.union([z.number().int().gte(0).lte(200), z.null()]),
         contract_cap_seconds: z.union([z.number().int().gte(0).lte(2147483647), z.null()]),
         contract_cap_period: z.union([ContractCapPeriod, z.null()]),
+        timesheet_approver_member_id: z.union([z.string(), z.null()]),
     })
     .partial()
     .passthrough();
@@ -494,6 +496,8 @@ const OrganizationResource = z
         prevent_overlapping_time_entries: z.boolean(),
         breaks_enabled: z.boolean(),
         utilization_digest_enabled: z.boolean(),
+        plan_variance_threshold: z.number().int(),
+        utilization_amber_points: z.number().int(),
         timezone: z.string(),
         currency: z.string(),
         currency_symbol: z.string(),
@@ -514,6 +518,8 @@ const OrganizationUpdateRequest = z
         prevent_overlapping_time_entries: z.boolean(),
         breaks_enabled: z.boolean(),
         utilization_digest_enabled: z.boolean(),
+        plan_variance_threshold: z.number().int().gte(1).lte(100),
+        utilization_amber_points: z.number().int().gte(0).lte(100),
         timezone: z.string(),
         number_format: NumberFormat,
         currency_format: CurrencyFormat,
@@ -741,6 +747,14 @@ const PlanTrackingResource = z
                 projected_finish_seconds: z.number().int(),
             })
             .passthrough(),
+        variance: z
+            .object({
+                percent: z.union([z.number(), z.null()]),
+                threshold: z.number().int(),
+                status: z.enum(['over', 'under', 'on_track', 'unplanned', 'no_activity']),
+                flagged: z.boolean(),
+            })
+            .passthrough(),
         attention: z.array(
             z
                 .object({
@@ -806,6 +820,8 @@ const PlanTrackingResource = z
                     actual_billable: z.number().int().optional(),
                     planned_cost: z.number().int().optional(),
                     actual_cost: z.number().int().optional(),
+                    planned_billable_to_date: z.number().int().optional(),
+                    planned_cost_to_date: z.number().int().optional(),
                 })
                 .passthrough()
         ),
@@ -817,6 +833,8 @@ const PlanTrackingResource = z
                 actual_cost: z.number().int(),
                 margin: z.number().int(),
                 planned_margin: z.number().int(),
+                planned_billable_to_date: z.number().int(),
+                planned_cost_to_date: z.number().int(),
             })
             .passthrough()
             .optional(),
@@ -1478,7 +1496,310 @@ const PersonalMembershipResource = z
     })
     .passthrough();
 
+const MemberBulkUpdateRequest = z
+    .object({
+        members: z
+            .array(
+                z
+                    .object({
+                        id: z.string(),
+                        employment_type: EmploymentType.optional(),
+                        department: z.union([z.string(), z.null()]).optional(),
+                        weekly_capacity: z.union([z.number(), z.null()]).optional(),
+                        utilization_target: z.union([z.number(), z.null()]).optional(),
+                        billable_rate: z.union([z.number(), z.null()]).optional(),
+                        cost_rate: z.union([z.number(), z.null()]).optional(),
+                        timesheet_approver_member_id: z.union([z.string(), z.null()]).optional(),
+                    })
+                    .passthrough()
+            )
+            .min(1)
+            .max(500),
+    })
+    .passthrough();
+const PlanVsActualResource = z
+    .object({
+        from: z.union([z.string(), z.null()]),
+        to: z.string(),
+        current_week: z.string(),
+        threshold: z.number().int(),
+        compare: z.enum(['latest', 'baseline', 'live']),
+        projects: z.array(
+            z
+                .object({
+                    project_id: z.string(),
+                    name: z.string(),
+                    color: z.string(),
+                    client_id: z.union([z.string(), z.null()]),
+                    client_name: z.union([z.string(), z.null()]),
+                    is_archived: z.boolean(),
+                    is_billable: z.boolean(),
+                    plan_status: z.enum(['none', 'estimate', 'approved']),
+                    plan_source: z.enum(['baseline', 'version', 'live']),
+                    version_number: z.union([z.number(), z.null()]),
+                    starts_on: z.union([z.string(), z.null()]),
+                    ends_on: z.union([z.string(), z.null()]),
+                    planned_total_seconds: z.number().int(),
+                    planned_seconds: z.number().int(),
+                    actual_seconds: z.number().int(),
+                    variance_seconds: z.number().int(),
+                    variance_percent: z.union([z.number(), z.null()]),
+                    status: z.enum(['over', 'under', 'on_track', 'unplanned', 'no_activity']),
+                    flagged: z.boolean(),
+                    money: z
+                        .object({
+                            planned_billable: z.number().int(),
+                            actual_billable: z.number().int(),
+                            variance_billable: z.number().int(),
+                            planned_cost: z.number().int(),
+                            actual_cost: z.number().int(),
+                            variance_cost: z.number().int(),
+                            planned_margin: z.number().int(),
+                            actual_margin: z.number().int(),
+                        })
+                        .passthrough()
+                        .optional(),
+                })
+                .passthrough()
+        ),
+        clients: z.array(
+            z
+                .object({
+                    client_id: z.union([z.string(), z.null()]),
+                    client_name: z.union([z.string(), z.null()]),
+                    project_count: z.number().int(),
+                    flagged_project_count: z.number().int(),
+                    planned_total_seconds: z.number().int(),
+                    planned_seconds: z.number().int(),
+                    actual_seconds: z.number().int(),
+                    variance_seconds: z.number().int(),
+                    variance_percent: z.union([z.number(), z.null()]),
+                    status: z.enum(['over', 'under', 'on_track', 'unplanned', 'no_activity']),
+                    flagged: z.boolean(),
+                    money: z
+                        .object({
+                            planned_billable: z.number().int(),
+                            actual_billable: z.number().int(),
+                            variance_billable: z.number().int(),
+                            planned_cost: z.number().int(),
+                            actual_cost: z.number().int(),
+                            variance_cost: z.number().int(),
+                            planned_margin: z.number().int(),
+                            actual_margin: z.number().int(),
+                        })
+                        .passthrough()
+                        .optional(),
+                })
+                .passthrough()
+        ),
+        totals: z
+            .object({
+                planned_total_seconds: z.number().int(),
+                planned_seconds: z.number().int(),
+                actual_seconds: z.number().int(),
+                variance_seconds: z.number().int(),
+                variance_percent: z.union([z.number(), z.null()]),
+                status: z.enum(['over', 'under', 'on_track', 'unplanned', 'no_activity']),
+                flagged: z.boolean(),
+                money: z
+                    .object({
+                        planned_billable: z.number().int(),
+                        actual_billable: z.number().int(),
+                        variance_billable: z.number().int(),
+                        planned_cost: z.number().int(),
+                        actual_cost: z.number().int(),
+                        variance_cost: z.number().int(),
+                        planned_margin: z.number().int(),
+                        actual_margin: z.number().int(),
+                    })
+                    .passthrough()
+                    .optional(),
+            })
+            .passthrough(),
+    })
+    .passthrough();
+const UtilizationSummaryResource = z
+    .object({
+        period: z.string(),
+        period_type: z.enum(['month', 'quarter']),
+        months: z.array(z.string()),
+        counted_months: z.array(z.string()),
+        current_month: z.string(),
+        is_partial: z.boolean(),
+        amber_points: z.number().int(),
+        people: z.array(
+            z
+                .object({
+                    member_id: z.string(),
+                    name: z.string(),
+                    job_title: z.union([z.string(), z.null()]),
+                    department: z.union([z.string(), z.null()]),
+                    employment_type: z.string(),
+                    is_placeholder: z.boolean(),
+                    target_source: z.union([z.string(), z.null()]),
+                    capacity_seconds: z.number().int(),
+                    billable_seconds: z.number().int(),
+                    non_billable_seconds: z.number().int(),
+                    internal_seconds: z.number().int(),
+                    tracked_seconds: z.number().int(),
+                    planned_billable_seconds: z.number().int(),
+                    utilization: z.union([z.number(), z.null()]),
+                    target: z.union([z.number(), z.null()]),
+                    variance: z.union([z.number(), z.null()]),
+                    band: z.enum(['green', 'amber', 'red', 'none']),
+                    money: z
+                        .object({
+                            revenue: z.union([z.number(), z.null()]),
+                            cost: z.union([z.number(), z.null()]),
+                            margin: z.union([z.number(), z.null()]),
+                        })
+                        .passthrough()
+                        .optional(),
+                })
+                .passthrough()
+        ),
+        totals: z
+            .object({
+                capacity_seconds: z.number().int(),
+                billable_seconds: z.number().int(),
+                non_billable_seconds: z.number().int(),
+                internal_seconds: z.number().int(),
+                tracked_seconds: z.number().int(),
+                planned_billable_seconds: z.number().int(),
+                utilization: z.union([z.number(), z.null()]),
+                target: z.union([z.number(), z.null()]),
+                variance: z.union([z.number(), z.null()]),
+                band: z.enum(['green', 'amber', 'red', 'none']),
+                money: z
+                    .object({
+                        revenue: z.union([z.number(), z.null()]),
+                        cost: z.union([z.number(), z.null()]),
+                        margin: z.union([z.number(), z.null()]),
+                    })
+                    .passthrough()
+                    .optional(),
+            })
+            .passthrough(),
+    })
+    .passthrough();
+const UtilizationSummaryMemberResource = z
+    .object({
+        member_id: z.string(),
+        period: z.string(),
+        period_type: z.enum(['quarter', 'month']),
+        projects: z.array(
+            z
+                .object({
+                    project_id: z.union([z.string(), z.null()]),
+                    name: z.string(),
+                    color: z.union([z.string(), z.null()]),
+                    client_name: z.union([z.string(), z.null()]),
+                    is_internal: z.boolean(),
+                    is_billable: z.boolean(),
+                    planned_seconds: z.number().int(),
+                    billable_seconds: z.number().int(),
+                    non_billable_seconds: z.number().int(),
+                    internal_seconds: z.number().int(),
+                })
+                .passthrough()
+        ),
+    })
+    .passthrough();
+
+const ProjectShortcutsResource = z
+    .object({ pinned_project_ids: z.array(z.string()), recent_project_ids: z.array(z.string()) })
+    .passthrough();
+const PinnedProjectStoreRequest = z.object({ project_id: z.string().uuid() }).passthrough();
+const TimesheetDayStatus = z.enum(['submitted', 'approved', 'returned']);
+const TimesheetDayResource = z
+    .object({
+        id: z.string(),
+        member_id: z.string(),
+        member_name: z.string(),
+        date: z.string(),
+        status: TimesheetDayStatus,
+        tracked_seconds: z.number().int(),
+        submitted_at: z.union([z.string(), z.null()]),
+        reviewed_at: z.union([z.string(), z.null()]),
+        reviewed_by_name: z.union([z.string(), z.null()]),
+        comment: z.union([z.string(), z.null()]),
+    })
+    .passthrough();
+const MyTimesheetResource = z
+    .object({
+        approver_member_id: z.union([z.string(), z.null()]),
+        approver_name: z.union([z.string(), z.null()]),
+        days: z.array(TimesheetDayResource),
+    })
+    .passthrough();
+const TimesheetSummaryResource = z
+    .object({
+        approver_name: z.union([z.string(), z.null()]),
+        is_approver: z.boolean(),
+        can_approve_all: z.boolean(),
+        pending_review_count: z.number().int(),
+    })
+    .passthrough();
+const TimesheetReviewEntryResource = z
+    .object({
+        id: z.string(),
+        start: z.string(),
+        end: z.union([z.string(), z.null()]),
+        duration: z.union([z.number().int(), z.null()]),
+        description: z.union([z.string(), z.null()]),
+        type: z.string(),
+        billable: z.boolean(),
+        project_id: z.union([z.string(), z.null()]),
+        project_name: z.union([z.string(), z.null()]),
+        project_color: z.union([z.string(), z.null()]),
+        task_name: z.union([z.string(), z.null()]),
+    })
+    .passthrough();
+const TimesheetDatesRequest = z.object({ dates: z.array(z.string()).min(1).max(31) }).passthrough();
+const TimesheetApprovalDecisionRequest = z
+    .object({
+        day_ids: z.array(z.string().uuid()).min(1).max(200),
+        comment: z.union([z.string(), z.null()]).optional(),
+    })
+    .passthrough();
+const NotificationListResource = z
+    .object({
+        notifications: z.array(
+            z
+                .object({
+                    id: z.string(),
+                    kind: z.string(),
+                    title: z.string(),
+                    body: z.string(),
+                    path: z.string(),
+                    read_at: z.union([z.string(), z.null()]),
+                    created_at: z.union([z.string(), z.null()]),
+                })
+                .passthrough()
+        ),
+        unread_count: z.number().int(),
+    })
+    .passthrough();
+const NotificationReadRequest = z
+    .object({ ids: z.array(z.string().uuid()).max(100) })
+    .partial()
+    .passthrough();
 export const schemas = {
+    MemberBulkUpdateRequest,
+    PlanVsActualResource,
+    UtilizationSummaryResource,
+    UtilizationSummaryMemberResource,
+    TimesheetDayStatus,
+    TimesheetDayResource,
+    MyTimesheetResource,
+    TimesheetSummaryResource,
+    TimesheetReviewEntryResource,
+    TimesheetDatesRequest,
+    TimesheetApprovalDecisionRequest,
+    NotificationListResource,
+    NotificationReadRequest,
+    ProjectShortcutsResource,
+    PinnedProjectStoreRequest,
     ApiTokenResource,
     ApiTokenCollection,
     ApiTokenStoreRequest,
@@ -1602,6 +1923,409 @@ export const schemas = {
 };
 
 const endpoints0 = makeApi([
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/notifications',
+        alias: 'getMyNotifications',
+        description: `The latest notifications of the current user in the organization, newest first, and the number of unread ones.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: NotificationListResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/notifications/read',
+        alias: 'markMyNotificationsRead',
+        description: `Marks the given notifications of the current user as read, or all of them in the organization when no IDs are given.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: NotificationReadRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.void(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/timesheet/days',
+        alias: 'getMyTimesheetDays',
+        description: `Submitted, approved and returned days of the current member in the range, and who approves their timesheet.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'start',
+                type: 'Query',
+                schema: z.string(),
+            },
+            {
+                name: 'end',
+                type: 'Query',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: MyTimesheetResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/timesheet/summary',
+        alias: 'getMyTimesheetSummary',
+        description: `Who approves the timesheet of the current member and how many days wait for their own review.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: TimesheetSummaryResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/timesheet/submit',
+        alias: 'submitTimesheetDays',
+        description: `Submits the given days of the current member for approval. Submitted and approved days are skipped.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: TimesheetDatesRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: MyTimesheetResource }).passthrough(),
+        errors: [
+            {
+                status: 400,
+                description: `API exception`,
+                schema: z
+                    .object({ error: z.boolean(), key: z.string(), message: z.string() })
+                    .passthrough(),
+            },
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/timesheet/withdraw',
+        alias: 'withdrawTimesheetDays',
+        description: `Withdraws submitted days of the current member that are not reviewed yet.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: TimesheetDatesRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: MyTimesheetResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/timesheet-approvals',
+        alias: 'getTimesheetApprovals',
+        description: `Days the current member can review, by status (default: submitted).`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'status',
+                type: 'Query',
+                schema: TimesheetDayStatus.optional(),
+            },
+            {
+                name: 'start',
+                type: 'Query',
+                schema: z.string().optional(),
+            },
+            {
+                name: 'end',
+                type: 'Query',
+                schema: z.string().optional(),
+            },
+            {
+                name: 'member_id',
+                type: 'Query',
+                schema: z.string().optional(),
+            },
+        ],
+        response: z.object({ data: TimesheetDayResource.array() }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/timesheet-approvals/entries',
+        alias: 'getTimesheetApprovalEntries',
+        description: `Time entries of a member in the range, for reviewing their timesheet.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'start',
+                type: 'Query',
+                schema: z.string(),
+            },
+            {
+                name: 'end',
+                type: 'Query',
+                schema: z.string(),
+            },
+            {
+                name: 'member_id',
+                type: 'Query',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: TimesheetReviewEntryResource.array() }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/timesheet-approvals/approve',
+        alias: 'approveTimesheetDays',
+        description: `Approves submitted days.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: TimesheetApprovalDecisionRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: TimesheetDayResource.array() }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/timesheet-approvals/return',
+        alias: 'returnTimesheetDays',
+        description: `Sends submitted or approved days back to the member, with an optional comment.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: TimesheetApprovalDecisionRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: TimesheetDayResource.array() }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
     {
         method: 'get',
         path: '/v1/countries',
@@ -7347,6 +8071,110 @@ If the group parameters are all set to &#x60;null&#x60; or are all missing, the 
 
 const endpoints6 = makeApi([
     {
+        method: 'post',
+        path: '/v1/organizations/:organization/pinned-projects',
+        alias: 'pinProject',
+        description: `Pins a project to the top of the project picker of the current member. Pinning a pinned project changes nothing.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: z.object({ project_id: z.string().uuid() }).passthrough(),
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: ProjectShortcutsResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'delete',
+        path: '/v1/organizations/:organization/pinned-projects/:project',
+        alias: 'unpinProject',
+        description: `Removes the project from the pinned projects of the current member. Unpinning a project that is not pinned changes nothing.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'project',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.void(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/project-shortcuts',
+        alias: 'getProjectShortcuts',
+        description: `The projects the current member pinned and the projects they tracked time on lately.
+Only contains projects the member can track time on.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: ProjectShortcutsResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
         method: 'get',
         path: '/v1/organizations/:organization/time-entries/export',
         alias: 'exportTimeEntries',
@@ -7925,6 +8753,250 @@ Please note that the access token is only shown in this response and cannot be r
                 status: 404,
                 description: `Not found`,
                 schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'patch',
+        path: '/v1/organizations/:organization/members',
+        alias: 'updateMultipleMembers',
+        description: `A8: sets employment_type, department, weekly_capacity, utilization_target, billable_rate, cost_rate and
+timesheet_approver_member_id of up to 500 members at once. Each item names a member and only the fields to change; all
+items are saved or none. Needs members:bulk-update; setting a cost rate also needs resourcing:view-costs.
+A billable rate is ignored if the organization cannot use billable rates; a changed billable rate also updates
+the billable rate of the member&#x27;s time entries. Returns the updated members.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: MemberBulkUpdateRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: z.array(MemberResource) }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/resourcing/plan-vs-actual',
+        alias: 'getPlanVsActualReport',
+        description: `Planned time of each project&#x27;s approved plan (latest version by default) against tracked time, with the variance
+in percent and a flag for projects outside ±plan_variance_threshold % of the organization (10 by default) or with
+time but no plan. Rolled up by client and in total. Needs the plan-vs-actual:view permission. Money (billable
+amounts and costs in cents) is only included with the resourcing:view-costs permission.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'compare',
+                type: 'Query',
+                schema: z.enum(['latest', 'baseline', 'live']).optional(),
+            },
+            {
+                name: 'from',
+                type: 'Query',
+                schema: z.string().optional(),
+            },
+            {
+                name: 'to',
+                type: 'Query',
+                schema: z.string().optional(),
+            },
+            {
+                name: 'client_ids',
+                type: 'Query',
+                schema: z.array(z.string()).optional(),
+            },
+            {
+                name: 'project_ids',
+                type: 'Query',
+                schema: z.array(z.string()).optional(),
+            },
+            {
+                name: 'include_archived',
+                type: 'Query',
+                schema: z.enum(['true', 'false']).optional(),
+            },
+            {
+                name: 'include_without_plan',
+                type: 'Query',
+                schema: z.enum(['true', 'false']).optional(),
+            },
+        ],
+        response: z.object({ data: PlanVsActualResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/utilization/summary',
+        alias: 'getUtilizationSummary',
+        description: `A8: one row per person for one month or quarter: capacity, billable, non-billable (including internal) and
+internal time, utilization against the target with the variance in points and a band (green at or above the
+target, amber up to utilization_amber_points under it, red further under), plus totals. Months after the
+current month do not count. Filter by department and employment type. Needs utilization:view:all, or
+utilization:view:own with member_id set to the current member. Money is only included with resourcing:view-costs.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'period',
+                type: 'Query',
+                schema: z.string().optional(),
+            },
+            {
+                name: 'department',
+                type: 'Query',
+                schema: z.string().optional(),
+            },
+            {
+                name: 'type',
+                type: 'Query',
+                schema: z.enum(['fte', 'freelance', 'crew']).optional(),
+            },
+            {
+                name: 'member_id',
+                type: 'Query',
+                schema: z.string().optional(),
+            },
+            {
+                name: 'include_placeholders',
+                type: 'Query',
+                schema: z.enum(['true', 'false']).optional(),
+            },
+        ],
+        response: z.object({ data: UtilizationSummaryResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/utilization/summary/members/:member',
+        alias: 'getUtilizationSummaryMember',
+        description: `A8: the drill-down of the department utilization: planned (firm) and tracked billable, non-billable and internal
+time per project of one person for one month or quarter, time without a project as one row.
+Needs utilization:view:all, or utilization:view:own for the current member.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'member',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'period',
+                type: 'Query',
+                schema: z.string().optional(),
+            },
+        ],
+        response: z.object({ data: UtilizationSummaryMemberResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
             },
         ],
     },

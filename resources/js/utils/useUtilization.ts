@@ -5,6 +5,9 @@ import type {
     MemberUtilization,
     UtilizationReport,
     UtilizationReportQuery,
+    UtilizationSummary,
+    UtilizationSummaryMemberResponse,
+    UtilizationSummaryQuery,
 } from '@/packages/api/src';
 import { getCurrentOrganizationId } from '@/utils/useUser';
 
@@ -114,4 +117,69 @@ export function useMemberUtilizationQuery(
     const detail = computed<MemberUtilization | null>(() => query.data.value?.data ?? null);
 
     return { ...query, detail };
+}
+
+/**
+ * A8: department utilization for one month or quarter (GET /utilization/summary).
+ */
+export function useUtilizationSummaryQuery(
+    queryParams: MaybeRefOrGetter<UtilizationSummaryQuery>,
+    enabled: MaybeRefOrGetter<boolean> = true
+) {
+    const query = useQuery({
+        queryKey: computed(() => [
+            'utilization',
+            'summary',
+            getCurrentOrganizationId(),
+            toValue(queryParams),
+        ]),
+        queryFn: () =>
+            api.getUtilizationSummary({
+                params: { organization: requireOrganizationId() },
+                queries: toValue(queryParams),
+            }),
+        enabled: () => !!getCurrentOrganizationId() && toValue(enabled),
+        placeholderData: keepPreviousData,
+        staleTime: 1000 * 30,
+    });
+
+    const summary = computed<UtilizationSummary | null>(() => query.data.value?.data ?? null);
+
+    return { ...query, summary };
+}
+
+/**
+ * A8: one person's hours by project for a month or quarter (GET /utilization/summary/members/{member}).
+ * Disabled while `memberId` or `period` is null.
+ */
+export function useUtilizationSummaryMemberQuery(
+    memberId: MaybeRefOrGetter<string | null>,
+    period: MaybeRefOrGetter<string | null>
+) {
+    const query = useQuery({
+        queryKey: computed(() => [
+            'utilization',
+            'summary-member',
+            getCurrentOrganizationId(),
+            toValue(memberId),
+            toValue(period),
+        ]),
+        queryFn: () =>
+            api.getUtilizationSummaryMember({
+                params: {
+                    organization: requireOrganizationId(),
+                    member: toValue(memberId) ?? '',
+                },
+                queries: { period: toValue(period) ?? undefined },
+            }),
+        enabled: () =>
+            !!getCurrentOrganizationId() && toValue(memberId) !== null && toValue(period) !== null,
+        staleTime: 1000 * 30,
+    });
+
+    const projects = computed<UtilizationSummaryMemberResponse['data']['projects']>(
+        () => query.data.value?.data.projects ?? []
+    );
+
+    return { ...query, projects };
 }

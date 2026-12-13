@@ -7,6 +7,7 @@ namespace App\Http\Resources\V1\Resourcing;
 use App\Http\Resources\V1\BaseResource;
 use App\Models\Project;
 use App\Service\Dto\Resourcing\PlanTrackingDto;
+use App\Service\Resourcing\PlanVariance;
 use Illuminate\Http\Request;
 
 /**
@@ -33,6 +34,8 @@ class PlanTrackingResource extends BaseResource
     public function toArray(Request $request): array
     {
         $tracking = $this->tracking;
+        $threshold = $this->resource->organization->plan_variance_threshold;
+        $varianceStatus = PlanVariance::status($tracking->kpis['plan_to_date_seconds'], $tracking->kpis['actual_to_date_seconds'], $threshold);
 
         $version = null;
         if ($tracking->version !== null) {
@@ -108,6 +111,10 @@ class PlanTrackingResource extends BaseResource
                 $row['planned_cost'] = $person['money']['planned_cost'];
                 /** Cost of the actual time to date in cents */
                 $row['actual_cost'] = $person['money']['actual_cost'];
+                /** A8: billable amount of the planned time to date in cents */
+                $row['planned_billable_to_date'] = $person['money']['planned_billable_to_date'];
+                /** A8: cost of the planned time to date in cents */
+                $row['planned_cost_to_date'] = $person['money']['planned_cost_to_date'];
             }
             $people[] = $row;
         }
@@ -131,6 +138,17 @@ class PlanTrackingResource extends BaseResource
             'sentence' => $tracking->sentence,
             /** Key figures in seconds */
             'kpis' => $tracking->kpis,
+            /** A8: actual to date against planned to date, flagged outside ±threshold % (organization setting) */
+            'variance' => [
+                /** (actual to date − planned to date) ÷ planned to date in percent (one decimal), null if nothing is planned to date */
+                'percent' => PlanVariance::percent($tracking->kpis['plan_to_date_seconds'], $tracking->kpis['actual_to_date_seconds']),
+                /** Tolerance in percent */
+                'threshold' => $threshold,
+                /** over, under, on_track, unplanned or no_activity */
+                'status' => $varianceStatus,
+                /** Whether the status is over, under or unplanned */
+                'flagged' => PlanVariance::isFlagged($varianceStatus),
+            ],
             /** Needs attention, worked out from the live plan */
             'attention' => $attention,
             /** Planned (compared plan), actual and baseline seconds per week */

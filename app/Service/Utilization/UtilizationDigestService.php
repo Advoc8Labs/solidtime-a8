@@ -76,7 +76,7 @@ class UtilizationDigestService
                     billableSeconds: $billable,
                     utilization: $utilization,
                     variance: $variance,
-                    isUnderTarget: $variance !== null && $variance < -UtilizationService::UNDER_TARGET_POINTS,
+                    isUnderTarget: $variance !== null && $variance < -$organization->utilization_amber_points,
                 );
                 $people[] = $digestPerson;
                 if ($digestPerson->isUnderTarget) {

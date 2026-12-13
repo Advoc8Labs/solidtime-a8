@@ -91,6 +91,7 @@ function buildTracking(overrides: Partial<ProjectPlanTracking> = {}): ProjectPla
             remaining_seconds: 234 * H,
             projected_finish_seconds: 306 * H,
         },
+        variance: { percent: 10, threshold: 10, status: 'on_track', flagged: false },
         attention: [
             {
                 type: 'over_capacity',
@@ -296,6 +297,8 @@ describe('PlanTracking', () => {
                 actual_billable: 660000,
                 planned_cost: 1500000,
                 actual_cost: 300000,
+                planned_billable_to_date: 1200000,
+                planned_cost_to_date: 600000,
                 margin: 360000,
                 planned_margin: 1500000,
             },

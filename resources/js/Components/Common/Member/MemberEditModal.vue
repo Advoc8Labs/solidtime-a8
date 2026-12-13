@@ -30,6 +30,7 @@ import {
     memberResourcingFormData,
 } from '@/Components/Common/Resourcing/memberResourcingForm';
 import { canViewResourcingCosts } from '@/utils/permissions';
+import { useMembersQuery } from '@/utils/useMembersQuery';
 import MemberUtilizationFields from '@/Components/Common/Utilization/MemberUtilizationFields.vue';
 import {
     memberUtilizationBody,
@@ -56,10 +57,20 @@ const resourcingForm = ref(memberResourcingFormData(props.member));
 // Utilization target and contract cap, saved together with the rest
 const utilizationForm = ref(memberUtilizationFormData(props.member));
 const showCostRate = canViewResourcingCosts();
+// Fork: who approves this member's timesheet ('none' for nobody: owners and admins can still review it)
+const NO_APPROVER = 'none';
+const approverId = ref<string>(props.member.timesheet_approver_member_id ?? NO_APPROVER);
+const { members } = useMembersQuery({ enabled: () => show.value });
+const approverOptions = computed(() =>
+    members.value
+        .filter((m) => m.id !== props.member.id && !m.is_placeholder)
+        .sort((a, b) => a.name.localeCompare(b.name))
+);
 watch(show, (isShown) => {
     // The modal stays mounted, start from the latest member data every time it opens
     if (isShown) {
         resourcingForm.value = memberResourcingFormData(props.member);
+        approverId.value = props.member.timesheet_approver_member_id ?? NO_APPROVER;
         utilizationForm.value = memberUtilizationFormData(props.member);
     }
 });
@@ -83,6 +94,7 @@ async function submit() {
     await updateMember(props.member.id, {
         ...memberBody.value,
         ...memberResourcingBody(resourcingForm.value, showCostRate),
+        timesheet_approver_member_id: approverId.value === NO_APPROVER ? null : approverId.value,
         ...memberUtilizationBody(utilizationForm.value),
     });
     show.value = false;
@@ -194,6 +206,32 @@ const roleDescription = computed(() => {
                         <FieldDescription v-if="roleDescription">{{
                             roleDescription
                         }}</FieldDescription>
+                    </Field>
+                </div>
+                <div class="py-5">
+                    <Field>
+                        <FieldLabel for="timesheetApprover">Timesheet approver</FieldLabel>
+                        <Select v-model="approverId">
+                            <SelectTrigger
+                                id="timesheetApprover"
+                                data-testid="member_approver_select">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem :value="NO_APPROVER">Nobody</SelectItem>
+                                <SelectItem
+                                    v-for="option in approverOptions"
+                                    :key="option.id"
+                                    :value="option.id">
+                                    {{ option.name }}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+                        <FieldDescription>
+                            Gets this member's submitted timesheets to approve. Owners and admins
+                            can review every timesheet. With an approver set, the member gets a
+                            reminder to submit on Friday afternoon and Monday morning.
+                        </FieldDescription>
                     </Field>
                 </div>
                 <div class="pt-5">
