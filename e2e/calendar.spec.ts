@@ -1912,14 +1912,15 @@ test.describe('Timezone & Localization', () => {
 
 test.describe('Multi-Day Events', () => {
     test('event spanning 2 days renders and is visible', async ({ page, ctx }) => {
-        // Create entry that spans from today 22:00 to tomorrow 02:00
-        const now = new Date();
-        const dayOfWeek = now.getDay();
-        // If today is Saturday (6), the entry would span to next week and may not be visible
-        test.skip(dayOfWeek === 6, 'Skipping on Saturday — multi-day would span to next week');
+        // Entry from 22:00 to 02:00 across two consecutive visible days
+        // (today and tomorrow, or yesterday and today at week end)
+        await goToCalendar(page);
+        const { first, second } = await getVisibleDayPair(page);
 
-        const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 22, 0, 0);
-        const endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 2, 0, 0);
+        const startDate = new Date(first);
+        startDate.setHours(22, 0, 0, 0);
+        const endDate = new Date(second);
+        endDate.setHours(2, 0, 0, 0);
 
         const start = startDate.toISOString().replace(/\.\d{3}Z$/, 'Z');
         const end = endDate.toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -1934,14 +1935,26 @@ test.describe('Multi-Day Events', () => {
         // Wait for the event to appear with retrying
         const event = page.locator('.fc-event').filter({ hasText: 'Multi day entry' }).first();
         await expect(event).toBeVisible({ timeout: 10000 });
+
+        // One segment on each of the two days
+        for (const day of [first, second]) {
+            await expect(
+                page
+                    .locator(`.fc-timegrid-col[data-date="${dateStr(day)}"] .fc-event`)
+                    .filter({ hasText: 'Multi day entry' })
+            ).toHaveCount(1);
+        }
     });
 
     test('multi-day event can be edited via click', async ({ page, ctx }) => {
-        const now = new Date();
-        test.skip(now.getDay() === 6, 'Skip on Saturday');
+        // Two consecutive visible days (today and tomorrow, or yesterday and today at week end)
+        await goToCalendar(page);
+        const { first, second } = await getVisibleDayPair(page);
 
-        const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 22, 0, 0);
-        const endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 2, 0, 0);
+        const startDate = new Date(first);
+        startDate.setHours(22, 0, 0, 0);
+        const endDate = new Date(second);
+        endDate.setHours(2, 0, 0, 0);
 
         const start = startDate.toISOString().replace(/\.\d{3}Z$/, 'Z');
         const end = endDate.toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -1963,11 +1976,14 @@ test.describe('Multi-Day Events', () => {
     });
 
     test('multi-day event context menu works', async ({ page, ctx }) => {
-        const now = new Date();
-        test.skip(now.getDay() === 6, 'Skip on Saturday');
+        // Two consecutive visible days (today and tomorrow, or yesterday and today at week end)
+        await goToCalendar(page);
+        const { first, second } = await getVisibleDayPair(page);
 
-        const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 22, 0, 0);
-        const endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 2, 0, 0);
+        const startDate = new Date(first);
+        startDate.setHours(22, 0, 0, 0);
+        const endDate = new Date(second);
+        endDate.setHours(2, 0, 0, 0);
 
         const start = startDate.toISOString().replace(/\.\d{3}Z$/, 'Z');
         const end = endDate.toISOString().replace(/\.\d{3}Z$/, 'Z');
