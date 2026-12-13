@@ -8652,7 +8652,7 @@ const endpoints7 = makeApi([
     },
     {
         method: 'delete',
-        path: '/v1/organizations/:organization/time-suggestions/pins/:timeSuggestionPin',
+        path: '/v1/organizations/:organization/time-suggestions/pins/:pinnedProject',
         alias: 'unpinTimeSuggestion',
         requestFormat: 'json',
         parameters: [
@@ -8662,7 +8662,7 @@ const endpoints7 = makeApi([
                 schema: z.string(),
             },
             {
-                name: 'timeSuggestionPin',
+                name: 'pinnedProject',
                 type: 'Path',
                 schema: z.string(),
             },

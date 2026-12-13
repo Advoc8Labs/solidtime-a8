@@ -12,17 +12,20 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * A project a member pinned to the top of their project picker.
+ * A project a member pinned to the top of their project picker. A8: a pin can also name a task; those pins only
+ * show in the time suggestions panel, pins without a task show in both the panel and the project picker.
  *
  * @property string $id
  * @property string $organization_id
  * @property string $member_id
  * @property string $project_id
+ * @property string|null $task_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Organization $organization
  * @property-read Member $member
  * @property-read Project $project
+ * @property-read Task|null $task
  *
  * @method static PinnedProjectFactory factory()
  */
@@ -55,5 +58,13 @@ class PinnedProject extends Model
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class, 'project_id');
+    }
+
+    /**
+     * @return BelongsTo<Task, $this>
+     */
+    public function task(): BelongsTo
+    {
+        return $this->belongsTo(Task::class, 'task_id');
     }
 }

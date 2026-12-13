@@ -8,6 +8,7 @@ use App\Models\Member;
 use App\Models\Organization;
 use App\Models\PinnedProject;
 use App\Models\Project;
+use App\Models\Task;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -42,10 +43,11 @@ class PinnedProjectFactory extends Factory
         ]);
     }
 
-    public function forProject(Project $project): self
+    public function forProject(Project $project, ?Task $task = null): self
     {
         return $this->state(fn (array $attributes): array => [
             'project_id' => $project->getKey(),
+            'task_id' => $task?->getKey(),
         ]);
     }
 }

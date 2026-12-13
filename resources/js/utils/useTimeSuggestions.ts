@@ -37,7 +37,12 @@ export function useTimeSuggestionsQuery(day: Ref<string | undefined>) {
 export function useTimeSuggestionPins() {
     const queryClient = useQueryClient();
     const { handleApiRequestNotifications } = useNotificationsStore();
-    const invalidate = () => queryClient.invalidateQueries({ queryKey: ['timeSuggestions'] });
+    // Pins without a task are shared with the project picker (pinned_projects), refresh both
+    const invalidate = () =>
+        Promise.all([
+            queryClient.invalidateQueries({ queryKey: ['timeSuggestions'] }),
+            queryClient.invalidateQueries({ queryKey: ['projectShortcuts'] }),
+        ]);
 
     const pin = useMutation({
         mutationFn: (item: Pick<TimeSuggestionItem, 'project_id' | 'task_id'>) =>
@@ -59,7 +64,7 @@ export function useTimeSuggestionPins() {
                     api.unpinTimeSuggestion(undefined, {
                         params: {
                             organization: getCurrentOrganizationId()!,
-                            timeSuggestionPin: pinId,
+                            pinnedProject: pinId,
                         },
                     }),
                 undefined,

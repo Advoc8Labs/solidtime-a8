@@ -4,7 +4,7 @@ A suggestions panel next to the calendar and the timesheet, modeled on Productiv
 
 | Section   | Source                                                              |
 |-----------|---------------------------------------------------------------------|
-| Pinned    | `time_suggestion_pins` (per member; pin icon on hover)              |
+| Pinned    | `pinned_projects` (per member; pin icon on hover), shared with the project picker |
 | Scheduled | the member's `project_allocations` with time in `allocation_weeks` for the week |
 | Recent    | project + task combinations the member tracked in the last 30 days  |
 | Calendar  | unlogged Google Calendar events of the visible dates                |
@@ -12,6 +12,11 @@ A suggestions panel next to the calendar and the timesheet, modeled on Productiv
 A pinned project + task is never repeated under Scheduled or Recent (exact project + task match; a
 scheduled line is a project without a task). Calendar events are not affected by pins. Picking a
 suggestion sets project and task; the client always comes from the project.
+
+Pins live in one table, `pinned_projects`, shared with the project picker's "Pinned" group. A pin
+without a task is a project pin: it shows in both the picker and the panel, and either one can unpin it.
+A pin with a task (`task_id`) only shows in the panel, since the picker lists projects; unpinning the
+project in the picker leaves its task pins alone.
 
 ## Calendar auto-suggest (no AI)
 

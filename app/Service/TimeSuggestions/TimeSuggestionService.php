@@ -6,11 +6,11 @@ namespace App\Service\TimeSuggestions;
 
 use App\Enums\TimeEntryType;
 use App\Models\Member;
+use App\Models\PinnedProject;
 use App\Models\Project;
 use App\Models\ProjectAllocation;
 use App\Models\Task;
 use App\Models\TimeEntry;
-use App\Models\TimeSuggestionPin;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -80,7 +80,7 @@ class TimeSuggestionService
      */
     private function pinned(Member $member, bool $canViewAllProjects): array
     {
-        $pins = TimeSuggestionPin::query()
+        $pins = PinnedProject::query()
             ->whereBelongsTo($member, 'member')
             ->with(['project.client', 'task'])
             ->orderBy('created_at')

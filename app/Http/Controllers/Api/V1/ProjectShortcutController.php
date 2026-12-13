@@ -61,6 +61,8 @@ class ProjectShortcutController extends Controller
         PinnedProject::query()->firstOrCreate([
             'member_id' => $member->getKey(),
             'project_id' => $project->getKey(),
+            // A8: a project pin, pins of a task are made in the time suggestions panel
+            'task_id' => null,
         ], [
             'organization_id' => $organization->getKey(),
         ]);
@@ -88,6 +90,7 @@ class ProjectShortcutController extends Controller
         PinnedProject::query()
             ->whereBelongsTo($member, 'member')
             ->whereBelongsTo($project, 'project')
+            ->whereNull('task_id')
             ->delete();
 
         return response()->json(null, 204);

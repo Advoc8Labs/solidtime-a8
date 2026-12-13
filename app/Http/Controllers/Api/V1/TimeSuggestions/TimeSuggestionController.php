@@ -13,9 +13,9 @@ use App\Http\Resources\V1\TimeSuggestions\CalendarEventMatchesResource;
 use App\Http\Resources\V1\TimeSuggestions\TimeSuggestionPinResource;
 use App\Http\Resources\V1\TimeSuggestions\TimeSuggestionsResource;
 use App\Models\Organization;
+use App\Models\PinnedProject;
 use App\Models\Project;
 use App\Models\Task;
-use App\Models\TimeSuggestionPin;
 use App\Service\Resourcing\WeekService;
 use App\Service\TimeSuggestions\CalendarEventMatcher;
 use App\Service\TimeSuggestions\CalendarEventMatches;
@@ -79,7 +79,7 @@ class TimeSuggestionController extends Controller
         return DB::transaction(function () use ($member, $request): JsonResponse {
             // Serialize the pins of a member, for the limit and the duplicate check
             $member->newQuery()->whereKey($member->getKey())->lockForUpdate()->first();
-            $existing = TimeSuggestionPin::query()
+            $existing = PinnedProject::query()
                 ->whereBelongsTo($member, 'member')
                 ->where('project_id', '=', $request->getProjectId())
                 ->where('task_id', $request->getTaskId())
@@ -87,10 +87,10 @@ class TimeSuggestionController extends Controller
             if ($existing !== null) {
                 return (new TimeSuggestionPinResource($existing))->response()->setStatusCode(200);
             }
-            if (TimeSuggestionPin::query()->whereBelongsTo($member, 'member')->count() >= TimeSuggestionService::MAX_PINS) {
+            if (PinnedProject::query()->whereBelongsTo($member, 'member')->count() >= TimeSuggestionService::MAX_PINS) {
                 throw ValidationException::withMessages(['project_id' => 'You can pin at most '.TimeSuggestionService::MAX_PINS.' suggestions. Unpin one first.']);
             }
-            $pin = new TimeSuggestionPin;
+            $pin = new PinnedProject;
             $pin->organization_id = $member->organization_id;
             $pin->member_id = $member->getKey();
             $pin->project_id = $request->getProjectId();
@@ -108,14 +108,14 @@ class TimeSuggestionController extends Controller
      *
      * @operationId unpinTimeSuggestion
      */
-    public function destroyPin(Organization $organization, TimeSuggestionPin $timeSuggestionPin): JsonResponse
+    public function destroyPin(Organization $organization, PinnedProject $pinnedProject): JsonResponse
     {
         $this->checkPermission($organization, 'time-suggestions:use');
-        if ($timeSuggestionPin->organization_id !== $organization->getKey()
-            || $timeSuggestionPin->member_id !== $this->member($organization)->getKey()) {
+        if ($pinnedProject->organization_id !== $organization->getKey()
+            || $pinnedProject->member_id !== $this->member($organization)->getKey()) {
             throw new AuthorizationException('Pin does not belong to the current member');
         }
-        $timeSuggestionPin->delete();
+        $pinnedProject->delete();
 
         return response()->json(null, 204);
     }

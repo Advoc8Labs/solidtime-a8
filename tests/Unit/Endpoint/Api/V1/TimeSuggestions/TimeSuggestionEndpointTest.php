@@ -5,17 +5,19 @@ declare(strict_types=1);
 namespace Tests\Unit\Endpoint\Api\V1\TimeSuggestions;
 
 use App\Enums\Role;
+use App\Http\Controllers\Api\V1\ProjectShortcutController;
 use App\Http\Controllers\Api\V1\TimeSuggestions\TimeSuggestionController;
 use App\Models\CalendarEventMapping;
 use App\Models\Client;
 use App\Models\Member;
 use App\Models\Organization;
+use App\Models\PinnedProject;
 use App\Models\Project;
 use App\Models\ProjectAllocation;
 use App\Models\Task;
 use App\Models\TimeEntry;
-use App\Models\TimeSuggestionPin;
 use App\Service\DeletionService;
+use App\Service\ProjectShortcutService;
 use App\Service\TimeSuggestions\CalendarEventSignature;
 use App\Service\TimeSuggestions\HistoryCalendarEventMatcher;
 use App\Service\TimeSuggestions\TimeSuggestionService;
@@ -29,6 +31,8 @@ use Tests\Unit\Endpoint\Api\V1\ApiEndpointTestAbstract;
 #[UsesClass(TimeSuggestionService::class)]
 #[UsesClass(HistoryCalendarEventMatcher::class)]
 #[UsesClass(CalendarEventSignature::class)]
+#[UsesClass(ProjectShortcutController::class)]
+#[UsesClass(ProjectShortcutService::class)]
 class TimeSuggestionEndpointTest extends ApiEndpointTestAbstract
 {
     protected function setUp(): void
@@ -93,7 +97,7 @@ class TimeSuggestionEndpointTest extends ApiEndpointTestAbstract
         $scheduledProject = $this->publicProject($data->organization, ['name' => 'Scheduled', 'client_id' => $client->getKey()]);
         $recentProject = $this->publicProject($data->organization, ['name' => 'Recent']);
         $recentTask = $this->task($recentProject, ['name' => 'Build']);
-        TimeSuggestionPin::factory()->forMember($data->member)->forProject($pinnedProject, $pinnedTask)->create();
+        PinnedProject::factory()->forMember($data->member)->forProject($pinnedProject, $pinnedTask)->create();
         ProjectAllocation::factory()->forProject($scheduledProject)->forMember($data->member)
             ->withWeeks(Carbon::parse('2026-12-14'), 1, 8 * 3600)->create(['role_label' => 'Designer']);
         TimeEntry::factory()->forMember($data->member)->forTask($recentTask)
@@ -133,8 +137,8 @@ class TimeSuggestionEndpointTest extends ApiEndpointTestAbstract
         $project = $this->publicProject($data->organization);
         $task = $this->task($project);
         // Scheduled lines are for the project, pinning the project without a task hides the line
-        TimeSuggestionPin::factory()->forMember($data->member)->forProject($project)->create();
-        TimeSuggestionPin::factory()->forMember($data->member)->forProject($project, $task)->create();
+        PinnedProject::factory()->forMember($data->member)->forProject($project)->create();
+        PinnedProject::factory()->forMember($data->member)->forProject($project, $task)->create();
         ProjectAllocation::factory()->forProject($project)->forMember($data->member)
             ->withWeeks(Carbon::parse('2026-12-14'), 1, 8 * 3600)->create();
         TimeEntry::factory()->forMember($data->member)->forTask($task)
@@ -163,14 +167,14 @@ class TimeSuggestionEndpointTest extends ApiEndpointTestAbstract
         $private = Project::factory()->forOrganization($data->organization)->isPrivate()->create();
         $doneTask = $this->task($visible, ['done_at' => Carbon::now()]);
         // Someone else's pin, plan line and time
-        TimeSuggestionPin::factory()->forMember($colleague)->forProject($visible)->create();
+        PinnedProject::factory()->forMember($colleague)->forProject($visible)->create();
         ProjectAllocation::factory()->forProject($visible)->forMember($colleague)
             ->withWeeks(Carbon::parse('2026-12-14'), 1, 8 * 3600)->create();
         TimeEntry::factory()->forMember($colleague)->forProject($visible)
             ->startWithDuration(Carbon::parse('2026-12-15 09:00:00'), 3600)->create();
         // Own suggestions that can not be used
-        TimeSuggestionPin::factory()->forMember($data->member)->forProject($archived)->create();
-        TimeSuggestionPin::factory()->forMember($data->member)->forProject($private)->create();
+        PinnedProject::factory()->forMember($data->member)->forProject($archived)->create();
+        PinnedProject::factory()->forMember($data->member)->forProject($private)->create();
         TimeEntry::factory()->forMember($data->member)->forTask($doneTask)
             ->startWithDuration(Carbon::parse('2026-12-15 09:00:00'), 3600)->create();
         // Own time that is too old
@@ -231,8 +235,8 @@ class TimeSuggestionEndpointTest extends ApiEndpointTestAbstract
         $this->assertResponseCode($projectOnly, 201);
         $this->assertSame($first->json('data.id'), $second->json('data.id'));
         $projectOnly->assertJsonPath('data.task_id', null);
-        $this->assertDatabaseCount('time_suggestion_pins', 2);
-        $this->assertDatabaseHas('time_suggestion_pins', [
+        $this->assertDatabaseCount('pinned_projects', 2);
+        $this->assertDatabaseHas('pinned_projects', [
             'member_id' => $data->member->getKey(),
             'organization_id' => $data->organization->getKey(),
             'project_id' => $project->getKey(),
@@ -260,7 +264,7 @@ class TimeSuggestionEndpointTest extends ApiEndpointTestAbstract
         $this->postJson($url, ['project_id' => $archived->getKey()])->assertUnprocessable()->assertJsonValidationErrors(['project_id']);
         $this->postJson($url, ['project_id' => $foreign->getKey()])->assertUnprocessable()->assertJsonValidationErrors(['project_id']);
         $this->postJson($url, [])->assertUnprocessable()->assertJsonValidationErrors(['project_id']);
-        $this->assertDatabaseCount('time_suggestion_pins', 0);
+        $this->assertDatabaseCount('pinned_projects', 0);
     }
 
     public function test_employee_can_pin_a_private_project_they_are_a_member_of(): void
@@ -284,7 +288,7 @@ class TimeSuggestionEndpointTest extends ApiEndpointTestAbstract
         // Arrange
         $data = $this->createUserWithRole(Role::Employee);
         for ($i = 0; $i < TimeSuggestionService::MAX_PINS; $i++) {
-            TimeSuggestionPin::factory()->forMember($data->member)->forProject($this->publicProject($data->organization))->create();
+            PinnedProject::factory()->forMember($data->member)->forProject($this->publicProject($data->organization))->create();
         }
         Passport::actingAs($data->user);
 
@@ -318,8 +322,8 @@ class TimeSuggestionEndpointTest extends ApiEndpointTestAbstract
         // Arrange
         $data = $this->createUserWithRole(Role::Employee);
         $colleague = Member::factory()->forOrganization($data->organization)->create();
-        $own = TimeSuggestionPin::factory()->forMember($data->member)->forProject($this->publicProject($data->organization))->create();
-        $theirs = TimeSuggestionPin::factory()->forMember($colleague)->forProject($this->publicProject($data->organization))->create();
+        $own = PinnedProject::factory()->forMember($data->member)->forProject($this->publicProject($data->organization))->create();
+        $theirs = PinnedProject::factory()->forMember($colleague)->forProject($this->publicProject($data->organization))->create();
         Passport::actingAs($data->user);
 
         // Act
@@ -329,8 +333,8 @@ class TimeSuggestionEndpointTest extends ApiEndpointTestAbstract
         // Assert
         $forbidden->assertForbidden();
         $this->assertResponseCode($deleted, 204);
-        $this->assertDatabaseMissing('time_suggestion_pins', ['id' => $own->getKey()]);
-        $this->assertDatabaseHas('time_suggestion_pins', ['id' => $theirs->getKey()]);
+        $this->assertDatabaseMissing('pinned_projects', ['id' => $own->getKey()]);
+        $this->assertDatabaseHas('pinned_projects', ['id' => $theirs->getKey()]);
     }
 
     public function test_pin_destroy_fails_for_a_pin_of_another_organization(): void
@@ -338,7 +342,7 @@ class TimeSuggestionEndpointTest extends ApiEndpointTestAbstract
         // Arrange
         $data = $this->createUserWithRole(Role::Owner);
         $other = $this->createUserWithRole(Role::Owner);
-        $pin = TimeSuggestionPin::factory()->forMember($other->member)->forProject($this->publicProject($other->organization))->create();
+        $pin = PinnedProject::factory()->forMember($other->member)->forProject($this->publicProject($other->organization))->create();
         Passport::actingAs($data->user);
 
         // Act
@@ -346,7 +350,7 @@ class TimeSuggestionEndpointTest extends ApiEndpointTestAbstract
 
         // Assert
         $response->assertForbidden();
-        $this->assertDatabaseHas('time_suggestion_pins', ['id' => $pin->getKey()]);
+        $this->assertDatabaseHas('pinned_projects', ['id' => $pin->getKey()]);
     }
 
     // ── Calendar matching ────────────────────────────────────────────
@@ -538,7 +542,7 @@ class TimeSuggestionEndpointTest extends ApiEndpointTestAbstract
         // Arrange
         $data = $this->createUserWithRole(Role::Employee);
         $project = $this->publicProject($data->organization);
-        TimeSuggestionPin::factory()->forMember($data->member)->forProject($project)->create();
+        PinnedProject::factory()->forMember($data->member)->forProject($project)->create();
         CalendarEventMapping::factory()->create([
             'member_id' => $data->member->getKey(), 'organization_id' => $data->organization->getKey(), 'project_id' => $project->getKey(),
         ]);
@@ -547,7 +551,87 @@ class TimeSuggestionEndpointTest extends ApiEndpointTestAbstract
         app(DeletionService::class)->deleteOrganization($data->organization);
 
         // Assert
-        $this->assertDatabaseCount('time_suggestion_pins', 0);
+        $this->assertDatabaseCount('pinned_projects', 0);
         $this->assertDatabaseCount('calendar_event_mappings', 0);
+    }
+
+    // ── Shared with the project picker ───────────────────────────────
+
+    public function test_a_project_pinned_in_the_project_picker_shows_in_the_panel(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Employee);
+        $project = $this->publicProject($data->organization);
+        Passport::actingAs($data->user);
+
+        // Act
+        $this->postJson(route('api.v1.project-shortcuts.pin', [$data->organization->getKey()]), [
+            'project_id' => $project->getKey(),
+        ])->assertSuccessful();
+        $response = $this->getJson(route('api.v1.time-suggestions.index', [$data->organization->getKey()]));
+
+        // Assert
+        $response->assertOk();
+        $response->assertJsonCount(1, 'data.pinned');
+        $response->assertJsonPath('data.pinned.0.project_id', $project->getKey());
+        $response->assertJsonPath('data.pinned.0.task_id', null);
+    }
+
+    public function test_a_project_pinned_in_the_panel_shows_in_the_project_picker_but_a_task_pin_does_not(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Employee);
+        $projectPin = $this->publicProject($data->organization);
+        $taskProject = $this->publicProject($data->organization);
+        $task = $this->task($taskProject);
+        Passport::actingAs($data->user);
+        $url = route('api.v1.time-suggestions.pins.store', [$data->organization->getKey()]);
+
+        // Act
+        $this->postJson($url, ['project_id' => $projectPin->getKey()])->assertCreated();
+        $this->postJson($url, ['project_id' => $taskProject->getKey(), 'task_id' => $task->getKey()])->assertCreated();
+        $response = $this->getJson(route('api.v1.project-shortcuts.index', [$data->organization->getKey()]));
+
+        // Assert
+        $response->assertOk();
+        $this->assertSame([$projectPin->getKey()], $response->json('data.pinned_project_ids'));
+    }
+
+    public function test_unpinning_a_project_in_the_project_picker_keeps_its_task_pins(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Employee);
+        $project = $this->publicProject($data->organization);
+        $task = $this->task($project);
+        $projectPin = PinnedProject::factory()->forMember($data->member)->forProject($project)->create();
+        $taskPin = PinnedProject::factory()->forMember($data->member)->forProject($project, $task)->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->deleteJson(route('api.v1.project-shortcuts.unpin', [$data->organization->getKey(), $project->getKey()]));
+
+        // Assert
+        $response->assertNoContent();
+        $this->assertDatabaseMissing('pinned_projects', ['id' => $projectPin->getKey()]);
+        $this->assertDatabaseHas('pinned_projects', ['id' => $taskPin->getKey()]);
+    }
+
+    public function test_pinning_a_project_in_the_project_picker_twice_keeps_one_project_pin_next_to_task_pins(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Employee);
+        $project = $this->publicProject($data->organization);
+        $task = $this->task($project);
+        PinnedProject::factory()->forMember($data->member)->forProject($project, $task)->create();
+        Passport::actingAs($data->user);
+        $url = route('api.v1.project-shortcuts.pin', [$data->organization->getKey()]);
+
+        // Act
+        $this->postJson($url, ['project_id' => $project->getKey()])->assertSuccessful();
+        $this->postJson($url, ['project_id' => $project->getKey()])->assertSuccessful();
+
+        // Assert
+        $this->assertDatabaseCount('pinned_projects', 2);
+        $this->assertDatabaseHas('pinned_projects', ['project_id' => $project->getKey(), 'task_id' => null]);
     }
 }

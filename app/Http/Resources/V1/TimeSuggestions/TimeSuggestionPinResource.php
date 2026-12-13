@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Resources\V1\TimeSuggestions;
 
 use App\Http\Resources\V1\BaseResource;
-use App\Models\TimeSuggestionPin;
+use App\Models\PinnedProject;
 use Illuminate\Http\Request;
 
 /**
- * @property TimeSuggestionPin $resource
+ * @property PinnedProject $resource
  */
 class TimeSuggestionPinResource extends BaseResource
 {

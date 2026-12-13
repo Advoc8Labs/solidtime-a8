@@ -25,7 +25,6 @@ use App\Models\Report;
 use App\Models\Tag;
 use App\Models\Task;
 use App\Models\TimeEntry;
-use App\Models\TimeSuggestionPin;
 use App\Models\User;
 use App\Models\UtilizationTargetDefault;
 use Illuminate\Support\Facades\DB;
@@ -80,7 +79,6 @@ class DeletionService
         PlanVersion::query()->whereBelongsTo($organization, 'organization')->delete();
 
         // A8 time suggestions: pins and calendar event mappings reference members, projects and tasks
-        TimeSuggestionPin::query()->whereBelongsTo($organization, 'organization')->delete();
         CalendarEventMapping::query()->where('organization_id', '=', $organization->getKey())->delete();
 
         // Delete all project members
