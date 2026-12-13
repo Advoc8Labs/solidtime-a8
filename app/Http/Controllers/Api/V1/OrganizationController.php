@@ -85,6 +85,12 @@ class OrganizationController extends Controller
         if ($request->getUtilizationDigestEnabled() !== null) {
             $organization->utilization_digest_enabled = $request->getUtilizationDigestEnabled();
         }
+        if ($request->getPlanVarianceThreshold() !== null) {
+            $organization->plan_variance_threshold = $request->getPlanVarianceThreshold();
+        }
+        if ($request->getUtilizationAmberPoints() !== null) {
+            $organization->utilization_amber_points = $request->getUtilizationAmberPoints();
+        }
         if ($request->getTimezone() !== null) {
             $organization->timezone = $request->getTimezone();
         }

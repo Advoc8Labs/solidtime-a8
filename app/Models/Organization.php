@@ -35,6 +35,8 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property bool $prevent_overlapping_time_entries
  * @property bool $breaks_enabled
  * @property bool $utilization_digest_enabled
+ * @property int $plan_variance_threshold A8: plan vs actual tolerance in percent (flag outside ±)
+ * @property int $utilization_amber_points A8: utilization amber band in points under the target
  * @property string $timezone IANA timezone of organization-level scheduled jobs (A8)
  * @property-read Collection<int, UtilizationTargetDefault> $utilizationTargetDefaults
  * @property User $owner
@@ -60,6 +62,12 @@ class Organization extends Model implements AuditableContract
     /** A8: timezone of new organizations */
     public const string DEFAULT_TIMEZONE = 'America/New_York';
 
+    /** A8: plan vs actual, flag projects more than this many percent over or under the plan */
+    public const int DEFAULT_PLAN_VARIANCE_THRESHOLD = 10;
+
+    /** A8: utilization, amber up to this many points under the target, red further under */
+    public const int DEFAULT_UTILIZATION_AMBER_POINTS = 10;
+
     use CustomAuditable;
 
     /** @use HasFactory<OrganizationFactory> */
@@ -81,6 +89,8 @@ class Organization extends Model implements AuditableContract
         'prevent_overlapping_time_entries' => 'boolean',
         'breaks_enabled' => 'boolean',
         'utilization_digest_enabled' => 'boolean',
+        'plan_variance_threshold' => 'int',
+        'utilization_amber_points' => 'int',
         'timezone' => 'string',
         'number_format' => NumberFormat::class,
         'currency_format' => CurrencyFormat::class,
@@ -106,6 +116,8 @@ class Organization extends Model implements AuditableContract
      */
     protected $attributes = [
         'utilization_digest_enabled' => false,
+        'plan_variance_threshold' => self::DEFAULT_PLAN_VARIANCE_THRESHOLD,
+        'utilization_amber_points' => self::DEFAULT_UTILIZATION_AMBER_POINTS,
         'timezone' => self::DEFAULT_TIMEZONE,
     ];
 

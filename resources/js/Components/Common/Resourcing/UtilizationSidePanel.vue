@@ -32,6 +32,8 @@ const props = defineProps<{
     month: string | null;
     showMoney: boolean;
     formatMoney: (cents: number) => string;
+    /** Amber band in points under the target (organization setting) */
+    amberPoints?: number;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -45,7 +47,9 @@ const phase = computed(() =>
     detail.value ? monthPhase(detail.value.month, detail.value.current_month) : 'past'
 );
 const headline = computed(() =>
-    detail.value ? cellView(detail.value.figures, phase.value, detail.value.person.target) : null
+    detail.value
+        ? cellView(detail.value.figures, phase.value, detail.value.person.target, props.amberPoints)
+        : null
 );
 const rows = computed(() => (detail.value ? figureRows(detail.value.figures) : []));
 const flags = computed(() => sortedFlags(detail.value?.figures.flags ?? []));

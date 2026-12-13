@@ -235,7 +235,7 @@ class PlanTrackingService
      *
      * @return list<PlanSourceLine>
      */
-    private function linesFromSnapshot(PlanVersion $version): array
+    public function linesFromSnapshot(PlanVersion $version): array
     {
         $lines = [];
         // Read the raw attribute: snapshots are written by PlanVersionService, so check every value
@@ -688,6 +688,9 @@ class PlanTrackingService
                 'actual_billable' => $this->amount($actualToDate, $billRate),
                 'planned_cost' => $this->amount($plannedTotal, $costRate),
                 'actual_cost' => $this->amount($actualToDate, $costRate),
+                // A8: planned money up to and including the current week, compared with the actual money
+                'planned_billable_to_date' => $this->amount($plannedToDate, $billRate),
+                'planned_cost_to_date' => $this->amount($plannedToDate, $costRate),
             ];
         }
 
@@ -718,10 +721,14 @@ class PlanTrackingService
         $actualBillable = 0;
         $plannedCost = 0;
         $actualCost = 0;
+        $plannedBillableToDate = 0;
+        $plannedCostToDate = 0;
         foreach ($people as $person) {
             if ($person['money'] === null) {
                 continue;
             }
+            $plannedBillableToDate += $person['money']['planned_billable_to_date'];
+            $plannedCostToDate += $person['money']['planned_cost_to_date'];
             $plannedBillable += $person['money']['planned_billable'];
             $actualBillable += $person['money']['actual_billable'];
             $plannedCost += $person['money']['planned_cost'];
@@ -735,6 +742,8 @@ class PlanTrackingService
             'actual_cost' => $actualCost,
             'margin' => $actualBillable - $actualCost,
             'planned_margin' => $plannedBillable - $plannedCost,
+            'planned_billable_to_date' => $plannedBillableToDate,
+            'planned_cost_to_date' => $plannedCostToDate,
         ];
     }
 

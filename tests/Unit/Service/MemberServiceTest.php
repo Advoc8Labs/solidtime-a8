@@ -374,4 +374,36 @@ class MemberServiceTest extends TestCaseWithDatabase
         $this->assertSame('From the placeholder', $targetLine->refresh()->note);
         $this->assertSame(0, ProjectAllocation::query()->where('member_id', $fromMember->getKey())->count());
     }
+
+    public function test_assign_organization_entities_to_different_member_moves_the_approver_role_and_keeps_the_approver(): void
+    {
+        // Arrange
+        $organization = Organization::factory()->create();
+        $lead = Member::factory()->forOrganization($organization)->create();
+        $fromMember = Member::factory()->forOrganization($organization)->create(['timesheet_approver_member_id' => $lead->getKey()]);
+        $toMember = Member::factory()->forOrganization($organization)->create();
+        $approvedByFrom = Member::factory()->forOrganization($organization)->create(['timesheet_approver_member_id' => $fromMember->getKey()]);
+
+        // Act
+        $this->memberService->assignOrganizationEntitiesToDifferentMember($organization, $fromMember, $toMember);
+
+        // Assert
+        $this->assertSame($toMember->getKey(), $approvedByFrom->refresh()->timesheet_approver_member_id);
+        $this->assertSame($lead->getKey(), $toMember->refresh()->timesheet_approver_member_id);
+    }
+
+    public function test_assign_organization_entities_to_different_member_never_makes_a_member_its_own_approver(): void
+    {
+        // Arrange
+        $organization = Organization::factory()->create();
+        $fromMember = Member::factory()->forOrganization($organization)->create();
+        $toMember = Member::factory()->forOrganization($organization)->create(['timesheet_approver_member_id' => $fromMember->getKey()]);
+        $fromMember->update(['timesheet_approver_member_id' => $toMember->getKey()]);
+
+        // Act
+        $this->memberService->assignOrganizationEntitiesToDifferentMember($organization, $fromMember, $toMember);
+
+        // Assert
+        $this->assertNull($toMember->refresh()->timesheet_approver_member_id);
+    }
 }
