@@ -27,8 +27,8 @@ export function isTimesheetDayLocked(day: TimesheetDay | undefined): boolean {
 
 export function lockedReason(day: TimesheetDay): string {
     return day.status === 'approved'
-        ? 'This day is approved. Ask your approver to return it to make changes.'
-        : 'This day is submitted. Withdraw it to make changes.';
+        ? 'This day is approved. Ask your approver to reopen it (Submit timesheet → Ask to reopen) to make changes.'
+        : 'This day is submitted. Withdraw it (Submit timesheet → Withdraw) to make changes.';
 }
 
 /**
@@ -74,7 +74,7 @@ export function useTimesheetSummaryQuery() {
 }
 
 /**
- * Submit and withdraw days of the current member. Both answer with the week as it is now.
+ * Submit and withdraw days of the current member, and ask to reopen approved days. All answer with the week as it is now.
  */
 export function useTimesheetSubmission() {
     const queryClient = useQueryClient();
@@ -108,13 +108,33 @@ export function useTimesheetSubmission() {
                         { dates },
                         { params: { organization: getCurrentOrganizationId()! } }
                     ),
-                'Submission withdrawn',
+                dates.length === 1 ? 'Day withdrawn' : `${dates.length} days withdrawn`,
                 'Failed to withdraw the submission'
             ),
         onSettled: invalidate,
     });
 
-    return { submit, withdraw };
+    const requestReopen = useMutation({
+        mutationFn: ({
+            dates,
+            message,
+        }: {
+            dates: string[];
+            message: string | null;
+        }): Promise<{ data: MyTimesheet }> =>
+            handleApiRequestNotifications(
+                () =>
+                    api.requestTimesheetReopen(
+                        { dates, message },
+                        { params: { organization: getCurrentOrganizationId()! } }
+                    ),
+                'Asked your approver to reopen',
+                'Failed to ask for a reopen'
+            ),
+        onSettled: invalidate,
+    });
+
+    return { submit, withdraw, requestReopen };
 }
 
 /**
@@ -217,7 +237,21 @@ export function useTimesheetReview() {
         onSettled: invalidate,
     });
 
-    return { approve, sendBack };
+    const reopen = useMutation({
+        mutationFn: ({ dayIds, comment }: { dayIds: string[]; comment: string | null }) =>
+            handleApiRequestNotifications(
+                () =>
+                    api.reopenTimesheetDays(
+                        { day_ids: dayIds, comment },
+                        { params: { organization: getCurrentOrganizationId()! } }
+                    ),
+                dayIds.length === 1 ? 'Day reopened' : `${dayIds.length} days reopened`,
+                'Failed to reopen'
+            ),
+        onSettled: invalidate,
+    });
+
+    return { approve, sendBack, reopen };
 }
 
 export interface TimesheetWeekGroup {

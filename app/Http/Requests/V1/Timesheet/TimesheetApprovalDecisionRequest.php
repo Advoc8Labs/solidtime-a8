@@ -36,7 +36,7 @@ class TimesheetApprovalDecisionRequest extends BaseFormRequest
                 'uuid',
                 'distinct',
             ],
-            // Comment for the member, used when returning days
+            // Comment for the member, used when returning or reopening days
             'comment' => [
                 'nullable',
                 'string',

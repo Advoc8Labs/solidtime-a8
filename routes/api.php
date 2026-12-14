@@ -132,10 +132,12 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::get('/timesheet/summary', [TimesheetController::class, 'summary'])->name('summary');
             Route::post('/timesheet/submit', [TimesheetController::class, 'submit'])->name('submit')->middleware('check-organization-blocked');
             Route::post('/timesheet/withdraw', [TimesheetController::class, 'withdraw'])->name('withdraw')->middleware('check-organization-blocked');
+            Route::post('/timesheet/request-reopen', [TimesheetController::class, 'requestReopen'])->name('request-reopen')->middleware('check-organization-blocked');
             Route::get('/timesheet-approvals', [TimesheetApprovalController::class, 'index'])->name('approvals.index');
             Route::get('/timesheet-approvals/entries', [TimesheetApprovalController::class, 'entries'])->name('approvals.entries');
             Route::post('/timesheet-approvals/approve', [TimesheetApprovalController::class, 'approve'])->name('approvals.approve')->middleware('check-organization-blocked');
             Route::post('/timesheet-approvals/return', [TimesheetApprovalController::class, 'sendBack'])->name('approvals.return')->middleware('check-organization-blocked');
+            Route::post('/timesheet-approvals/reopen', [TimesheetApprovalController::class, 'reopen'])->name('approvals.reopen')->middleware('check-organization-blocked');
         });
 
         // Fork: notification bell

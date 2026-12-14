@@ -20,6 +20,7 @@ const props = defineProps<{
 const emit = defineEmits<{
     (e: 'approve', days: TimesheetDay[]): void;
     (e: 'return', days: TimesheetDay[]): void;
+    (e: 'reopen', days: TimesheetDay[]): void;
 }>();
 
 const dayjs = getDayJsInstance();
@@ -45,9 +46,11 @@ function toggle(date: string) {
     expanded.value = expanded.value === date ? null : date;
 }
 
-// Approved days can still be returned (e.g. a mistake found later); returned days wait for the member
+// Submitted days are approved or returned; approved days can be reopened (e.g. a mistake found
+// later), which hands them back to the member; returned days wait for the member
 const canApprove = computed(() => props.tab === 'submitted');
-const canReturn = computed(() => props.tab !== 'returned');
+const canReturn = computed(() => props.tab === 'submitted');
+const canReopen = computed(() => props.tab === 'approved');
 </script>
 
 <template>
@@ -73,6 +76,15 @@ const canReturn = computed(() => props.tab !== 'returned');
                     data-testid="approval_return_week"
                     @click="emit('return', group.days)">
                     Return {{ group.days.length === 1 ? 'day' : 'week' }}
+                </Button>
+                <Button
+                    v-if="canReopen"
+                    variant="outline"
+                    size="sm"
+                    :disabled="busy"
+                    data-testid="approval_reopen_week"
+                    @click="emit('reopen', group.days)">
+                    Reopen {{ group.days.length === 1 ? 'day' : 'week' }}
                 </Button>
                 <Button
                     v-if="canApprove"
@@ -120,6 +132,15 @@ const canReturn = computed(() => props.tab !== 'returned');
                         :disabled="busy"
                         @click="emit('return', [day])">
                         Return
+                    </Button>
+                    <Button
+                        v-if="canReopen && group.days.length > 1"
+                        variant="ghost"
+                        size="xs"
+                        :disabled="busy"
+                        data-testid="approval_reopen_day"
+                        @click="emit('reopen', [day])">
+                        Reopen
                     </Button>
                     <Button
                         v-if="canApprove && group.days.length > 1"

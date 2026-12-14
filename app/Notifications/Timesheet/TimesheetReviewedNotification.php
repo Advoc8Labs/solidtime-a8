@@ -7,7 +7,8 @@ namespace App\Notifications\Timesheet;
 use App\Service\Timesheet\TimesheetText;
 
 /**
- * To the member: the approver approved or returned days. Only returned days are also sent by email, because they need action.
+ * To the member: the approver approved, returned or reopened days. Returned and reopened days are also sent by email,
+ * because they need action.
  */
 class TimesheetReviewedNotification extends TimesheetNotification
 {
@@ -20,18 +21,25 @@ class TimesheetReviewedNotification extends TimesheetNotification
         public readonly array $dates,
         public readonly bool $approved,
         public readonly ?string $comment = null,
+        public readonly bool $reopened = false,
     ) {
         parent::__construct($organizationId);
     }
 
     public function kind(): string
     {
-        return $this->approved ? 'timesheet_approved' : 'timesheet_returned';
+        if ($this->approved) {
+            return 'timesheet_approved';
+        }
+
+        return $this->reopened ? 'timesheet_reopened' : 'timesheet_returned';
     }
 
     public function title(): string
     {
-        return $this->reviewerName.' '.($this->approved ? 'approved' : 'returned').' '.TimesheetText::dayCount(count($this->dates)).' of your timesheet';
+        $action = $this->approved ? 'approved' : ($this->reopened ? 'reopened' : 'returned');
+
+        return $this->reviewerName.' '.$action.' '.TimesheetText::dayCount(count($this->dates)).' of your timesheet';
     }
 
     public function body(): string

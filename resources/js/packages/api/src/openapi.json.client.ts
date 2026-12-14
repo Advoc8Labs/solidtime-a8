@@ -1797,6 +1797,12 @@ const TimesheetApprovalDecisionRequest = z
         comment: z.union([z.string(), z.null()]).optional(),
     })
     .passthrough();
+const TimesheetReopenRequest = z
+    .object({
+        dates: z.array(z.string()).min(1).max(31),
+        message: z.union([z.string(), z.null()]).optional(),
+    })
+    .passthrough();
 const NotificationListResource = z
     .object({
         notifications: z.array(
@@ -1831,6 +1837,7 @@ export const schemas = {
     TimesheetReviewEntryResource,
     TimesheetDatesRequest,
     TimesheetApprovalDecisionRequest,
+    TimesheetReopenRequest,
     NotificationListResource,
     NotificationReadRequest,
     ProjectShortcutsResource,
@@ -9043,6 +9050,84 @@ Needs utilization:view:all, or utilization:view:own for the current member.`,
 
 // A8 time suggestions (hand-added until the client is regenerated from the API docs)
 const endpoints7 = makeApi([
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/timesheet/request-reopen',
+        alias: 'requestTimesheetReopen',
+        description: `Asks the approver of the current member to reopen approved days, with an optional message.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: TimesheetReopenRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: MyTimesheetResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/timesheet-approvals/reopen',
+        alias: 'reopenTimesheetDays',
+        description: `Reopens approved days so their member can edit and submit them again, with an optional comment.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: TimesheetApprovalDecisionRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: TimesheetDayResource.array() }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
     {
         method: 'get',
         path: '/v1/organizations/:organization/time-suggestions',

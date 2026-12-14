@@ -14,7 +14,9 @@ use App\Models\Organization;
 use App\Models\TimeEntry;
 use App\Models\TimesheetDay;
 use App\Models\User;
+use App\Notifications\Timesheet\TimesheetReopenRequestedNotification;
 use App\Notifications\Timesheet\TimesheetSubmittedNotification;
+use App\Notifications\Timesheet\TimesheetWithdrawnNotification;
 use App\Service\Timesheet\TimesheetService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
@@ -197,6 +199,123 @@ class TimesheetEndpointTest extends ApiEndpointTestAbstract
         $response->assertJsonCount(1, 'data.days');
         $response->assertJsonPath('data.days.0.date', '2026-12-14');
         $response->assertJsonPath('data.days.0.status', 'approved');
+    }
+
+    public function test_withdraw_notifies_the_approver_in_the_app_only(): void
+    {
+        // Arrange
+        $data = $this->employeeWithApprover();
+        TimesheetDay::factory()->forMember($data->member)->onDate('2026-12-14')->create();
+        TimesheetDay::factory()->forMember($data->member)->onDate('2026-12-15')->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.timesheet.withdraw', [$data->organization->getKey()]), [
+            'dates' => ['2026-12-15'],
+        ]);
+
+        // Assert
+        $response->assertOk();
+        $response->assertJsonCount(0, 'data.days');
+        $this->assertSame(['2026-12-14'], TimesheetDay::query()->where('member_id', $data->member->getKey())->get()
+            ->map(fn (TimesheetDay $day): string => $day->date->toDateString())->all());
+        Notification::assertSentTo($data->owner, TimesheetWithdrawnNotification::class, function (TimesheetWithdrawnNotification $notification) use ($data): bool {
+            return $notification->dates === ['2026-12-15']
+                && $notification->memberName === $data->user->name
+                && $notification->via($data->owner) === ['database'];
+        });
+    }
+
+    public function test_withdraw_notifies_nobody_when_no_day_was_submitted(): void
+    {
+        // Arrange
+        $data = $this->employeeWithApprover();
+        TimesheetDay::factory()->forMember($data->member)->onDate('2026-12-14')->approved($data->ownerMember)->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.timesheet.withdraw', [$data->organization->getKey()]), [
+            'dates' => ['2026-12-14', '2026-12-15'],
+        ]);
+
+        // Assert
+        $response->assertOk();
+        Notification::assertNothingSent();
+    }
+
+    public function test_request_reopen_asks_the_approver_about_the_approved_days(): void
+    {
+        // Arrange
+        $data = $this->employeeWithApprover();
+        $approved = TimesheetDay::factory()->forMember($data->member)->onDate('2026-12-14')->approved($data->ownerMember)->create();
+        TimesheetDay::factory()->forMember($data->member)->onDate('2026-12-15')->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.timesheet.request-reopen', [$data->organization->getKey()]), [
+            'dates' => ['2026-12-14', '2026-12-15'],
+            'message' => '  Forgot the client call  ',
+        ]);
+
+        // Assert
+        $response->assertOk();
+        $response->assertJsonPath('data.days.0.status', 'approved');
+        $this->assertSame(TimesheetDayStatus::Approved, $approved->refresh()->status);
+        Notification::assertSentTo($data->owner, TimesheetReopenRequestedNotification::class, function (TimesheetReopenRequestedNotification $notification) use ($data): bool {
+            return $notification->dates === ['2026-12-14']
+                && $notification->message === 'Forgot the client call'
+                && $notification->via($data->owner) === ['database', 'mail'];
+        });
+    }
+
+    public function test_request_reopen_goes_to_the_owner_when_the_member_has_no_approver(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Employee);
+        TimesheetDay::factory()->forMember($data->member)->onDate('2026-12-14')->approved($data->ownerMember)->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.timesheet.request-reopen', [$data->organization->getKey()]), [
+            'dates' => ['2026-12-14'],
+        ]);
+
+        // Assert
+        $response->assertOk();
+        Notification::assertSentTo($data->owner, TimesheetReopenRequestedNotification::class);
+    }
+
+    public function test_request_reopen_fails_when_none_of_the_days_is_approved(): void
+    {
+        // Arrange
+        $data = $this->employeeWithApprover();
+        TimesheetDay::factory()->forMember($data->member)->onDate('2026-12-14')->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.timesheet.request-reopen', [$data->organization->getKey()]), [
+            'dates' => ['2026-12-14', '2026-12-15'],
+        ]);
+
+        // Assert
+        $response->assertUnprocessable();
+        $response->assertJsonValidationErrors(['dates']);
+        Notification::assertNothingSent();
+    }
+
+    public function test_request_reopen_fails_without_permission(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.timesheet.request-reopen', [$data->organization->getKey()]), [
+            'dates' => ['2026-12-14'],
+        ]);
+
+        // Assert
+        $response->assertForbidden();
     }
 
     public function test_index_returns_only_own_days_in_the_range(): void
