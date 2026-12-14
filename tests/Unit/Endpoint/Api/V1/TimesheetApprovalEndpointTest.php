@@ -241,6 +241,97 @@ class TimesheetApprovalEndpointTest extends ApiEndpointTestAbstract
         });
     }
 
+    public function test_reopen_reopens_approved_days_and_emails_the_member(): void
+    {
+        // Arrange
+        $team = $this->team();
+        $approved = TimesheetDay::factory()->forMember($team->joMember)->onDate('2026-12-11')->approved($team->katMember)->create();
+        $submitted = TimesheetDay::factory()->forMember($team->joMember)->onDate('2026-12-14')->create();
+        Passport::actingAs($team->kat);
+
+        // Act
+        $response = $this->postJson(route('api.v1.timesheet.approvals.reopen', [$team->organization->getKey()]), [
+            'day_ids' => [$approved->getKey(), $submitted->getKey()],
+            'comment' => 'Add the client call',
+        ]);
+
+        // Assert
+        $response->assertOk();
+        $response->assertJsonCount(1, 'data');
+        $response->assertJsonPath('data.0.id', $approved->getKey());
+        $response->assertJsonPath('data.0.status', 'returned');
+        $approved->refresh();
+        $this->assertSame(TimesheetDayStatus::Returned, $approved->status);
+        $this->assertSame('Add the client call', $approved->comment);
+        $this->assertSame(TimesheetDayStatus::Submitted, $submitted->refresh()->status);
+        Notification::assertSentTo($team->jo, TimesheetReviewedNotification::class, function (TimesheetReviewedNotification $notification) use ($team): bool {
+            return $notification->reopened
+                && $notification->kind() === 'timesheet_reopened'
+                && $notification->dates === ['2026-12-11']
+                && $notification->title() === $team->kat->name.' reopened 1 day of your timesheet'
+                && $notification->via($team->jo) === ['database', 'mail'];
+        });
+    }
+
+    public function test_reopen_unlocks_the_time_entries_of_the_day(): void
+    {
+        // Arrange
+        $team = $this->team();
+        $approved = TimesheetDay::factory()->forMember($team->joMember)->onDate('2026-12-11')->approved($team->katMember)->create();
+        $entry = TimeEntry::factory()->forMember($team->joMember)->create([
+            'start' => Carbon::parse('2026-12-11 10:00:00', 'UTC'),
+            'end' => Carbon::parse('2026-12-11 11:00:00', 'UTC'),
+        ]);
+        $timesheetService = app(TimesheetService::class);
+        $this->assertTrue($timesheetService->isTimeEntryLocked($entry));
+        Passport::actingAs($team->kat);
+
+        // Act
+        $response = $this->postJson(route('api.v1.timesheet.approvals.reopen', [$team->organization->getKey()]), [
+            'day_ids' => [$approved->getKey()],
+        ]);
+
+        // Assert
+        $response->assertOk();
+        $this->assertFalse($timesheetService->isTimeEntryLocked($entry->refresh()));
+    }
+
+    public function test_reopen_fails_for_days_of_people_the_approver_does_not_approve(): void
+    {
+        // Arrange
+        $team = $this->team();
+        $samDay = TimesheetDay::factory()->forMember($team->samMember)->onDate('2026-12-11')->approved($team->ownerMember)->create();
+        Passport::actingAs($team->kat);
+
+        // Act
+        $response = $this->postJson(route('api.v1.timesheet.approvals.reopen', [$team->organization->getKey()]), [
+            'day_ids' => [$samDay->getKey()],
+        ]);
+
+        // Assert
+        $response->assertForbidden();
+        $this->assertSame(TimesheetDayStatus::Approved, $samDay->refresh()->status);
+        Notification::assertNothingSent();
+    }
+
+    public function test_the_owner_can_reopen_days_of_people_without_an_approver(): void
+    {
+        // Arrange
+        $team = $this->team();
+        $samDay = TimesheetDay::factory()->forMember($team->samMember)->onDate('2026-12-11')->approved($team->ownerMember)->create();
+        Passport::actingAs($team->owner);
+
+        // Act
+        $response = $this->postJson(route('api.v1.timesheet.approvals.reopen', [$team->organization->getKey()]), [
+            'day_ids' => [$samDay->getKey()],
+        ]);
+
+        // Assert
+        $response->assertOk();
+        $this->assertSame(TimesheetDayStatus::Returned, $samDay->refresh()->status);
+        Notification::assertSentTo($team->sam, TimesheetReviewedNotification::class);
+    }
+
     public function test_entries_shows_an_approver_the_time_entries_of_their_people(): void
     {
         // Arrange

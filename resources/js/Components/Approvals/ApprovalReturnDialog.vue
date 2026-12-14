@@ -13,9 +13,13 @@ import TextareaInput from '@/packages/ui/src/Input/TextareaInput.vue';
 
 const open = defineModel<boolean>('open', { required: true });
 
-const props = defineProps<{
-    description: string;
-}>();
+const props = withDefaults(
+    defineProps<{
+        description: string;
+        mode?: 'return' | 'reopen';
+    }>(),
+    { mode: 'return' }
+);
 
 const emit = defineEmits<{
     (e: 'confirm', comment: string | null): void;
@@ -38,21 +42,27 @@ function confirm() {
     <Dialog v-model:open="open">
         <DialogContent class="sm:max-w-md">
             <DialogHeader>
-                <DialogTitle>Return timesheet</DialogTitle>
+                <DialogTitle>{{
+                    props.mode === 'reopen' ? 'Reopen timesheet' : 'Return timesheet'
+                }}</DialogTitle>
                 <DialogDescription>{{ props.description }}</DialogDescription>
             </DialogHeader>
             <TextareaInput
                 v-model="comment"
                 data-testid="approval_return_comment"
                 :rows="3"
-                placeholder="What needs fixing? (optional, the person gets this by email)" />
+                :placeholder="
+                    props.mode === 'reopen'
+                        ? 'Why is it reopened? (optional, the person gets this by email)'
+                        : 'What needs fixing? (optional, the person gets this by email)'
+                " />
             <DialogFooter>
                 <Button variant="outline" @click="open = false">Cancel</Button>
                 <Button
-                    variant="destructive"
+                    :variant="props.mode === 'reopen' ? 'default' : 'destructive'"
                     data-testid="approval_return_confirm"
                     @click="confirm">
-                    Return
+                    {{ props.mode === 'reopen' ? 'Reopen' : 'Return' }}
                 </Button>
             </DialogFooter>
         </DialogContent>

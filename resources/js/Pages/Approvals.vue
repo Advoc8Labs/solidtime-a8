@@ -19,7 +19,13 @@ import {
     useTimesheetSummaryQuery,
 } from '@/utils/timesheet/useTimesheetApproval';
 
-const activeTab = ref<TimesheetDayStatus>('submitted');
+// Links such as the "asks you to reopen" notification open a tab with ?tab=approved
+function initialTab(): TimesheetDayStatus {
+    const tab = new URLSearchParams(window.location.search).get('tab');
+    return tab === 'approved' || tab === 'returned' ? tab : 'submitted';
+}
+
+const activeTab = ref<TimesheetDayStatus>(initialTab());
 const { data: days, isLoading } = useTimesheetApprovalsQuery(activeTab);
 const { data: summary } = useTimesheetSummaryQuery();
 const groups = computed(() => groupTimesheetDays(days.value ?? []));
@@ -34,29 +40,49 @@ function formatDuration(seconds: number): string {
     );
 }
 
-const { approve, sendBack } = useTimesheetReview();
-const busy = computed(() => approve.isPending.value || sendBack.isPending.value);
+const { approve, sendBack, reopen } = useTimesheetReview();
+const busy = computed(
+    () => approve.isPending.value || sendBack.isPending.value || reopen.isPending.value
+);
 
 function approveDays(selected: TimesheetDay[]) {
     approve.mutate(selected.map((day) => day.id));
 }
 
+// One dialog asks for the optional comment both when returning submitted days and when
+// reopening approved ones
 const returnOpen = ref(false);
+const returnMode = ref<'return' | 'reopen'>('return');
 const returning = ref<TimesheetDay[]>([]);
 const returnDescription = computed(() => {
     const first = returning.value[0];
     if (!first) return '';
     const count = returning.value.length;
-    return `${first.member_name} gets ${count === 1 ? 'this day' : `these ${count} days`} back to fix, and can edit and submit again.`;
+    const which = count === 1 ? 'this day' : `these ${count} days`;
+    return returnMode.value === 'reopen'
+        ? `${first.member_name} gets ${which} back unlocked, and can edit and submit again for approval.`
+        : `${first.member_name} gets ${which} back to fix, and can edit and submit again.`;
 });
 
 function askReturn(selected: TimesheetDay[]) {
     returning.value = selected;
+    returnMode.value = 'return';
+    returnOpen.value = true;
+}
+
+function askReopen(selected: TimesheetDay[]) {
+    returning.value = selected;
+    returnMode.value = 'reopen';
     returnOpen.value = true;
 }
 
 function confirmReturn(comment: string | null) {
-    sendBack.mutate({ dayIds: returning.value.map((day) => day.id), comment });
+    const dayIds = returning.value.map((day) => day.id);
+    if (returnMode.value === 'reopen') {
+        reopen.mutate({ dayIds, comment });
+    } else {
+        sendBack.mutate({ dayIds, comment });
+    }
 }
 
 const emptyText = computed(
@@ -109,12 +135,14 @@ const emptyText = computed(
                     :busy="busy"
                     :format-duration="formatDuration"
                     @approve="approveDays"
-                    @return="askReturn" />
+                    @return="askReturn"
+                    @reopen="askReopen" />
             </div>
         </MainContainer>
         <ApprovalReturnDialog
             v-model:open="returnOpen"
             :description="returnDescription"
+            :mode="returnMode"
             @confirm="confirmReturn" />
     </AppLayout>
 </template>

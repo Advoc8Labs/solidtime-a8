@@ -145,6 +145,29 @@ class TimesheetApprovalController extends Controller
     }
 
     /**
+     * Reopen approved timesheet days
+     *
+     * Reopens approved days so their member can edit them and submit them again, with an optional comment.
+     * Days that are not approved are skipped. The members are notified in the app and by email.
+     *
+     * @throws AuthorizationException
+     *
+     * @operationId reopenTimesheetDays
+     */
+    public function reopen(Organization $organization, TimesheetApprovalDecisionRequest $request, TimesheetService $timesheetService): TimesheetDayCollection
+    {
+        $reviewer = $this->reviewer($organization, $timesheetService);
+        $days = $this->reviewableDays($organization, $reviewer, $request->getDayIds(), $timesheetService);
+
+        $reopened = $timesheetService->reopen($reviewer, $days, $request->getComment());
+        $this->notifyMembers($organization, $reviewer, $reopened, false, $request->getComment(), true);
+
+        $reopened->load('reviewedBy.user');
+
+        return new TimesheetDayCollection($reopened);
+    }
+
+    /**
      * The current member, if they review timesheets at all
      *
      * @throws AuthorizationException
@@ -190,7 +213,7 @@ class TimesheetApprovalController extends Controller
     /**
      * @param  Collection<int, TimesheetDay>  $days
      */
-    private function notifyMembers(Organization $organization, Member $reviewer, Collection $days, bool $approved, ?string $comment): void
+    private function notifyMembers(Organization $organization, Member $reviewer, Collection $days, bool $approved, ?string $comment, bool $reopened = false): void
     {
         $reviewer->loadMissing('user');
         foreach ($days->groupBy('member_id') as $memberDays) {
@@ -206,6 +229,7 @@ class TimesheetApprovalController extends Controller
                 dates: $memberDays->map(fn (TimesheetDay $day): string => $day->date->toDateString())->values()->all(),
                 approved: $approved,
                 comment: $comment,
+                reopened: $reopened,
             ));
         }
     }

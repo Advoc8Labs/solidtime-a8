@@ -174,21 +174,38 @@ class TimesheetService
      * Takes submitted dates back to draft. Approved dates can only be reopened by an approver.
      *
      * @param  array<int, string>  $dates
-     * @return int Number of days withdrawn
+     * @return Collection<int, TimesheetDay> The days that were withdrawn (deleted)
      */
-    public function withdraw(Member $member, array $dates): int
+    public function withdraw(Member $member, array $dates): Collection
     {
         $days = TimesheetDay::query()
             ->where('member_id', $member->getKey())
             ->whereIn('date', $dates)
             ->where('status', TimesheetDayStatus::Submitted->value)
+            ->orderBy('date')
             ->get();
         foreach ($days as $day) {
             // Delete one by one, so the audit log has an entry per day
             $day->delete();
         }
 
-        return $days->count();
+        return $days;
+    }
+
+    /**
+     * Approved days of the member among the dates
+     *
+     * @param  array<int, string>  $dates
+     * @return Collection<int, TimesheetDay>
+     */
+    public function approvedDays(Member $member, array $dates): Collection
+    {
+        return TimesheetDay::query()
+            ->where('member_id', $member->getKey())
+            ->whereIn('date', $dates)
+            ->where('status', TimesheetDayStatus::Approved->value)
+            ->orderBy('date')
+            ->get();
     }
 
     /**
@@ -237,6 +254,22 @@ class TimesheetService
         }
 
         return $returned;
+    }
+
+    /**
+     * Reopens approved days: they go back to the member as returned, so the member can edit them and submit again.
+     * Days that are not approved are skipped.
+     *
+     * @param  Collection<int, TimesheetDay>  $days
+     * @return Collection<int, TimesheetDay> The reopened days
+     */
+    public function reopen(Member $reviewer, Collection $days, ?string $comment): Collection
+    {
+        return $this->returnDays(
+            $reviewer,
+            $days->filter(fn (TimesheetDay $day): bool => $day->status === TimesheetDayStatus::Approved)->values(),
+            $comment
+        );
     }
 
     /**

@@ -38,6 +38,7 @@ import { useTimesheetRowDeletion } from '@/utils/timesheet/useTimesheetRowDeleti
 import { useCopyLastWeek } from '@/utils/timesheet/useCopyLastWeek';
 import { useCurrentTimeEntryStore } from '@/utils/useCurrentTimeEntry';
 import TimesheetSubmitPopover from '@/Components/Timesheet/TimesheetSubmitPopover.vue';
+import TimesheetReopenRequestDialog from '@/Components/Timesheet/TimesheetReopenRequestDialog.vue';
 import TimesheetReturnedBanner from '@/Components/Timesheet/TimesheetReturnedBanner.vue';
 import { canSubmitTimesheet, canUseTimeSuggestions } from '@/utils/permissions';
 import {
@@ -230,8 +231,25 @@ const lockedDays = computed<Record<string, string>>(() =>
 const returnedDays = computed(() =>
     Object.values(timesheetDays.value).filter((day) => day.status === 'returned')
 );
-const { submit: submitDays, withdraw: withdrawDays } = useTimesheetSubmission();
-const submissionBusy = computed(() => submitDays.isPending.value || withdrawDays.isPending.value);
+const {
+    submit: submitDays,
+    withdraw: withdrawDays,
+    requestReopen: requestReopenDays,
+} = useTimesheetSubmission();
+const submissionBusy = computed(
+    () =>
+        submitDays.isPending.value ||
+        withdrawDays.isPending.value ||
+        requestReopenDays.isPending.value
+);
+
+// Approved days are locked: the member asks the approver to reopen them, with an optional note
+const reopenRequestOpen = ref(false);
+const reopenRequestDates = ref<string[]>([]);
+function askToReopen(dates: string[]) {
+    reopenRequestDates.value = dates;
+    reopenRequestOpen.value = true;
+}
 
 // ── A8 time suggestions panel ─────────────────────────────────────
 const queryClient = useQueryClient();
@@ -315,7 +333,8 @@ async function createTag(name: string): Promise<Tag | undefined> {
                             :format-duration="formatDuration"
                             :busy="submissionBusy"
                             @submit="(dates) => submitDays.mutate(dates)"
-                            @withdraw="(dates) => withdrawDays.mutate(dates)" />
+                            @withdraw="(dates) => withdrawDays.mutate(dates)"
+                            @request-reopen="askToReopen" />
                     </template>
                 </TimesheetHeader>
 
@@ -421,5 +440,12 @@ async function createTag(name: string): Promise<Tag | undefined> {
             :apply="applyBreakPlacement"
             :entry-label="breakPlanEntryLabel"
             @cancel="dismissBreakPlacement" />
+        <TimesheetReopenRequestDialog
+            v-model:open="reopenRequestOpen"
+            :dates="reopenRequestDates"
+            :approver-name="myTimesheet?.approver_name ?? null"
+            @confirm="
+                (message) => requestReopenDays.mutate({ dates: reopenRequestDates, message })
+            " />
     </AppLayout>
 </template>

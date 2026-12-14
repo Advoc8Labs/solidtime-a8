@@ -21,6 +21,7 @@ const props = defineProps<{
 const emit = defineEmits<{
     (e: 'submit', dates: string[]): void;
     (e: 'withdraw', dates: string[]): void;
+    (e: 'requestReopen', dates: string[]): void;
 }>();
 
 const dayjs = getDayJsInstance();
@@ -80,6 +81,17 @@ function withdrawAll() {
     emit('withdraw', submittedDays.value);
     open.value = false;
 }
+
+// Withdrawing one day keeps the list open, so more days can be withdrawn or submitted
+function withdrawDay(day: string) {
+    selected.value = selected.value.filter((d) => d !== day);
+    emit('withdraw', [day]);
+}
+
+function requestReopen(day: string) {
+    emit('requestReopen', [day]);
+    open.value = false;
+}
 </script>
 
 <template>
@@ -95,7 +107,7 @@ function withdrawAll() {
                 </span>
             </Button>
         </PopoverTrigger>
-        <PopoverContent class="w-80 p-0" align="end">
+        <PopoverContent class="w-[26rem] p-0" align="end">
             <div class="px-4 pt-3 pb-2 border-b border-default-background-separator">
                 <p class="text-sm font-semibold text-text-primary">Submit timesheet</p>
                 <p class="text-xs text-text-tertiary mt-0.5">
@@ -103,7 +115,8 @@ function withdrawAll() {
                         >Goes to {{ approverName }} for approval.</template
                     >
                     <template v-else>No approver is set for you, an admin will review it.</template>
-                    Submitted days are locked until they are returned.
+                    Submitted days are locked until you withdraw them or they are returned. To
+                    change an approved day, ask to reopen it.
                 </p>
             </div>
             <div class="py-1">
@@ -117,30 +130,56 @@ function withdrawAll() {
                         @change="toggleAll" />
                     Select all
                 </label>
-                <label
+                <div
                     v-for="(day, index) in weekDays"
                     :key="day"
-                    data-testid="timesheet_submit_day"
-                    class="flex items-center gap-3 px-4 py-1.5 text-sm"
-                    :class="
-                        canSelect(day)
-                            ? 'cursor-pointer hover:bg-tertiary text-text-primary'
-                            : 'text-text-tertiary'
-                    ">
-                    <input
-                        type="checkbox"
-                        class="h-4 w-4 rounded bg-card-background border-input-border text-accent-500/80 focus:ring-ring/50 disabled:opacity-40"
-                        :checked="
-                            selected.includes(day) || isTimesheetDayLocked(timesheetDays[day])
-                        "
-                        :disabled="!canSelect(day)"
-                        @change="toggle(day)" />
-                    <span class="flex-1">{{ dayjs(day).format('ddd D MMM') }}</span>
-                    <TimesheetDayStatusBadge v-if="timesheetDays[day]" :day="timesheetDays[day]" />
-                    <span class="w-14 text-right tabular-nums text-xs text-text-secondary">
-                        {{ formatDuration(dayTotals[index] ?? 0) }}
+                    class="flex items-center gap-2 pr-3"
+                    :class="canSelect(day) ? 'hover:bg-tertiary' : ''">
+                    <label
+                        data-testid="timesheet_submit_day"
+                        class="flex flex-1 items-center gap-3 pl-4 py-1.5 text-sm min-w-0"
+                        :class="
+                            canSelect(day)
+                                ? 'cursor-pointer text-text-primary'
+                                : 'text-text-tertiary'
+                        ">
+                        <input
+                            type="checkbox"
+                            class="h-4 w-4 rounded bg-card-background border-input-border text-accent-500/80 focus:ring-ring/50 disabled:opacity-40"
+                            :checked="
+                                selected.includes(day) || isTimesheetDayLocked(timesheetDays[day])
+                            "
+                            :disabled="!canSelect(day)"
+                            @change="toggle(day)" />
+                        <span class="flex-1">{{ dayjs(day).format('ddd D MMM') }}</span>
+                        <TimesheetDayStatusBadge
+                            v-if="timesheetDays[day]"
+                            :day="timesheetDays[day]" />
+                        <span class="w-14 text-right tabular-nums text-xs text-text-secondary">
+                            {{ formatDuration(dayTotals[index] ?? 0) }}
+                        </span>
+                    </label>
+                    <span class="w-24 flex justify-end">
+                        <Button
+                            v-if="timesheetDays[day]?.status === 'submitted'"
+                            variant="ghost"
+                            size="xs"
+                            :disabled="busy"
+                            data-testid="timesheet_withdraw_day"
+                            @click="withdrawDay(day)">
+                            Withdraw
+                        </Button>
+                        <Button
+                            v-else-if="timesheetDays[day]?.status === 'approved'"
+                            variant="ghost"
+                            size="xs"
+                            :disabled="busy"
+                            data-testid="timesheet_request_reopen_day"
+                            @click="requestReopen(day)">
+                            Ask to reopen
+                        </Button>
                     </span>
-                </label>
+                </div>
             </div>
             <div
                 class="flex items-center justify-between gap-2 px-4 py-2.5 border-t border-default-background-separator">
@@ -149,9 +188,10 @@ function withdrawAll() {
                     variant="ghost"
                     size="sm"
                     data-testid="timesheet_withdraw_button"
+                    :disabled="busy"
                     @click="withdrawAll">
                     Withdraw
-                    {{ submittedDays.length === 1 ? 'day' : `${submittedDays.length} days` }}
+                    {{ submittedDays.length === 1 ? 'day' : `all ${submittedDays.length} days` }}
                 </Button>
                 <span v-else></span>
                 <Button

@@ -9,16 +9,20 @@ use App\Exceptions\Api\TimesheetDayHasRunningTimeEntryApiException;
 use App\Http\Controllers\Api\V1\Controller;
 use App\Http\Requests\V1\Timesheet\TimesheetDatesRequest;
 use App\Http\Requests\V1\Timesheet\TimesheetDayIndexRequest;
+use App\Http\Requests\V1\Timesheet\TimesheetReopenRequest;
 use App\Http\Resources\V1\Timesheet\MyTimesheetResource;
 use App\Http\Resources\V1\Timesheet\TimesheetSummaryResource;
 use App\Models\Member;
 use App\Models\Organization;
 use App\Models\TimesheetDay;
+use App\Notifications\Timesheet\TimesheetReopenRequestedNotification;
 use App\Notifications\Timesheet\TimesheetSubmittedNotification;
+use App\Notifications\Timesheet\TimesheetWithdrawnNotification;
 use App\Service\Dto\Timesheet\MyTimesheetDto;
 use App\Service\Dto\Timesheet\TimesheetSummaryDto;
 use App\Service\Timesheet\TimesheetService;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The current member's own timesheet: submitting days for approval and taking them back.
@@ -116,7 +120,7 @@ class TimesheetController extends Controller
      * Withdraw timesheet days
      *
      * Takes submitted days of the current member back to draft, so they can be edited again.
-     * Approved days can not be withdrawn: the approver has to return them.
+     * Approved days can not be withdrawn: the approver has to reopen them. The approver is notified in the app.
      *
      * @throws AuthorizationException
      *
@@ -128,7 +132,64 @@ class TimesheetController extends Controller
         $member = $this->member($organization);
         $dates = $request->getDates();
 
-        $timesheetService->withdraw($member, $dates);
+        $withdrawn = $timesheetService->withdraw($member, $dates);
+
+        $approver = $member->timesheetApprover?->user;
+        if ($withdrawn->isNotEmpty() && $approver !== null && ! $approver->is_placeholder) {
+            $approver->notify(new TimesheetWithdrawnNotification(
+                organizationId: $organization->getKey(),
+                memberName: $member->user->name,
+                dates: $withdrawn->map(fn (TimesheetDay $day): string => $day->date->toDateString())->values()->all(),
+            ));
+        }
+
+        return $this->overview($member, min($dates), max($dates), $timesheetService);
+    }
+
+    /**
+     * Ask to reopen approved timesheet days
+     *
+     * Asks the approver of the current member to reopen approved days, with an optional message. Dates that are not
+     * approved are ignored. Goes to the organization owner when the member has no approver.
+     * The days stay approved until the approver reopens them.
+     *
+     * @throws AuthorizationException
+     * @throws ValidationException
+     *
+     * @operationId requestTimesheetReopen
+     */
+    public function requestReopen(Organization $organization, TimesheetReopenRequest $request, TimesheetService $timesheetService): MyTimesheetResource
+    {
+        $this->checkPermission($organization, 'timesheets:submit');
+        $member = $this->member($organization);
+        $dates = $request->getDates();
+
+        $approved = $timesheetService->approvedDays($member, $dates);
+        if ($approved->isEmpty()) {
+            throw ValidationException::withMessages([
+                'dates' => [__('None of these days are approved.')],
+            ]);
+        }
+
+        $member->loadMissing('timesheetApprover.user', 'user');
+        $recipient = $member->timesheetApprover?->user;
+        if ($recipient === null) {
+            $organization->loadMissing('owner');
+            $recipient = $organization->owner;
+        }
+        if ($recipient->getKey() === $member->user_id) {
+            throw ValidationException::withMessages([
+                'dates' => [__('Nobody else approves your timesheet. Ask an admin to set your approver.')],
+            ]);
+        }
+        if (! $recipient->is_placeholder) {
+            $recipient->notify(new TimesheetReopenRequestedNotification(
+                organizationId: $organization->getKey(),
+                memberName: $member->user->name,
+                dates: $approved->map(fn (TimesheetDay $day): string => $day->date->toDateString())->values()->all(),
+                message: $request->getMessage(),
+            ));
+        }
 
         return $this->overview($member, min($dates), max($dates), $timesheetService);
     }
