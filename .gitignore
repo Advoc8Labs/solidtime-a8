@@ -46,3 +46,9 @@ yarn-error.log
 /config/composer
 /config/psysh
 /AGENTS.md
+
+# Documentation credentials (do not commit)
+docs/.auth
+docs/user-guide/.auth
+# Playwright MCP scratch output (snapshots, console logs, stray screenshots)
+/.playwright-mcp/

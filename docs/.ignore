@@ -1,0 +1,31 @@
+# Pages aidocs skips during batch documentation generation (.gitignore syntax)
+
+# Sign-in and account recovery: covered once in the "Signing in" guide, not page by page
+/login
+/logout
+/register
+/forgot-password
+/reset-password/*
+/two-factor-challenge
+/user/confirm-password
+/email/verify*
+
+# Developer and system endpoints
+/api/*
+/oauth/*
+/integrations/google-calendar/callback
+/exports/*
+/imports/*
+/health*
+/up
+
+# Super-admin back office (Filament): not part of everyday use
+/admin
+/admin/*
+
+# Legal boilerplate and one-off links
+/privacy-policy
+/terms-of-service
+/team-invitations/*
+/organization-invitations/*
+/users/*/verify-email-change

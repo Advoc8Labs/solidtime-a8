@@ -1,0 +1,244 @@
+# AI Docs Configuration (aidocs-cli 0.21.1)
+# Set up with /docs:init on 2026-12-14. Edit this file to change how documentation is generated.
+# aidocs looks for this file at docs/aidocs-config.yml, so it stays here even though the
+# generated guide lives in docs/user-guide/ (docs/ also holds developer notes that are not
+# part of the user guide).
+
+# Where every generated page, flow and screenshot is written.
+docs_root: docs/user-guide
+
+project:
+  name: "A8 Time"
+  type: saas
+  description: >-
+    A8 Time is ADVOC8's time tracking and resourcing app (built on solidtime). Staff log the
+    hours they spend on client and internal work, fill in weekly timesheets, connect Google
+    Calendar to turn meetings into time entries, and see their own utilization. Managers and
+    admins approve timesheets, plan who works on what (resourcing), track utilization and
+    plan-vs-actual, and run reports for clients and projects.
+
+audience:
+  primary: end-users
+  description: >-
+    ADVOC8 and &drop employees who are not technical. Assume they know their own job, clients
+    and projects, but nothing about software. They may be new hires on their first day.
+  reading_level: "Plain English, roughly grade 8. Short sentences. One action per step."
+
+style:
+  tone: friendly
+  voice: second-person         # "Click Start", "You'll see..."
+  rules:
+    - Name buttons, menus and fields exactly as they appear on screen, in bold (e.g. **Start**).
+    - Say where things are on the screen ("in the left sidebar", "top right of the page").
+    - Explain why a step matters when it is not obvious (for example, why approvals lock a week).
+    - Never use developer words (API, endpoint, payload, UUID, database, migration, Inertia, Vue,
+      Laravel, permission keys like "utilization:view:all"). Translate them into what the person
+      sees or can do.
+    - Use real-looking but clearly sample names (e.g. "Sample Client", "Website Refresh"), never
+      real client names, people or amounts.
+    - Number every procedure. Put a screenshot near the step it shows.
+    - End each task with "What happens next" or "How to check it worked".
+
+stack:
+  frontend:
+    framework: vue             # Vue 3 + Inertia, TypeScript
+    path: resources/js
+  backend:
+    framework: laravel         # Laravel 11
+    path: app
+  database: postgresql
+
+urls:
+  base: "https://time.teamadvoc8.com"   # production (approved by Ben for browser work)
+  login: "https://time.teamadvoc8.com/login"
+
+auth:
+  required: true
+  # Credentials file: docs/user-guide/.auth (gitignored, never committed). Created at
+  # generation time, one block per role account below. Cloud containers are temporary, so it
+  # is recreated in each session that generates docs.
+  method: file
+  env_user: "DOCS_AUTH_USER"
+  env_pass: "DOCS_AUTH_PASS"
+  # Separate logins so each guide shows what that role really sees. Status: TO CONFIRM.
+  role_accounts:
+    owner: "docs account with the Owner role in the demo organization"
+    admin: "docs account with the Admin role in the demo organization"
+    manager: "docs account with the Manager role in the demo organization"
+    employee: "docs account with the Employee role in the demo organization"
+
+output:
+  filename_style: kebab-case
+  # Folder layout inside docs_root
+  structure:
+    index: index.md                         # home page: what A8 Time is, where to start
+    getting_started: getting-started/       # sign in, first time entry, finding your way around
+    features: features/                     # one page per screen (feature discovery)
+    flows: flows/                           # step-by-step guides for common tasks (/docs:flow)
+    roles: roles/                           # what each role can see and do
+    troubleshooting: troubleshooting.md
+    faq: faq.md
+    glossary: glossary.md
+
+content:
+  # Sections for each screen page (/docs:generate)
+  sections:
+    - overview          # what the page is for, in one or two sentences, and who uses it
+    - who-can-use-it    # which roles see this page or these controls
+    - features          # what you can do here
+    - key-actions       # main buttons and what each one does
+    - step-by-step      # numbered how-to for the main tasks on this page
+    - data-display      # what the tables, charts and numbers mean
+    - tips              # shortcuts and good habits
+    - troubleshooting   # common problems on this page and how to fix them
+    - related-pages     # where to go next
+
+  # Extra documents beyond one-page-per-screen
+  guides:
+    getting_started:
+      - Signing in and resetting your password
+      - A quick tour of the sidebar
+      - Logging your first hour of work
+      - Switching between organizations
+      - Updating your profile, password and two-factor sign-in
+    roles:
+      overview: >-
+        A table of what Owners, Admins, Managers and Employees can see and do, page by page,
+        built from the role permissions in the code (app/Service/PermissionStore.php and the
+        role definitions) and checked in the browser with each role's account. Placeholder
+        members are people without a login; explain them in plain terms.
+      per_role_pages: true      # roles/owner.md, roles/admin.md, roles/manager.md, roles/employee.md
+    common_workflows:
+      employee:
+        - Start and stop the timer for a project and task
+        - Add or fix a time entry you forgot to track
+        - Fill in and submit your weekly timesheet
+        - Connect Google Calendar and turn meetings into time entries
+        - Use time suggestions (pinned, scheduled, recent and calendar items)
+        - Pin the projects you use most
+        - Check your own utilization
+      manager:
+        - Review and approve or send back timesheets
+        - Plan people's work on the Resourcing page
+        - Compare planned hours with actual hours (Plan vs Actual)
+        - Read the utilization and department utilization reports
+      admin_owner:
+        - Add a client and create a project with tasks
+        - Invite a new team member and choose their role
+        - Set billable rates and utilization targets
+        - Create, save and share a report with a client
+        - Export time entries
+        - Import data from another time tracker
+        - Organization settings
+    troubleshooting:
+      - I can't sign in or didn't get the password reset email
+      - My timer is still running from yesterday
+      - A project or task is missing from the list
+      - I can't edit a time entry (week already approved or submitted)
+      - My Google Calendar events aren't showing up
+      - My hours look wrong in a report (time zone, filters, date range)
+      - I can't see a page someone else can (role differences)
+    faq: true
+    glossary:
+      - Organization
+      - Client
+      - Project
+      - Task
+      - Time entry
+      - Billable / non-billable
+      - Internal work
+      - Timesheet
+      - Approval
+      - Utilization and utilization target
+      - Capacity
+      - Allocation / resourcing (firm and tentative)
+      - Plan vs actual
+      - Tag
+      - Placeholder member
+
+  screenshots:
+    enabled: true
+    position: top              # one full screenshot at the top of each page
+    inline_steps: true         # plus a screenshot next to the key steps of each guide
+    highlight_targets: true    # outline the button or field the step is about
+    format: png
+    directory: images
+    viewport: { width: 1440, height: 900 }
+    # Use only the demo organization's sample data. Before saving, check that no real client
+    # names, people, email addresses, rates or amounts are visible; crop or blur if they are.
+    privacy_check: true
+
+  exclude:
+    - runtime_data      # don't quote counts like "8 items" or today's totals
+    - internal_ids      # no UUIDs or database IDs
+    - dev_tools         # skip developer or debug elements
+    - real_customer_data
+
+skip_pages:
+  - "/login"
+  - "/logout"
+  - "/register"
+  - "/forgot-password"
+  - "/reset-password/*"
+  - "/two-factor-challenge"
+  - "/api/*"
+  - "/oauth/*"
+  - "/admin"
+  - "/admin/*"         # Filament super-admin back office, not for everyday users
+  - "/privacy-policy"
+  - "/terms-of-service"
+
+# Every screen to document, with the roles that can reach it (checked again in the browser).
+pages:
+  - { path: /dashboard,                 name: Dashboard,               roles: [owner, admin, manager, employee] }
+  - { path: /time,                      name: Time,                    roles: [owner, admin, manager, employee] }
+  - { path: /calendar,                  name: Calendar,                roles: [owner, admin, manager, employee] }
+  - { path: /timesheet,                 name: Timesheet,               roles: [owner, admin, manager, employee] }
+  - { path: /approvals,                 name: Approvals,               roles: [owner, admin, manager] }
+  - { path: /reporting,                 name: Reporting overview,      roles: [owner, admin, manager, employee] }
+  - { path: /reporting/detailed,        name: Detailed report,         roles: [owner, admin, manager, employee] }
+  - { path: /reporting/shared,          name: Shared reports,          roles: [owner, admin, manager] }
+  - { path: /reporting/utilization,     name: Utilization,             roles: [owner, admin, manager, employee] }
+  - { path: /reporting/departments,     name: Department utilization,  roles: [owner, admin, manager] }
+  - { path: /reporting/plan-vs-actual,  name: Plan vs Actual,          roles: [owner, admin, manager] }
+  - { path: /resourcing,                name: Resourcing,              roles: [owner, admin, manager] }
+  - { path: /projects,                  name: Projects,                roles: [owner, admin, manager, employee] }
+  - { path: "/projects/{project}",      name: Project details,         roles: [owner, admin, manager, employee] }
+  - { path: /clients,                   name: Clients,                 roles: [owner, admin, manager] }
+  - { path: /members,                   name: Members,                 roles: [owner, admin, manager] }
+  - { path: /tags,                      name: Tags,                    roles: [owner, admin, manager, employee] }
+  - { path: /import,                    name: Import / Export,         roles: [owner, admin] }
+  - { path: "/organizations/{organizationId}", name: Organization settings, roles: [owner, admin] }
+  - { path: /user/profile,              name: Your profile,            roles: [owner, admin, manager, employee] }
+  - { path: /shared-report,             name: Viewing a shared report (client view), roles: [public] }
+# The roles column is a starting point from the sidebar rules in resources/js/Layouts/AppLayout.vue;
+# /docs:discover and the role accounts confirm it before anything is published.
+
+context: |
+  - The product name in the guide is "A8 Time". The browser tab says "A8 Time - Solidtime";
+    don't explain solidtime unless a user would see it.
+  - ADVOC8 is the agency; &drop is its merch, logistics and gifting division. Both use A8 Time.
+  - Browser work runs against production (https://time.teamadvoc8.com), approved by Ben while
+    nobody is using it. Work inside a dedicated demo organization with sample clients, projects,
+    tasks, time entries and allocations, so screenshots never show real data.
+  - Real email goes out from production. Invitations and password resets send real messages:
+    use mailboxes Ben has approved for the docs accounts. Scheduled digests and timesheet
+    reminders are switched off; leave them off.
+  - Do not connect a real Google account for screenshots of the Calendar integration unless Ben
+    provides a test account. Otherwise describe the connect flow from the code and existing
+    notes in docs/google-calendar.md, and show the "not connected" toolbar.
+  - A8-specific features (not in upstream solidtime) need extra care: Calendar with Google
+    Calendar, time suggestions (docs/time-suggestions.md), Timesheet and Approvals, Utilization
+    and utilization targets, Department utilization, Plan vs Actual, Resourcing. Use the notes in
+    docs/ and docs/resourcing/ for background, but write for end users, not developers.
+  - Billing and Invoices are optional solidtime extensions. If either shows up in the sidebar,
+    ask Ben before documenting it.
+
+patterns:
+  routes_file: routes/web.php
+  components_dir: resources/js/Components
+  pages_dir: resources/js/Pages
+  layout_file: resources/js/Layouts/AppLayout.vue
+  controllers_dir: app/Http/Controllers
+  permissions: app/Service/PermissionStore.php
+  roles_enum: app/Enums/Role.php

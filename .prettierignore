@@ -25,3 +25,5 @@ playwright-report/
 # Ignore OS files
 .DS_Store
 Thumbs.db 
+# Vendored aidocs-cli workflows (managed by `aidocs init`)
+.claude/
