@@ -4,6 +4,7 @@ import {
     groupTimesheetDays,
     isTimesheetDayLocked,
     mondayOf,
+    timesheetApprovalsQueryParams,
 } from '@/utils/timesheet/useTimesheetApproval';
 
 function day(overrides: Partial<TimesheetDay>): TimesheetDay {
@@ -57,5 +58,37 @@ describe('groupTimesheetDays', () => {
         expect(groups[1]!.days.map((d) => d.id)).toEqual(['c', 'b']);
         expect(groups[1]!.trackedSeconds).toBe(5400);
         expect(groups[1]!.weekEnd).toBe('2026-12-20');
+    });
+});
+
+describe('timesheetApprovalsQueryParams', () => {
+    const today = new Date('2026-12-14T12:00:00Z');
+
+    it('lists every pending day', () => {
+        expect(timesheetApprovalsQueryParams('submitted', 56, '2026-01-01', today)).toEqual({
+            status: 'submitted',
+        });
+    });
+
+    it('lists approved days of the last 8 weeks by default', () => {
+        expect(timesheetApprovalsQueryParams('approved', 56, null, today)).toEqual({
+            status: 'approved',
+            start: '2026-10-19',
+        });
+    });
+
+    it('reaches back to an older requested day', () => {
+        expect(timesheetApprovalsQueryParams('approved', 56, '2026-08-31', today).start).toBe(
+            '2026-08-31'
+        );
+    });
+
+    it('never narrows the default range, and ignores a malformed date', () => {
+        expect(timesheetApprovalsQueryParams('approved', 56, '2026-12-01', today).start).toBe(
+            '2026-10-19'
+        );
+        expect(timesheetApprovalsQueryParams('returned', 56, 'yesterday', today).start).toBe(
+            '2026-10-19'
+        );
     });
 });

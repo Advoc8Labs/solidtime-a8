@@ -263,8 +263,29 @@ class TimesheetEndpointTest extends ApiEndpointTestAbstract
         $this->assertSame(TimesheetDayStatus::Approved, $approved->refresh()->status);
         Notification::assertSentTo($data->owner, TimesheetReopenRequestedNotification::class, function (TimesheetReopenRequestedNotification $notification) use ($data): bool {
             return $notification->dates === ['2026-12-14']
+                && $notification->path() === '/approvals?tab=approved&from=2026-12-14'
                 && $notification->message === 'Forgot the client call'
                 && $notification->via($data->owner) === ['database', 'mail'];
+        });
+    }
+
+    public function test_request_reopen_links_to_the_earliest_of_older_approved_days(): void
+    {
+        // Arrange: days older than the eight weeks the Approved tab lists by default
+        $data = $this->employeeWithApprover();
+        TimesheetDay::factory()->forMember($data->member)->onDate('2026-09-02')->approved($data->ownerMember)->create();
+        TimesheetDay::factory()->forMember($data->member)->onDate('2026-08-31')->approved($data->ownerMember)->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.timesheet.request-reopen', [$data->organization->getKey()]), [
+            'dates' => ['2026-09-02', '2026-08-31'],
+        ]);
+
+        // Assert
+        $response->assertOk();
+        Notification::assertSentTo($data->owner, TimesheetReopenRequestedNotification::class, function (TimesheetReopenRequestedNotification $notification): bool {
+            return $notification->path() === '/approvals?tab=approved&from=2026-08-31';
         });
     }
 

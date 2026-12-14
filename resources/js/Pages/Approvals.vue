@@ -6,7 +6,7 @@ import MainContainer from '@/packages/ui/src/MainContainer.vue';
 import PageTitle from '@/Components/Common/PageTitle.vue';
 import LoadingSpinner from '@/packages/ui/src/LoadingSpinner.vue';
 import { TabBar, TabBarItem } from '@/packages/ui/src';
-import { formatHumanReadableDuration } from '@/packages/ui/src/utils/time';
+import { formatHumanReadableDuration, getDayJsInstance } from '@/packages/ui/src/utils/time';
 import ApprovalWeekCard from '@/Components/Approvals/ApprovalWeekCard.vue';
 import ApprovalReturnDialog from '@/Components/Approvals/ApprovalReturnDialog.vue';
 import { useOrganizationQuery } from '@/utils/useOrganizationQuery';
@@ -14,19 +14,23 @@ import { getCurrentOrganizationId } from '@/utils/useUser';
 import type { TimesheetDay, TimesheetDayStatus } from '@/packages/api/src';
 import {
     groupTimesheetDays,
+    timesheetApprovalsQueryParams,
     useTimesheetApprovalsQuery,
     useTimesheetReview,
     useTimesheetSummaryQuery,
 } from '@/utils/timesheet/useTimesheetApproval';
 
-// Links such as the "asks you to reopen" notification open a tab with ?tab=approved
+// Links such as the "asks you to reopen" notification open a tab with ?tab=approved, and with
+// &from=YYYY-MM-DD when the requested days are older than the weeks the tab lists by default
+const urlParams = new URLSearchParams(window.location.search);
 function initialTab(): TimesheetDayStatus {
-    const tab = new URLSearchParams(window.location.search).get('tab');
+    const tab = urlParams.get('tab');
     return tab === 'approved' || tab === 'returned' ? tab : 'submitted';
 }
 
 const activeTab = ref<TimesheetDayStatus>(initialTab());
-const { data: days, isLoading } = useTimesheetApprovalsQuery(activeTab);
+const since = ref<string | null>(urlParams.get('from'));
+const { data: days, isLoading } = useTimesheetApprovalsQuery(activeTab, since);
 const { data: summary } = useTimesheetSummaryQuery();
 const groups = computed(() => groupTimesheetDays(days.value ?? []));
 
@@ -85,14 +89,22 @@ function confirmReturn(comment: string | null) {
     }
 }
 
-const emptyText = computed(
-    () =>
-        ({
-            submitted: 'Nothing is waiting for your approval.',
-            approved: 'No days were approved in the last 8 weeks.',
-            returned: 'No days were returned in the last 8 weeks.',
-        })[activeTab.value]
-);
+// Set when `from` reaches back further than the default 8 weeks
+const extendedSince = computed(() => {
+    if (activeTab.value === 'submitted') return null;
+    const withSince = timesheetApprovalsQueryParams(activeTab.value, 56, since.value).start;
+    const withoutSince = timesheetApprovalsQueryParams(activeTab.value, 56, null).start;
+    return withSince !== withoutSince ? (withSince ?? null) : null;
+});
+const dayjs = getDayJsInstance();
+
+const emptyText = computed(() => {
+    if (activeTab.value === 'submitted') return 'Nothing is waiting for your approval.';
+    const verb = activeTab.value === 'approved' ? 'approved' : 'returned';
+    return extendedSince.value
+        ? `No days were ${verb} since ${dayjs(extendedSince.value).format('D MMM YYYY')}.`
+        : `No days were ${verb} in the last 8 weeks.`;
+});
 </script>
 
 <template>
@@ -117,6 +129,18 @@ const emptyText = computed(
             </p>
         </MainContainer>
         <MainContainer class="py-5">
+            <p
+                v-if="extendedSince"
+                data-testid="approvals_since"
+                class="mb-4 text-xs text-text-tertiary">
+                Showing days since {{ dayjs(extendedSince).format('D MMM YYYY') }}.
+                <button
+                    type="button"
+                    class="underline hover:text-text-primary"
+                    @click="since = null">
+                    Show the last 8 weeks
+                </button>
+            </p>
             <div v-if="isLoading" class="flex justify-center py-12">
                 <LoadingSpinner />
             </div>

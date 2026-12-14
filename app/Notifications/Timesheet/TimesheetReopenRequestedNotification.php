@@ -43,9 +43,15 @@ class TimesheetReopenRequestedNotification extends TimesheetNotification
         return $dates;
     }
 
+    /**
+     * The Approved tab lists only recent weeks by default; `from` makes it reach back to the
+     * earliest requested day, so the approver can find and reopen it.
+     */
     public function path(): string
     {
-        return '/approvals?tab=approved';
+        $from = $this->dates === [] ? null : min($this->dates);
+
+        return '/approvals?tab=approved'.($from !== null ? '&from='.$from : '');
     }
 
     public function sendsMail(): bool

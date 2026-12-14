@@ -138,23 +138,41 @@ export function useTimesheetSubmission() {
 }
 
 /**
- * Days the current member can review. Pending days are all returned; approved and returned
- * days only for the last `historyDays` days.
+ * Filters for the approvals list. Pending days are all returned; approved and returned days only
+ * for the last `historyDays` days, or from `since` (YYYY-MM-DD) when that is earlier, e.g. when a
+ * reopen request is about an older day.
+ */
+export function timesheetApprovalsQueryParams(
+    status: TimesheetDayStatus,
+    historyDays: number,
+    since: string | null,
+    today: Date = new Date()
+): { status: TimesheetDayStatus; start?: string } {
+    if (status === 'submitted') {
+        return { status };
+    }
+    const start = new Date(today);
+    start.setDate(start.getDate() - historyDays);
+    const defaultStart = start.toISOString().slice(0, 10);
+    const validSince = since !== null && /^\d{4}-\d{2}-\d{2}$/.test(since) ? since : null;
+    return {
+        status,
+        start: validSince !== null && validSince < defaultStart ? validSince : defaultStart,
+    };
+}
+
+/**
+ * Days the current member can review, see timesheetApprovalsQueryParams for the date range.
  */
 export function useTimesheetApprovalsQuery(
     status: MaybeRefOrGetter<TimesheetDayStatus>,
+    since: MaybeRefOrGetter<string | null> = null,
     historyDays = 56
 ) {
     const organizationId = computed(() => getCurrentOrganizationId());
-    const queries = computed(() => {
-        const value = toValue(status);
-        if (value === 'submitted') {
-            return { status: value };
-        }
-        const start = new Date();
-        start.setDate(start.getDate() - historyDays);
-        return { status: value, start: start.toISOString().slice(0, 10) };
-    });
+    const queries = computed(() =>
+        timesheetApprovalsQueryParams(toValue(status), historyDays, toValue(since))
+    );
     return useQuery({
         queryKey: computed(() => [TIMESHEET_APPROVALS_KEY, organizationId.value, queries.value]),
         queryFn: () =>
