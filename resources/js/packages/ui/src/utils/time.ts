@@ -142,6 +142,19 @@ export function formatReportingDuration(
     return formatHumanReadableDuration(duration, effectiveFormat, numberFormat);
 }
 
+/**
+ * A8: drop the seconds of both ends of an edited range (UTC strings in, UTC strings out).
+ * The time pickers only show and set minutes, so an end edited to 12:00 against a timer start of
+ * 10:00:32 used to save 1:59:28, which displays as 1h 59min while day totals round to 2h 00min.
+ */
+export function alignRangeToMinutes(
+    start: string,
+    end: string | null
+): { start: string; end: string | null } {
+    const floor = (value: string) => dayjs.utc(value).startOf('minute').utc().format();
+    return { start: floor(start), end: end === null ? null : floor(end) };
+}
+
 export function formatDuration(duration: number): string {
     const dayJsDuration = dayjs.duration(duration, 's');
     const hours = Math.floor(dayJsDuration.asHours());

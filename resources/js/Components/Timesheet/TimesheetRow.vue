@@ -7,6 +7,7 @@ import TimesheetCell from './TimesheetCell.vue';
 import TimeTrackerProjectTaskDropdown from '@/packages/ui/src/TimeTracker/TimeTrackerProjectTaskDropdown.vue';
 import TimeEntryRowTagDropdown from '@/packages/ui/src/TimeEntry/TimeEntryRowTagDropdown.vue';
 import BillableToggleButton from '@/packages/ui/src/Input/BillableToggleButton.vue';
+import { billableNotCountedReason } from '@/packages/ui/src/utils/billableNotCountedReason';
 import type {
     CreateClientBody,
     CreateProjectBody,
@@ -66,6 +67,13 @@ const selectedTask = computed({
 });
 
 const rowTotalFormatted = computed(() => props.formatDuration(props.row.totalSeconds));
+const billableNotCounted = computed(() =>
+    billableNotCountedReason(
+        { project_id: props.row.projectId, task_id: props.row.taskId },
+        props.projects,
+        props.tasks
+    )
+);
 
 // A break row can survive after breaks are disabled (its entries are
 // grandfathered). Those cells become read-only — creating/editing break time is
@@ -118,6 +126,7 @@ function hasRunningEntry(dayIndex: number): boolean {
                 <BillableToggleButton
                     v-if="row.type !== 'break'"
                     :model-value="row.billable"
+                    :not-counted-reason="billableNotCounted"
                     size="small"
                     faded
                     @changed="emit('billableChange', $event)" />

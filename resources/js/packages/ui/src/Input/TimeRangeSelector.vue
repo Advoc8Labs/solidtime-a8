@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue';
 import DatePicker from '@/packages/ui/src/Input/DatePicker.vue';
-import { getDayJsInstance, getLocalizedDayJs } from '@/packages/ui/src/utils/time';
+import {
+    alignRangeToMinutes,
+    getDayJsInstance,
+    getLocalizedDayJs,
+} from '@/packages/ui/src/utils/time';
 import dayjs from 'dayjs';
 import TimePickerSimple from '@/packages/ui/src/Input/TimePickerSimple.vue';
 import { Button } from '@/packages/ui/src/Buttons';
@@ -30,11 +34,9 @@ function updateTimeEntry() {
     const tempEndUtc = tempEnd.value ? getDayJsInstance()(tempEnd.value).utc().format() : null;
 
     if (tempStartUtc !== props.start || tempEndUtc !== props.end) {
-        emit(
-            'changed',
-            getDayJsInstance()(tempStart.value).utc().format(),
-            tempEnd.value ? getDayJsInstance()(tempEnd.value).utc().format() : null
-        );
+        // A8: an edit lands both ends on the minute, so rows and totals add up
+        const aligned = alignRangeToMinutes(tempStartUtc, tempEndUtc);
+        emit('changed', aligned.start, aligned.end);
     }
 }
 

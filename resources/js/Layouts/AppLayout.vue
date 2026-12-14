@@ -24,7 +24,7 @@ import { CalendarRange, PanelLeft } from '@lucide/vue';
 import NavigationSidebarItem from '@/Components/NavigationSidebarItem.vue';
 import UserSettingsIcon from '@/Components/UserSettingsIcon.vue';
 import MainContainer from '@/packages/ui/src/MainContainer.vue';
-import { computed, nextTick, onMounted, provide, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, provide, ref } from 'vue';
 import NotificationContainer from '@/Components/NotificationContainer.vue';
 import { initializeStores } from '@/utils/init';
 import { useCurrentTimeEntryStore } from '@/utils/useCurrentTimeEntry';
@@ -144,6 +144,35 @@ onMounted(async () => {
             }
         }, 100);
     };
+    // A8: a timer started or stopped in another tab or device shows up here without a reload.
+    // Focus alone misses tab switches, so also sync when the tab becomes visible and once a minute.
+    document.addEventListener('visibilitychange', syncRunningTimer);
+    timerSyncInterval = setInterval(syncRunningTimer, TIMER_SYNC_INTERVAL_MS);
+});
+
+const TIMER_SYNC_INTERVAL_MS = 60_000;
+let timerSyncInterval: ReturnType<typeof setInterval> | null = null;
+
+function syncRunningTimer() {
+    if (document.visibilityState !== 'visible' || isUnloading.value) {
+        return;
+    }
+    if (!page.props.auth.user.current_team_id) {
+        return;
+    }
+    useCurrentTimeEntryStore()
+        .fetchCurrentTimeEntry({ onlyIfChanged: true })
+        .catch(() => {
+            // Background sync: the next tick or focus tries again
+        });
+}
+
+onUnmounted(() => {
+    document.removeEventListener('visibilitychange', syncRunningTimer);
+    if (timerSyncInterval !== null) {
+        clearInterval(timerSyncInterval);
+        timerSyncInterval = null;
+    }
 });
 const page = usePage<{
     has_services_extension?: boolean;

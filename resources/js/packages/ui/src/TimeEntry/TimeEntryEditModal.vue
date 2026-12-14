@@ -7,7 +7,7 @@ import PrimaryButton from '@/packages/ui/src/Buttons/PrimaryButton.vue';
 import TimeTrackerProjectTaskDropdown from '@/packages/ui/src/TimeTracker/TimeTrackerProjectTaskDropdown.vue';
 import { Field, FieldLabel } from '../field';
 import { TagIcon } from '@heroicons/vue/20/solid';
-import { getLocalizedDayJs } from '@/packages/ui/src/utils/time';
+import { alignRangeToMinutes, getLocalizedDayJs } from '@/packages/ui/src/utils/time';
 import type {
     CreateClientBody,
     CreateProjectBody,
@@ -19,6 +19,7 @@ import TagDropdown from '@/packages/ui/src/Tag/TagDropdown.vue';
 import BillableIcon from '@/packages/ui/src/Icons/BillableIcon.vue';
 import { useBillableRatesLock } from '@/packages/ui/src/utils/useBillableRatesLock';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '..';
+import { billableNotCountedReason } from '@/packages/ui/src/utils/billableNotCountedReason';
 import { Button } from '@/packages/ui/src/Buttons';
 import DatePicker from '@/packages/ui/src/Input/DatePicker.vue';
 import DurationHumanInput from '@/packages/ui/src/Input/DurationHumanInput.vue';
@@ -117,6 +118,19 @@ async function submit() {
     if (editableTimeEntry.value) {
         saving.value = true;
         try {
+            // A8: when the times were edited, land both ends on the minute (rows and totals add up)
+            if (
+                props.timeEntry &&
+                (editableTimeEntry.value.start !== props.timeEntry.start ||
+                    editableTimeEntry.value.end !== props.timeEntry.end)
+            ) {
+                const aligned = alignRangeToMinutes(
+                    editableTimeEntry.value.start,
+                    editableTimeEntry.value.end
+                );
+                editableTimeEntry.value.start = aligned.start;
+                editableTimeEntry.value.end = aligned.end;
+            }
             await props.updateTimeEntry(editableTimeEntry.value);
             show.value = false;
         } finally {
@@ -140,6 +154,13 @@ async function deleteEntry() {
 // Organizations with locked billable rates can not make a non-billable time entry billable
 const billableOptionLocked = computed(
     () => billableRatesLocked.value && !props.timeEntry?.billable
+);
+
+// A8: no project or an internal project/task: billable time won't count on Utilization (U-D2)
+const billableNotCounted = computed(() =>
+    editableTimeEntry.value
+        ? billableNotCountedReason(editableTimeEntry.value, props.projects, props.tasks)
+        : null
 );
 
 const billableProxy = computed({
@@ -266,6 +287,11 @@ const typeProxy = computed({
                                     >Billable</SelectItem
                                 >
                                 <SelectItem value="false">Non Billable</SelectItem>
+                                <p
+                                    v-if="billableNotCounted"
+                                    class="px-2 py-1.5 text-xs text-text-secondary max-w-64">
+                                    {{ billableNotCounted }}
+                                </p>
                             </SelectContent>
                         </Select>
                     </div>

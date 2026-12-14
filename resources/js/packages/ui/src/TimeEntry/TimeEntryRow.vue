@@ -18,6 +18,7 @@ import TimeEntryRowDurationInput from '@/packages/ui/src/TimeEntry/TimeEntryRowD
 import TimeEntryMoreOptionsDropdown from '@/packages/ui/src/TimeEntry/TimeEntryMoreOptionsDropdown.vue';
 import { TimeEntryEditModal } from '@/packages/ui/src';
 import BillableToggleButton from '@/packages/ui/src/Input/BillableToggleButton.vue';
+import { billableNotCountedReason } from '@/packages/ui/src/utils/billableNotCountedReason';
 import { getLocalizedDayJs } from '@/packages/ui/src/utils/time';
 import { useBreaksEnabled } from '@/packages/ui/src/utils/useBreaksEnabled';
 import { computed, ref } from 'vue';
@@ -71,6 +72,9 @@ const showEditModal = ref(false);
 const breaksEnabled = useBreaksEnabled();
 
 const isBreak = computed(() => props.timeEntry.type === 'break');
+const billableNotCounted = computed(() =>
+    billableNotCountedReason(props.timeEntry, props.projects, props.tasks)
+);
 
 // Continue/Duplicate create a new entry of the same type, which the server
 // rejects for breaks when breaks are disabled for the organization
@@ -197,6 +201,7 @@ async function handleDeleteTimeEntry() {
                             <BillableToggleButton
                                 v-if="!isBreak"
                                 :model-value="timeEntry.billable"
+                                :not-counted-reason="billableNotCounted"
                                 size="small"
                                 faded
                                 @changed="updateTimeEntryBillable"></BillableToggleButton>
@@ -277,6 +282,7 @@ async function handleDeleteTimeEntry() {
                                     <BillableToggleButton
                                         v-if="!isBreak"
                                         :model-value="timeEntry.billable"
+                                        :not-counted-reason="billableNotCounted"
                                         size="small"
                                         @changed="updateTimeEntryBillable"></BillableToggleButton>
                                     <TimeTrackerStartStop

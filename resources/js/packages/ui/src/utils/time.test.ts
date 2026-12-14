@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+    alignRangeToMinutes,
     formatHumanReadableDuration,
     formatMonth,
     formatReportingDuration,
@@ -69,5 +70,21 @@ describe('formatWeekRange', () => {
 describe('formatMonth', () => {
     test('renders the name of the month that the key covers', () => {
         expect(formatMonth('2001-02')).toBe('February 2001');
+    });
+});
+
+describe('alignRangeToMinutes', () => {
+    test('drops the seconds of both ends, so an edited 10:00-12:00 is exactly 2h', () => {
+        expect(alignRangeToMinutes('2026-12-14T10:00:32Z', '2026-12-14T12:00:00Z')).toEqual({
+            start: '2026-12-14T10:00:00Z',
+            end: '2026-12-14T12:00:00Z',
+        });
+    });
+
+    test('keeps a running entry running', () => {
+        expect(alignRangeToMinutes('2026-12-14T10:00:32Z', null)).toEqual({
+            start: '2026-12-14T10:00:00Z',
+            end: null,
+        });
     });
 });
