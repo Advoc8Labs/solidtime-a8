@@ -60,12 +60,32 @@ auth:
   method: file
   env_user: "DOCS_AUTH_USER"
   env_pass: "DOCS_AUTH_PASS"
-  # Separate logins so each guide shows what that role really sees. Status: TO CONFIRM.
+  # Separate logins so each guide shows what that role really sees. The emails and the
+  # password are only in docs/user-guide/.auth (block "roles"), never in this file.
+  # The default login (top of .auth) is the Admin test user.
   role_accounts:
-    owner: "docs account with the Owner role in the demo organization"
-    admin: "docs account with the Admin role in the demo organization"
-    manager: "docs account with the Manager role in the demo organization"
-    employee: "docs account with the Employee role in the demo organization"
+    admin: "Ben Admin Test (Admin in the ADVOC8 organization)"
+    manager: "Ben Manager Test (Manager in the ADVOC8 organization)"
+    employee: "Ben Employee Test (Employee in the ADVOC8 organization)"
+    owner: "none: describe owner-only actions from the code (Owner is Ben's own account)"
+
+# Browser session rules (Playwright MCP)
+browser:
+  viewport: { width: 1440, height: 900 }
+  user_timezone: "America/New_York"   # the test users' profile timezone
+  after_sign_in:
+    - >-
+      A "Timezone mismatch detected" dialog appears when the browser's timezone (UTC in cloud
+      sessions) differs from the profile's. Click Cancel; that hides it for the rest of the
+      browser session. Never click "Update timezone": it changes the user's profile.
+    - >-
+      A "New Feature" card may sit at the bottom of the sidebar. Close it with its x before
+      screenshots. Never click "Enable now": it changes the organization's settings.
+  never:
+    - change organization settings, roles, rates or other members
+    - invite, remove or email anyone
+    - connect a Google account
+    - edit or delete time entries, projects or clients that the docs session did not create
 
 output:
   filename_style: kebab-case
@@ -164,7 +184,7 @@ content:
     format: png
     directory: images
     viewport: { width: 1440, height: 900 }
-    # Use only the demo organization's sample data. Before saving, check that no real client
+    # Sample data only (see context). Before saving, check that no real client
     # names, people, email addresses, rates or amounts are visible; crop or blur if they are.
     privacy_check: true
 
@@ -219,8 +239,13 @@ context: |
     don't explain solidtime unless a user would see it.
   - ADVOC8 is the agency; &drop is its merch, logistics and gifting division. Both use A8 Time.
   - Browser work runs against production (https://time.teamadvoc8.com), approved by Ben while
-    nobody is using it. Work inside a dedicated demo organization with sample clients, projects,
-    tasks, time entries and allocations, so screenshots never show real data.
+    nobody is using it.
+  - THIS REPOSITORY IS PUBLIC. The test users are members of the real ADVOC8 organization,
+    which holds real client names, real colleagues and their email addresses. No screenshot or
+    text in docs/user-guide may show any of them. Before saving a screenshot, check it; if
+    anything real is visible, don't save it. How the guide gets clean sample data (a separate
+    demo organization, or masking names in the page before capture) is DECISION PENDING with Ben:
+    don't generate pages until this line is replaced with the decision.
   - Real email goes out from production. Invitations and password resets send real messages:
     use mailboxes Ben has approved for the docs accounts. Scheduled digests and timesheet
     reminders are switched off; leave them off.
