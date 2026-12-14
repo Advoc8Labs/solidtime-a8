@@ -12,6 +12,7 @@ import { formatCents } from '@/packages/ui/src/utils/money';
 import { getOrganizationCurrencyString } from '@/utils/money';
 import { type GroupingOption, useReportingStore } from '@/utils/useReporting';
 import { getCurrentMembershipId, getCurrentOrganizationId, getCurrentRole } from '@/utils/useUser';
+import { canViewAllTimeEntries } from '@/utils/permissions';
 import {
     api,
     type AggregatedTimeEntries,
@@ -63,7 +64,8 @@ const queryParams = computed<AggregatedTimeEntriesQueryParams>(() => {
         end: weekEndUtc.value,
         group: group.value,
         sub_group: subGroup.value,
-        member_id: getCurrentRole() === 'employee' ? getCurrentMembershipId() : undefined,
+        // A8: by permission, so custom roles without time-entries:view:all aren't refused (403)
+        member_id: canViewAllTimeEntries() ? undefined : getCurrentMembershipId(),
         // Breaks are excluded from all dashboard stats (see DashboardService workTime())
         type: 'work',
     };

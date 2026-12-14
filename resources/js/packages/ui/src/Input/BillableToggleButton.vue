@@ -26,10 +26,17 @@ const props = withDefaults(
     defineProps<{
         size?: 'small' | 'base';
         faded?: boolean;
+        /**
+         * A8: why this entry's billable time won't count on Utilization (no project, internal project
+         * or task). The button is greyed out and the tooltip explains; the flag can still be changed,
+         * because Reporting and invoices still use it.
+         */
+        notCountedReason?: string | null;
     }>(),
     {
         size: 'base',
         faded: false,
+        notCountedReason: null,
     }
 );
 
@@ -39,6 +46,10 @@ const tooltipLabel = computed(() => {
     }
     return active.value ? 'Billable' : 'Non Billable';
 });
+
+const tooltipText = computed(() =>
+    props.notCountedReason ? `${tooltipLabel.value}. ${props.notCountedReason}` : tooltipLabel.value
+);
 
 const iconColorClasses = computed(() => {
     if (active.value) {
@@ -65,6 +76,7 @@ const iconSizeWrapperClasses = props.size === 'small' ? 'w-6 sm:w-8 h-6 sm:h-8' 
             <TooltipTrigger as-child>
                 <button
                     :aria-label="tooltipLabel"
+                    :aria-description="notCountedReason ?? undefined"
                     :class="
                         twMerge(
                             iconColorClasses,
@@ -72,15 +84,16 @@ const iconSizeWrapperClasses = props.size === 'small' ? 'w-6 sm:w-8 h-6 sm:h-8' 
                             'flex-shrink-0 ring-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring transition focus:bg-card-background-separator hover:bg-card-background-separator rounded-full flex items-center justify-center',
                             faded
                                 ? 'opacity-50 group-hover:opacity-100 focus-visible:opacity-100'
-                                : ''
+                                : '',
+                            notCountedReason ? 'opacity-40 group-hover:opacity-40' : ''
                         )
                     "
                     @click="toggleBillable">
                     <BillableIcon :class="iconSizeClasses"></BillableIcon>
                 </button>
             </TooltipTrigger>
-            <TooltipContent>
-                {{ tooltipLabel }}
+            <TooltipContent :class="notCountedReason ? 'max-w-64' : undefined">
+                {{ tooltipText }}
             </TooltipContent>
         </Tooltip>
     </TooltipProvider>

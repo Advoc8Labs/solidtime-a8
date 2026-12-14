@@ -18,6 +18,7 @@ import TagDropdown from '@/packages/ui/src/Tag/TagDropdown.vue';
 import BillableIcon from '@/packages/ui/src/Icons/BillableIcon.vue';
 import { useBillableRatesLock } from '@/packages/ui/src/utils/useBillableRatesLock';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '..';
+import { billableNotCountedReason } from '@/packages/ui/src/utils/billableNotCountedReason';
 import { Button } from '@/packages/ui/src/Buttons';
 import TimeRangeFields from '@/packages/ui/src/TimeEntry/TimeRangeFields.vue';
 import TextareaInput from '@/packages/ui/src/Input/TextareaInput.vue';
@@ -174,6 +175,11 @@ async function submit() {
     }
 }
 
+// A8: no project or an internal project/task: billable time won't count on Utilization (U-D2)
+const billableNotCounted = computed(() =>
+    billableNotCountedReason(timeEntry.value, props.projects, props.tasks)
+);
+
 const billableProxy = computed({
     get: () => (timeEntry.value.billable ? 'true' : 'false'),
     set: (value: string) => {
@@ -257,6 +263,11 @@ const billableProxy = computed({
                                 >Billable</SelectItem
                             >
                             <SelectItem value="false">Non Billable</SelectItem>
+                            <p
+                                v-if="billableNotCounted"
+                                class="px-2 py-1.5 text-xs text-text-secondary max-w-64">
+                                {{ billableNotCounted }}
+                            </p>
                         </SelectContent>
                     </Select>
                 </div>

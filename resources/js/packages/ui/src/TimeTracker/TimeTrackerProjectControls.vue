@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import TimeTrackerProjectTaskDropdown from '@/packages/ui/src/TimeTracker/TimeTrackerProjectTaskDropdown.vue';
 import TimeTrackerTagDropdown from '@/packages/ui/src/TimeTracker/TimeTrackerTagDropdown.vue';
 import BillableToggleButton from '@/packages/ui/src/Input/BillableToggleButton.vue';
+import { billableNotCountedReason } from '@/packages/ui/src/utils/billableNotCountedReason';
 import type {
     Client,
     CreateClientBody,
@@ -29,6 +31,10 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{ updateTimeEntry: [] }>();
+
+const billableNotCounted = computed(() =>
+    billableNotCountedReason(currentTimeEntry.value, props.projects, props.tasks)
+);
 
 function updateProject() {
     // Adopt the project's billable default when a project is picked.
@@ -65,6 +71,7 @@ function updateProject() {
             @changed="emit('updateTimeEntry')"></TimeTrackerTagDropdown>
         <BillableToggleButton
             v-model="currentTimeEntry.billable"
+            :not-counted-reason="billableNotCounted"
             @changed="emit('updateTimeEntry')"></BillableToggleButton>
     </div>
 </template>

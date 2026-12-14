@@ -110,7 +110,8 @@ export function useCommandPalette() {
     const { clients } = useClientsQuery();
     const { tasks } = useTasksQuery();
     const { tags } = useTagsQuery();
-    const { members } = useMembersQuery();
+    // A8: only fetch members for roles that can see them (Employees got a 403 on every page)
+    const { members } = useMembersQuery({ enabled: () => canViewMembers() });
 
     const page = usePage<{
         auth: {
