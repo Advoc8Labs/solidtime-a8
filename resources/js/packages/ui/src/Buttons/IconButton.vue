@@ -8,6 +8,9 @@ import Button from './Button.vue';
 import type { ButtonVariants } from '.';
 import Hint from '../tooltip/Hint.vue';
 
+// Hint renders no root element, so listeners and attributes (@click, data-testid) go on the button itself.
+defineOptions({ inheritAttrs: false });
+
 const props = withDefaults(
     defineProps<{
         label: string;
@@ -42,6 +45,7 @@ const hint = computed(() => {
 <template>
     <Hint :text="hint" :side="props.side" :focusable="props.disabled">
         <Button
+            v-bind="$attrs"
             type="button"
             :variant="props.variant"
             :size="props.size"

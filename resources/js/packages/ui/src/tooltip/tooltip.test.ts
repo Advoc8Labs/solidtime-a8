@@ -24,6 +24,19 @@ describe('IconButton', () => {
         expect(wrapper.get('button').attributes('disabled')).toBeDefined();
         expect(wrapper.find('span[tabindex="0"]').exists()).toBe(true);
     });
+
+    it('passes listeners and attributes through to the button', async () => {
+        let clicks = 0;
+        const wrapper = mount(IconButton, {
+            props: { label: 'Close' },
+            attrs: { 'data-testid': 'close_button', onClick: () => clicks++ },
+            slots: { default: '<svg />' },
+        });
+        const button = wrapper.get('button');
+        expect(button.attributes('data-testid')).toBe('close_button');
+        await button.trigger('click');
+        expect(clicks).toBe(1);
+    });
 });
 
 describe('InfoTip', () => {
