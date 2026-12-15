@@ -168,7 +168,8 @@ export const useCurrentTimeEntryStore = defineStore('currentTimeEntry', () => {
         }
     }
 
-    async function startTimer() {
+    /** A8: `silent` leaves the "Timer started!" toast to the caller, which says more (e.g. what was stopped). */
+    async function startTimer(silent = false) {
         const organization = getCurrentOrganizationId();
         const membership = getCurrentMembershipId();
         if (organization && membership) {
@@ -207,7 +208,9 @@ export const useCurrentTimeEntryStore = defineStore('currentTimeEntry', () => {
                 return;
             }
             if (response?.data) {
-                addNotification('success', 'Timer started!');
+                if (!silent) {
+                    addNotification('success', 'Timer started!');
+                }
                 currentTimeEntry.value = response.data;
             }
         } else {
@@ -259,7 +262,7 @@ export const useCurrentTimeEntryStore = defineStore('currentTimeEntry', () => {
         );
     }
 
-    async function stopTimer(endTime?: string) {
+    async function stopTimer(endTime?: string, silent = false) {
         const user = getCurrentUserId();
         const organization = getCurrentOrganizationId();
         if (organization) {
@@ -279,7 +282,7 @@ export const useCurrentTimeEntryStore = defineStore('currentTimeEntry', () => {
                             },
                         }
                     ),
-                'Timer stopped!'
+                silent ? undefined : 'Timer stopped!'
             );
             $reset();
         } else {
@@ -407,13 +410,13 @@ export const useCurrentTimeEntryStore = defineStore('currentTimeEntry', () => {
         { immediate: true }
     );
 
-    async function setActiveState(newState: boolean) {
+    async function setActiveState(newState: boolean, options: { silent?: boolean } = {}) {
         if (newState) {
             startLiveTimer();
-            await startTimer();
+            await startTimer(options.silent ?? false);
         } else {
             stopLiveTimer();
-            await stopTimer();
+            await stopTimer(undefined, options.silent ?? false);
         }
         queryClient.invalidateQueries({ queryKey: ['timeEntries'] });
     }

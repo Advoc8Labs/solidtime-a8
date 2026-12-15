@@ -175,7 +175,7 @@ test('test that disabling breaks hides every break-creation entry point', async 
     await goToDashboard(page);
     await expect(page.getByTestId('time_entry_description')).toBeEditable();
     await page.getByRole('button', { name: 'Time entry actions' }).click();
-    await expect(page.getByRole('menuitem', { name: 'Switch to simple mode' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Hide project picker' })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: 'Start Break' })).toHaveCount(0);
 });
 
@@ -195,7 +195,7 @@ test.describe('Org-level breaks setting', () => {
         await expect(employeePage.getByTestId('dashboard_view')).toBeVisible();
         await employeePage.getByRole('button', { name: 'Time entry actions' }).click();
         await expect(
-            employeePage.getByRole('menuitem', { name: 'Switch to simple mode' })
+            employeePage.getByRole('menuitem', { name: 'Hide project picker' })
         ).toBeVisible();
         await expect(employeePage.getByRole('menuitem', { name: 'Start Break' })).toBeVisible();
         await employeePage.keyboard.press('Escape');
@@ -208,7 +208,7 @@ test.describe('Org-level breaks setting', () => {
         await expect(employeePage.getByTestId('dashboard_view')).toBeVisible();
         await employeePage.getByRole('button', { name: 'Time entry actions' }).click();
         await expect(
-            employeePage.getByRole('menuitem', { name: 'Switch to simple mode' })
+            employeePage.getByRole('menuitem', { name: 'Hide project picker' })
         ).toBeVisible();
         await expect(employeePage.getByRole('menuitem', { name: 'Start Break' })).toHaveCount(0);
         await employeePage.keyboard.press('Escape');

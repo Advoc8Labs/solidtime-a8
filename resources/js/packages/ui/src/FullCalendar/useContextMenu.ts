@@ -21,6 +21,10 @@ export function useContextMenu(params: {
     onCreateEvent: (start: Dayjs, end: Dayjs) => void;
     onCreateBreak: (start: Dayjs, end: Dayjs) => void;
     emitRefresh: () => void;
+    /** A8: asks before the running timer is discarded; resolves false to keep it. */
+    confirmDiscard?: (entry: TimeEntry) => Promise<boolean>;
+    /** A8: entries of submitted or approved days can't be changed from the menu. */
+    isEntryLocked?: (entry: TimeEntry) => boolean;
 }) {
     const contextMenuTimeEntry = ref<TimeEntry | null>(null);
     const contextMenuCreateTime = ref<{ start: Dayjs; end: Dayjs } | null>(null);
@@ -62,13 +66,19 @@ export function useContextMenu(params: {
         contextMenuCreateTime.value = null;
     }
 
+    function isLocked(entry: TimeEntry): boolean {
+        return params.isEntryLocked?.(entry) ?? false;
+    }
+
     function handleContextEdit() {
         if (!contextMenuTimeEntry.value || contextMenuTimeEntry.value.end === null) return;
+        if (isLocked(contextMenuTimeEntry.value)) return;
         params.onEditEvent(contextMenuTimeEntry.value);
     }
 
     async function handleContextDuplicate() {
         if (!contextMenuTimeEntry.value || contextMenuTimeEntry.value.end === null) return;
+        if (isLocked(contextMenuTimeEntry.value)) return;
         const entry = contextMenuTimeEntry.value;
         await params.createTimeEntry({
             start: entry.start,
@@ -85,12 +95,14 @@ export function useContextMenu(params: {
 
     async function handleContextDelete() {
         if (!contextMenuTimeEntry.value || contextMenuTimeEntry.value.end === null) return;
+        if (isLocked(contextMenuTimeEntry.value)) return;
         await params.deleteTimeEntry(contextMenuTimeEntry.value.id);
         params.emitRefresh();
     }
 
     async function handleContextSplit() {
         if (!contextMenuTimeEntry.value || contextMenuTimeEntry.value.end === null) return;
+        if (isLocked(contextMenuTimeEntry.value)) return;
         const entry = contextMenuTimeEntry.value;
         if (!entry.end) return;
         const start = getDayJsInstance()(entry.start);
@@ -139,7 +151,9 @@ export function useContextMenu(params: {
 
     async function handleContextDiscard() {
         if (!contextMenuTimeEntry.value || contextMenuTimeEntry.value.end !== null) return;
-        await params.deleteTimeEntry(contextMenuTimeEntry.value.id);
+        const entry = contextMenuTimeEntry.value;
+        if (params.confirmDiscard && !(await params.confirmDiscard(entry))) return;
+        await params.deleteTimeEntry(entry.id);
         params.emitRefresh();
     }
 

@@ -1,5 +1,9 @@
 <script setup lang="ts">
+import { inject, type ComputedRef } from 'vue';
 import FullCalendarEventContent from './FullCalendarEventContent.vue';
+import { formatTime } from '../utils/time';
+import { calendarEventLabel } from '../TimeEntry/timeEntryActions';
+import type { Organization } from '@/packages/api/src';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '..';
 import type { DayEvent, ActivityBox, PreviewCalendarEvent, CalendarPreview } from './calendarTypes';
 import type { WindowActivityInPeriod } from './activityTypes';
@@ -47,7 +51,28 @@ const props = defineProps<{
     selectionHeight: number;
     selectionEndTop: number;
     selectionEndHeight: number;
+
+    // A8: set when the day is submitted or approved on the timesheet; its entries can't be moved or resized
+    lockedHint?: string | null;
 }>();
+
+const organization = inject<ComputedRef<Organization | undefined> | undefined>(
+    'organization',
+    undefined
+);
+
+// A8: "Client call, Acme, 9:00–10:30" for screen readers, instead of the description alone
+function eventLabel(dayEvent: DayEvent): string {
+    const entry = dayEvent.event.timeEntry;
+    const timeFormat = organization?.value?.time_format;
+    const range = `${formatTime(entry.start, timeFormat)}–${entry.end ? formatTime(entry.end, timeFormat) : 'now'}`;
+    const label = calendarEventLabel(
+        dayEvent.event.isBreak ? dayEvent.event.title : entry.description,
+        dayEvent.event.isBreak ? 'Break' : dayEvent.event.project?.name,
+        range
+    );
+    return props.lockedHint ? `${label}. ${props.lockedHint}` : label;
+}
 
 function isUncoveredByEvents(abox: ActivityBox): boolean {
     return !props.dayEvents.some((de) => {
@@ -99,13 +124,14 @@ const emit = defineEmits<{
                     left: preview.left,
                     width: preview.width,
                 }"
-                :aria-label="`${preview.event.title} — Google Calendar, not logged. Log time`"
-                :title="`${preview.event.title} — Private · Not logged. Click to log time.`"
+                :aria-label="`${preview.event.title}, Google Calendar. Not logged: click to log time`"
+                :title="`${preview.event.title}. Not logged: click to log time`"
                 @pointerdown.stop
                 @contextmenu.stop.prevent
                 @click.stop="emit('preview-select', preview.event)">
                 <span class="block font-medium truncate">{{ preview.event.title }}</span>
-                <span class="block text-[10px]">Not logged · Google Calendar</span>
+                <!-- A8: same wording as the suggestions panel -->
+                <span class="block text-[10px]">Not logged: click to log time</span>
             </button>
             <div
                 v-for="dayEvent in dayEvents"
@@ -122,17 +148,19 @@ const emit = defineEmits<{
                         'rounded-b-none': dayEvent.isClippedEnd,
                         'fc-event-clipped-start': dayEvent.isClippedStart,
                         'fc-event-clipped-end': dayEvent.isClippedEnd,
+                        'fc-event-locked cursor-default': !!lockedHint,
                     },
                 ]"
                 :data-event-id="dayEvent.event.id"
                 :style="getEventStyle(dayEvent, dayStr)"
                 tabindex="0"
-                :aria-label="dayEvent.event.title"
+                :aria-label="eventLabel(dayEvent)"
+                :aria-disabled="lockedHint ? 'true' : undefined"
                 role="button"
                 @pointerdown="emit('event-pointerdown', $event, dayEvent)"
                 @keydown.enter.prevent="emit('event-keydown-enter', dayEvent)">
                 <div
-                    v-if="!dayEvent.isClippedStart"
+                    v-if="!dayEvent.isClippedStart && !lockedHint"
                     class="fc-event-resizer fc-event-resizer-start absolute z-[99] w-full h-3 left-0 top-[-2px] cursor-row-resize flex items-center justify-center opacity-0 group-hover:opacity-100"
                     @pointerdown.stop.prevent="
                         emit('resizer-pointerdown', $event, dayEvent, 'start')
@@ -148,7 +176,7 @@ const emit = defineEmits<{
                         :duration-seconds="getEventDurationSeconds(dayEvent, dayStr)" />
                 </div>
                 <div
-                    v-if="!dayEvent.event.isRunning && !dayEvent.isClippedEnd"
+                    v-if="!dayEvent.event.isRunning && !dayEvent.isClippedEnd && !lockedHint"
                     class="fc-event-resizer fc-event-resizer-end absolute z-[99] w-full h-3 left-0 bottom-[-2px] cursor-row-resize flex items-center justify-center opacity-0 group-hover:opacity-100"
                     @pointerdown.stop.prevent="
                         emit('resizer-pointerdown', $event, dayEvent, 'end')

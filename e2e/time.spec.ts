@@ -652,7 +652,9 @@ test('test that billable icon shows dollar sign for USD currency on time entry r
     await goToTimeOverview(page);
     await createEmptyTimeEntry(page);
     const timeEntryRow = page.locator('[data-testid="time_entry_row"]').first();
-    const billableButton = timeEntryRow.getByRole('button', { name: 'Non Billable' }).first();
+    const billableButton = timeEntryRow
+        .getByRole('button', { name: 'Billable', exact: true, pressed: false })
+        .first();
     await expect(billableButton).toBeVisible();
     await expect(billableButton.locator('svg')).toHaveAttribute('viewBox', '0 0 8 14');
 });
@@ -665,7 +667,9 @@ test('test that billable icon shows euro sign for EUR currency on time entry row
     await goToTimeOverview(page);
     await createEmptyTimeEntry(page);
     const timeEntryRow = page.locator('[data-testid="time_entry_row"]').first();
-    const billableButton = timeEntryRow.getByRole('button', { name: 'Non Billable' }).first();
+    const billableButton = timeEntryRow
+        .getByRole('button', { name: 'Billable', exact: true, pressed: false })
+        .first();
     await expect(billableButton).toBeVisible();
     await expect(billableButton.locator('svg')).toHaveAttribute('viewBox', '0 0 12 12');
 });
@@ -692,7 +696,7 @@ test('test that editing billable status via the edit modal works', async ({ page
     await page
         .getByRole('dialog')
         .getByRole('combobox')
-        .filter({ hasText: 'Non-Billable' })
+        .filter({ hasText: 'Non-billable' })
         .click();
     await page.getByRole('option', { name: 'Billable', exact: true }).click();
 
@@ -855,7 +859,7 @@ test('test that setting billable status via the create modal works', async ({ pa
     await page
         .getByRole('dialog')
         .getByRole('combobox')
-        .filter({ hasText: 'Non-Billable' })
+        .filter({ hasText: 'Non-billable' })
         .click();
     await page.getByRole('option', { name: 'Billable', exact: true }).click();
 
@@ -1791,7 +1795,7 @@ test('test that changing project in edit modal from non-billable to billable upd
 
     // Verify initially non-billable
     await expect(
-        page.getByRole('dialog').getByRole('combobox').filter({ hasText: 'Non-Billable' })
+        page.getByRole('dialog').getByRole('combobox').filter({ hasText: 'Non-billable' })
     ).toBeVisible();
 
     // Select the billable project
@@ -1843,11 +1847,11 @@ test('test that opening edit modal for a time entry with manually overridden bil
 
     // Now manually override billable to Non-Billable via the dropdown
     await page.getByRole('dialog').getByRole('combobox').filter({ hasText: 'Billable' }).click();
-    await page.getByRole('option', { name: 'Non Billable' }).click();
+    await page.getByRole('option', { name: 'Non-billable' }).click();
 
     // Verify it shows Non-Billable now
     await expect(
-        page.getByRole('dialog').getByRole('combobox').filter({ hasText: 'Non-Billable' })
+        page.getByRole('dialog').getByRole('combobox').filter({ hasText: 'Non-billable' })
     ).toBeVisible();
 
     // Save
@@ -1870,7 +1874,7 @@ test('test that opening edit modal for a time entry with manually overridden bil
 
     // The billable dropdown should still show Non-Billable
     await expect(
-        page.getByRole('dialog').getByRole('combobox').filter({ hasText: 'Non-Billable' })
+        page.getByRole('dialog').getByRole('combobox').filter({ hasText: 'Non-billable' })
     ).toBeVisible();
 
     // Save without changes and verify the response still has billable=false
@@ -1922,7 +1926,7 @@ test('test that changing project in edit modal from billable to non-billable upd
 
     // Verify billable status reverted to Non-Billable
     await expect(
-        page.getByRole('dialog').getByRole('combobox').filter({ hasText: 'Non-Billable' })
+        page.getByRole('dialog').getByRole('combobox').filter({ hasText: 'Non-billable' })
     ).toBeVisible();
 
     // Save and verify
@@ -1991,20 +1995,33 @@ test('test that deleting a single time entry via actions menu works', async ({ p
     // Open actions menu and click Delete
     await timeEntryRow.getByRole('button', { name: 'Actions for the time entry' }).first().click();
     await expect(page.getByTestId('time_entry_delete')).toBeVisible();
-    // The dropdown delete uses the bulk delete endpoint (DELETE /time-entries?ids=...)
-    // which returns 200 with a JSON body, not the single endpoint returning 204
+    // A8: deleting one entry uses the single endpoint (204) and offers Undo in the notification
     await Promise.all([
         page.waitForResponse(
             (response) =>
-                response.url().includes('/time-entries') &&
+                response.url().includes('/time-entries/') &&
                 response.request().method() === 'DELETE' &&
-                response.status() === 200
+                response.status() === 204
         ),
         page.getByTestId('time_entry_delete').click(),
     ]);
 
     // Verify the time entry is no longer visible
     await expect(timeEntryRow).not.toBeVisible();
+
+    // Undo recreates it
+    await Promise.all([
+        page.waitForResponse(
+            (response) =>
+                response.url().includes('/time-entries') &&
+                response.request().method() === 'POST' &&
+                response.status() === 201
+        ),
+        page.getByRole('button', { name: 'Undo' }).click(),
+    ]);
+    await expect(
+        page.locator('[data-testid="time_entry_row"]').filter({ hasText: description })
+    ).toBeVisible();
 });
 
 // =============================================
@@ -2345,12 +2362,15 @@ test('test that aggregate row context menu delete removes all grouped entries', 
     await aggregateRow.click({ button: 'right' });
     await expect(page.getByRole('menu')).toBeVisible();
 
+    // A8: deleting a group of entries asks first
+    await page.getByRole('menuitem', { name: 'Delete all 2 entries' }).click();
+    await expect(page.getByTestId('confirm_action_dialog')).toContainText('Delete 2 time entries?');
     await Promise.all([
         page.waitForResponse(
             (response) =>
                 response.url().includes('/time-entries') && response.request().method() === 'DELETE'
         ),
-        page.getByRole('menuitem', { name: 'Delete' }).click(),
+        page.getByTestId('confirm_action').click(),
     ]);
 
     await expect(
@@ -2374,4 +2394,17 @@ test('test that break entries show a break badge and split day total on the time
     await expect(page.getByTestId('day_break_duration').first().locator('..')).toContainText(
         '2h 00min work · 0h 30min break'
     );
+});
+
+// =============================================
+// A8: Add time
+// =============================================
+
+test('test that the Add time button opens the manual time entry modal', async ({ page }) => {
+    await goToTimeOverview(page);
+    await page.getByTestId('add_time_button').click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(
+        page.getByRole('dialog').getByRole('button', { name: 'Create Time Entry' })
+    ).toBeVisible();
 });

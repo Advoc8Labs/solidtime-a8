@@ -33,7 +33,7 @@ test('test that dashboard loads with all expected sections', async ({ page }) =>
     ).toBeVisible();
 
     // Dashboard cards
-    await expect(page.getByText('Recent Time Entries', { exact: true })).toBeVisible();
+    await expect(page.getByText('Recent time entries', { exact: true })).toBeVisible();
     await expect(page.getByText('Last 7 Days', { exact: true })).toBeVisible();
     await expect(page.getByText('Activity Graph', { exact: true })).toBeVisible();
     await expect(page.getByText('Team Activity', { exact: true })).toBeVisible();
@@ -124,7 +124,7 @@ test.describe('Employee Dashboard Restrictions', () => {
         });
 
         // Other dashboard cards should be visible
-        await expect(employee.page.getByText('Recent Time Entries', { exact: true })).toBeVisible();
+        await expect(employee.page.getByText('Recent time entries', { exact: true })).toBeVisible();
 
         // Team Activity should NOT be visible for employees
         await expect(employee.page.getByText('Team Activity', { exact: true })).not.toBeVisible();

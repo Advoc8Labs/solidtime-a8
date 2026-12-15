@@ -36,6 +36,9 @@ import BreakLabel from '@/packages/ui/src/TimeEntry/BreakLabel.vue';
 import BreakPlacementHintButton from '@/packages/ui/src/TimeEntry/BreakPlacementHintButton.vue';
 import type { BreakPlacementHint } from '@/packages/ui/src/utils/breakPlacement';
 import type { CreateTimeEntryBody } from '@/packages/api/src';
+import { LockClosedIcon } from '@heroicons/vue/16/solid';
+import Hint from '@/packages/ui/src/tooltip/Hint.vue';
+import { lockedDayHint, type LockedDayStatus } from '@/packages/ui/src/TimeEntry/timeEntryActions';
 
 const props = defineProps<{
     timeEntry: TimeEntry;
@@ -63,6 +66,10 @@ const props = defineProps<{
     canCreateProject: boolean;
     enableEstimatedTime: boolean;
     isReport?: boolean;
+    /** A8: another timer runs, so starting this one stops it (said in the button's tooltip) */
+    timerRunning?: boolean;
+    /** A8: the entry's day is submitted or approved on the Timesheet, so the row is read-only */
+    lockedStatus?: LockedDayStatus | null;
 }>();
 
 const emit = defineEmits<{ selected: []; unselected: [] }>();
@@ -85,6 +92,19 @@ const showPlacementHint = computed(
 );
 
 const breakFixDate = computed(() => getLocalizedDayJs(props.timeEntry.start).format('YYYY-MM-DD'));
+
+const isRunning = computed(() => !!(props.timeEntry.start && !props.timeEntry.end));
+const startStopLabel = computed(() => {
+    if (isRunning.value) {
+        return 'Stop timer';
+    }
+    return props.timerRunning
+        ? 'Stops your current timer and starts this one'
+        : 'Start a new timer with these details';
+});
+
+const locked = computed(() => !!props.lockedStatus);
+const lockedHint = computed(() => (props.lockedStatus ? lockedDayHint(props.lockedStatus) : ''));
 
 function updateTimeEntryDescription(description: string) {
     props.updateTimeEntry({ ...props.timeEntry, description });
@@ -154,7 +174,10 @@ async function handleDeleteTimeEntry() {
                 <MainContainer class="min-w-0">
                     <div class="@xl:flex py-2 min-w-0 items-center justify-between group">
                         <!-- Desktop layout -->
-                        <div class="hidden @lg:flex items-center min-w-0">
+                        <!-- A8: a disabled fieldset makes a locked day's entry read-only -->
+                        <fieldset
+                            :disabled="locked"
+                            class="hidden @lg:flex items-center min-w-0 m-0 p-0 border-0">
                             <Checkbox :checked="selected" @update:checked="onSelectChange" />
                             <div v-if="indent === true" class="w-10 h-7"></div>
                             <TimeEntryDescriptionInput
@@ -187,43 +210,58 @@ async function handleDeleteTimeEntry() {
                                 :enable-estimated-time
                                 :task="timeEntry.task_id"
                                 @changed="updateProjectAndTask"></TimeTrackerProjectTaskDropdown>
-                        </div>
+                        </fieldset>
                         <div class="hidden @lg:flex items-center space-x-1 @lg:space-x-2 shrink-0">
                             <div v-if="showMember && members" class="text-sm px-2">
                                 {{ memberName }}
                             </div>
-                            <TimeEntryRowTagDropdown
-                                v-if="!isBreak"
-                                :create-tag
-                                :tags="tags"
-                                :model-value="timeEntry.tags"
-                                @changed="updateTimeEntryTags"></TimeEntryRowTagDropdown>
-                            <BillableToggleButton
-                                v-if="!isBreak"
-                                :model-value="timeEntry.billable"
-                                :not-counted-reason="billableNotCounted"
-                                size="small"
-                                faded
-                                @changed="updateTimeEntryBillable"></BillableToggleButton>
-                            <div class="flex-1">
-                                <TimeEntryRangeSelector
+                            <fieldset
+                                :disabled="locked"
+                                class="flex items-center space-x-1 @lg:space-x-2 m-0 p-0 border-0">
+                                <TimeEntryRowTagDropdown
+                                    v-if="!isBreak"
+                                    :create-tag
+                                    :tags="tags"
+                                    :model-value="timeEntry.tags"
+                                    @changed="updateTimeEntryTags"></TimeEntryRowTagDropdown>
+                                <BillableToggleButton
+                                    v-if="!isBreak"
+                                    :model-value="timeEntry.billable"
+                                    :not-counted-reason="billableNotCounted"
+                                    size="small"
+                                    faded
+                                    @changed="updateTimeEntryBillable"></BillableToggleButton>
+                                <div class="flex-1">
+                                    <TimeEntryRangeSelector
+                                        :start="timeEntry.start"
+                                        :end="timeEntry.end"
+                                        :show-date
+                                        @changed="updateStartEndTime"></TimeEntryRangeSelector>
+                                </div>
+                                <TimeEntryRowDurationInput
                                     :start="timeEntry.start"
                                     :end="timeEntry.end"
-                                    :show-date
-                                    @changed="updateStartEndTime"></TimeEntryRangeSelector>
-                            </div>
-                            <TimeEntryRowDurationInput
-                                :start="timeEntry.start"
-                                :end="timeEntry.end"
-                                :is-report="props.isReport"
-                                @changed="updateStartEndTime"></TimeEntryRowDurationInput>
+                                    :is-report="props.isReport"
+                                    @changed="updateStartEndTime"></TimeEntryRowDurationInput>
+                            </fieldset>
                             <TimeTrackerStartStop
                                 v-if="canRecreate"
-                                :active="!!(timeEntry.start && !timeEntry.end)"
+                                :active="isRunning"
+                                :label="startStopLabel"
                                 variant="secondary"
-                                class="opacity-60 flex focus-visible:opacity-100 group-hover:opacity-100"
+                                class="opacity-60 flex focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                                 @changed="onStartStopClick"></TimeTrackerStartStop>
+                            <Hint v-if="locked" :text="lockedHint">
+                                <span
+                                    tabindex="0"
+                                    data-testid="time_entry_locked"
+                                    :aria-label="lockedHint"
+                                    class="flex h-8 w-8 items-center justify-center rounded-full text-icon-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                                    <LockClosedIcon class="h-4 w-4" aria-hidden="true" />
+                                </span>
+                            </Hint>
                             <TimeEntryMoreOptionsDropdown
+                                v-else
                                 :show-duplicate="canRecreate"
                                 @edit="handleEdit"
                                 @duplicate="duplicateTimeEntry"
@@ -232,7 +270,9 @@ async function handleDeleteTimeEntry() {
                         <!-- Mobile layout -->
                         <div class="@lg:hidden">
                             <!-- First row: description + duration -->
-                            <div class="flex items-center justify-between min-w-0">
+                            <fieldset
+                                :disabled="locked"
+                                class="flex items-center justify-between min-w-0 m-0 p-0 border-0">
                                 <TimeEntryDescriptionInput
                                     v-if="!isBreak"
                                     class="min-w-0 flex-1"
@@ -250,48 +290,67 @@ async function handleDeleteTimeEntry() {
                                     :end="timeEntry.end"
                                     :is-report="props.isReport"
                                     @changed="updateStartEndTime"></TimeEntryRowDurationInput>
-                            </div>
+                            </fieldset>
                             <!-- Second row: project/task - tags - billable - start - more -->
                             <div class="flex items-center justify-between mt-1">
                                 <BreakLabel v-if="isBreak" class="pl-1.5 pr-2 min-w-0" />
-                                <TimeTrackerProjectTaskDropdown
+                                <fieldset
                                     v-else
-                                    class="min-w-0"
-                                    :create-project
-                                    :create-client
-                                    :can-create-project
-                                    :clients
-                                    :projects="projects"
-                                    :tasks="tasks"
-                                    :project="timeEntry.project_id"
-                                    :currency="currency"
-                                    :organization-billable-rate="organizationBillableRate"
-                                    :enable-estimated-time
-                                    :task="timeEntry.task_id"
-                                    @changed="
-                                        updateProjectAndTask
-                                    "></TimeTrackerProjectTaskDropdown>
+                                    :disabled="locked"
+                                    class="min-w-0 m-0 p-0 border-0">
+                                    <TimeTrackerProjectTaskDropdown
+                                        class="min-w-0"
+                                        :create-project
+                                        :create-client
+                                        :can-create-project
+                                        :clients
+                                        :projects="projects"
+                                        :tasks="tasks"
+                                        :project="timeEntry.project_id"
+                                        :currency="currency"
+                                        :organization-billable-rate="organizationBillableRate"
+                                        :enable-estimated-time
+                                        :task="timeEntry.task_id"
+                                        @changed="
+                                            updateProjectAndTask
+                                        "></TimeTrackerProjectTaskDropdown>
+                                </fieldset>
                                 <div class="flex items-center shrink-0">
-                                    <TimeEntryRowTagDropdown
-                                        v-if="!isBreak"
-                                        :create-tag
-                                        :tags="tags"
-                                        :model-value="timeEntry.tags"
-                                        compact
-                                        @changed="updateTimeEntryTags"></TimeEntryRowTagDropdown>
-                                    <BillableToggleButton
-                                        v-if="!isBreak"
-                                        :model-value="timeEntry.billable"
-                                        :not-counted-reason="billableNotCounted"
-                                        size="small"
-                                        @changed="updateTimeEntryBillable"></BillableToggleButton>
+                                    <fieldset
+                                        :disabled="locked"
+                                        class="flex items-center m-0 p-0 border-0">
+                                        <TimeEntryRowTagDropdown
+                                            v-if="!isBreak"
+                                            :create-tag
+                                            :tags="tags"
+                                            :model-value="timeEntry.tags"
+                                            compact
+                                            @changed="
+                                                updateTimeEntryTags
+                                            "></TimeEntryRowTagDropdown>
+                                        <BillableToggleButton
+                                            v-if="!isBreak"
+                                            :model-value="timeEntry.billable"
+                                            :not-counted-reason="billableNotCounted"
+                                            size="small"
+                                            @changed="
+                                                updateTimeEntryBillable
+                                            "></BillableToggleButton>
+                                    </fieldset>
                                     <TimeTrackerStartStop
                                         v-if="canRecreate"
-                                        :active="!!(timeEntry.start && !timeEntry.end)"
+                                        :active="isRunning"
+                                        :label="startStopLabel"
                                         variant="secondary"
                                         class="ml-2"
                                         @changed="onStartStopClick"></TimeTrackerStartStop>
+                                    <Hint v-if="locked" :text="lockedHint">
+                                        <LockClosedIcon
+                                            class="ml-2 h-4 w-4 text-icon-default"
+                                            :aria-label="lockedHint" />
+                                    </Hint>
                                     <TimeEntryMoreOptionsDropdown
+                                        v-else
                                         :show-duplicate="canRecreate"
                                         @edit="handleEdit"
                                         @duplicate="duplicateTimeEntry"
@@ -306,21 +365,33 @@ async function handleDeleteTimeEntry() {
         <ContextMenuContent class="min-w-[160px]">
             <ContextMenuItem v-if="canRecreate" class="space-x-3" @select="onStartStopClick()">
                 <PlayIcon class="w-4 h-4 text-icon-default" />
-                <span>Continue</span>
+                <span>{{ isRunning ? 'Stop' : 'Continue' }}</span>
             </ContextMenuItem>
-            <ContextMenuItem class="space-x-3" @select="handleEdit()">
-                <PencilIcon class="w-4 h-4 text-icon-default" />
-                <span>Edit</span>
-            </ContextMenuItem>
-            <ContextMenuItem v-if="canRecreate" class="space-x-3" @select="duplicateTimeEntry?.()">
-                <DocumentDuplicateIcon class="w-4 h-4 text-icon-default" />
-                <span>Duplicate</span>
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-            <ContextMenuItem class="space-x-3 text-destructive" @select="deleteTimeEntry()">
-                <TrashIcon class="w-4 h-4 text-icon-default" />
-                <span>Delete</span>
-            </ContextMenuItem>
+            <template v-if="locked">
+                <ContextMenuSeparator v-if="canRecreate" />
+                <ContextMenuItem disabled class="space-x-3 max-w-[260px] whitespace-normal">
+                    <LockClosedIcon class="w-4 h-4 shrink-0 text-icon-default" />
+                    <span>{{ lockedHint }}</span>
+                </ContextMenuItem>
+            </template>
+            <template v-else>
+                <ContextMenuItem class="space-x-3" @select="handleEdit()">
+                    <PencilIcon class="w-4 h-4 text-icon-default" />
+                    <span>Edit</span>
+                </ContextMenuItem>
+                <ContextMenuItem
+                    v-if="canRecreate"
+                    class="space-x-3"
+                    @select="duplicateTimeEntry?.()">
+                    <DocumentDuplicateIcon class="w-4 h-4 text-icon-default" />
+                    <span>Duplicate</span>
+                </ContextMenuItem>
+                <ContextMenuSeparator />
+                <ContextMenuItem class="space-x-3 text-destructive" @select="deleteTimeEntry()">
+                    <TrashIcon class="w-4 h-4 text-icon-default" />
+                    <span>Delete</span>
+                </ContextMenuItem>
+            </template>
         </ContextMenuContent>
     </ContextMenu>
 

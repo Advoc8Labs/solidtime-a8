@@ -99,7 +99,7 @@ test('test that changing project in calendar edit modal from non-billable to bil
 
     // Verify initially non-billable
     await expect(
-        page.getByRole('dialog').getByRole('combobox').filter({ hasText: 'Non-Billable' })
+        page.getByRole('dialog').getByRole('combobox').filter({ hasText: 'Non-billable' })
     ).toBeVisible();
 
     // Select the billable project
@@ -162,7 +162,7 @@ test('test that changing project in calendar edit modal from billable to non-bil
 
     // Verify billable status reverted to Non-Billable
     await expect(
-        page.getByRole('dialog').getByRole('combobox').filter({ hasText: 'Non-Billable' })
+        page.getByRole('dialog').getByRole('combobox').filter({ hasText: 'Non-billable' })
     ).toBeVisible();
 
     // Save and verify
@@ -210,11 +210,11 @@ test('test that opening calendar edit modal for a time entry with manually overr
 
     // Now manually override billable to Non-Billable via the dropdown
     await page.getByRole('dialog').getByRole('combobox').filter({ hasText: 'Billable' }).click();
-    await page.getByRole('option', { name: 'Non Billable' }).click();
+    await page.getByRole('option', { name: 'Non-billable' }).click();
 
     // Verify it shows Non-Billable now
     await expect(
-        page.getByRole('dialog').getByRole('combobox').filter({ hasText: 'Non-Billable' })
+        page.getByRole('dialog').getByRole('combobox').filter({ hasText: 'Non-billable' })
     ).toBeVisible();
 
     // Save
@@ -240,7 +240,7 @@ test('test that opening calendar edit modal for a time entry with manually overr
 
     // The billable dropdown should still show Non-Billable
     await expect(
-        page.getByRole('dialog').getByRole('combobox').filter({ hasText: 'Non-Billable' })
+        page.getByRole('dialog').getByRole('combobox').filter({ hasText: 'Non-billable' })
     ).toBeVisible();
 
     // Save without changes and verify the response still has billable=false
@@ -519,6 +519,11 @@ test('test that context menu discard on running entry deletes it', async ({ page
     await goToCalendar(page);
     await openContextMenu(page, description);
 
+    // A8: discarding the running timer asks first
+    await page.getByRole('menuitem', { name: 'Discard' }).click();
+    await expect(page.getByTestId('confirm_action_dialog')).toContainText(
+        'Discard running timer ('
+    );
     await Promise.all([
         page.waitForResponse(
             (response) =>
@@ -526,7 +531,7 @@ test('test that context menu discard on running entry deletes it', async ({ page
                 response.request().method() === 'DELETE' &&
                 response.status() === 204
         ),
-        page.getByRole('menuitem', { name: 'Discard' }).click(),
+        page.getByTestId('confirm_action').click(),
     ]);
 
     // toHaveCount(0) checks every segment: an entry that spans midnight has two.
@@ -2984,4 +2989,27 @@ test('test that calendar context menu can add a break that fills the gap between
     const body = await createResponse.json();
     expect(body.data.start).toBe(gapStart);
     expect(body.data.end).toBe(gapEnd);
+});
+
+// =============================================
+// A8: Add time and the drag hint
+// =============================================
+
+test('test that Add time in the calendar toolbar opens the create modal', async ({ page }) => {
+    await goToCalendar(page);
+    await page.getByTestId('calendar_add_time').click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(
+        page.getByRole('dialog').getByRole('button', { name: 'Create Time Entry' })
+    ).toBeVisible();
+});
+
+test('test that the calendar drag hint can be dismissed for good', async ({ page }) => {
+    await goToCalendar(page);
+    await expect(page.getByTestId('calendar_drag_hint')).toBeVisible();
+    await page.getByRole('button', { name: 'Dismiss hint' }).click();
+    await expect(page.getByTestId('calendar_drag_hint')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('calendar-title')).toBeVisible();
+    await expect(page.getByTestId('calendar_drag_hint')).toHaveCount(0);
 });

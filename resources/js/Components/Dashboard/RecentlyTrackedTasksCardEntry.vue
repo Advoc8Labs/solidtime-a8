@@ -5,7 +5,7 @@ import { useProjectsQuery } from '@/utils/useProjectsQuery';
 import { computed } from 'vue';
 import { useCurrentTimeEntryStore } from '@/utils/useCurrentTimeEntry';
 import { storeToRefs } from 'pinia';
-import { getDayJsInstance } from '@/packages/ui/src/utils/time';
+import { useTimeEntryActions } from '@/utils/useTimeEntryActions';
 import type { TimeEntry } from '@/packages/api/src';
 import { useTasksQuery } from '@/utils/useTasksQuery';
 import { ChevronRightIcon } from '@heroicons/vue/16/solid';
@@ -26,21 +26,17 @@ const task = computed(() => {
     return tasks.value.find((task) => task.id === props.timeEntry.task_id);
 });
 
-const { currentTimeEntry } = storeToRefs(useCurrentTimeEntryStore());
-const { setActiveState } = useCurrentTimeEntryStore();
+// A8: one start that stops a running timer first and says so in one notification
+const { isActive } = storeToRefs(useCurrentTimeEntryStore());
+const { startTimerFrom } = useTimeEntryActions();
+const startLabel = computed(() =>
+    isActive.value
+        ? 'Stops your current timer and starts this one'
+        : 'Start a new timer with these details'
+);
 
 async function startTaskTimer() {
-    if (currentTimeEntry.value.id) {
-        await setActiveState(false);
-    }
-    currentTimeEntry.value.description = props.timeEntry.description;
-    currentTimeEntry.value.project_id = props.timeEntry.project_id;
-    currentTimeEntry.value.task_id = props.timeEntry.task_id;
-    currentTimeEntry.value.tags = props.timeEntry.tags;
-    currentTimeEntry.value.billable = props.timeEntry.billable;
-    currentTimeEntry.value.start = getDayJsInstance().utc().format();
-    await setActiveState(true);
-    useCurrentTimeEntryStore().fetchCurrentTimeEntry();
+    await startTimerFrom(props.timeEntry);
 }
 </script>
 
@@ -70,6 +66,7 @@ async function startTaskTimer() {
                 variant="secondary"
                 size="base"
                 class="w-9 h-9"
+                :label="startLabel"
                 @changed="startTaskTimer"></TimeTrackerStartStop>
         </div>
     </div>

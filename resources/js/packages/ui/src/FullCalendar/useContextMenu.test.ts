@@ -93,3 +93,78 @@ describe('useContextMenu break actions', () => {
         );
     });
 });
+
+describe('useContextMenu A8 guards', () => {
+    function menuFor(
+        entry: TimeEntry,
+        options: {
+            confirmDiscard?: (entry: TimeEntry) => Promise<boolean>;
+            isEntryLocked?: (entry: TimeEntry) => boolean;
+        }
+    ) {
+        const deleteTimeEntry = vi.fn().mockResolvedValue(undefined);
+        const createTimeEntry = vi.fn().mockResolvedValue(undefined);
+        const updateTimeEntry = vi.fn().mockResolvedValue(undefined);
+        const onEditEvent = vi.fn();
+        const menu = useContextMenu({
+            calendarSettings: ref({ snapMinutes: 15, startHour: 0, endHour: 24, slotMinutes: 15 }),
+            calendarEvents: computed(() => [{ id: entry.id, timeEntry: entry } as CalendarEvent]),
+            pixelsToMinutesFromMidnight: () => 0,
+            getDayFromClientX: () => null,
+            clientYToGridPixels: () => 0,
+            createTimeEntry,
+            updateTimeEntry,
+            deleteTimeEntry,
+            onEditEvent,
+            onCreateEvent: vi.fn(),
+            onCreateBreak: vi.fn(),
+            emitRefresh: vi.fn(),
+            ...options,
+        });
+        menu.handleCalendarContextMenu({
+            target: { closest: () => ({ getAttribute: () => entry.id }) },
+        } as unknown as MouseEvent);
+        return { menu, deleteTimeEntry, createTimeEntry, updateTimeEntry, onEditEvent };
+    }
+
+    function runningEntry(): TimeEntry {
+        return { ...breakEntry(), id: 'running-1', type: 'work', end: null } as TimeEntry;
+    }
+
+    it('keeps the running timer when the discard is not confirmed', async () => {
+        const confirmDiscard = vi.fn().mockResolvedValue(false);
+        const { menu, deleteTimeEntry } = menuFor(runningEntry(), { confirmDiscard });
+
+        await menu.handleContextDiscard();
+
+        expect(confirmDiscard).toHaveBeenCalledOnce();
+        expect(deleteTimeEntry).not.toHaveBeenCalled();
+    });
+
+    it('discards the running timer once confirmed', async () => {
+        const { menu, deleteTimeEntry } = menuFor(runningEntry(), {
+            confirmDiscard: vi.fn().mockResolvedValue(true),
+        });
+
+        await menu.handleContextDiscard();
+
+        expect(deleteTimeEntry).toHaveBeenCalledWith('running-1');
+    });
+
+    it('does not edit, duplicate, split or delete an entry of a locked day', async () => {
+        const { menu, deleteTimeEntry, createTimeEntry, updateTimeEntry, onEditEvent } = menuFor(
+            breakEntry(),
+            { isEntryLocked: () => true }
+        );
+
+        menu.handleContextEdit();
+        await menu.handleContextDuplicate();
+        await menu.handleContextSplit();
+        await menu.handleContextDelete();
+
+        expect(onEditEvent).not.toHaveBeenCalled();
+        expect(createTimeEntry).not.toHaveBeenCalled();
+        expect(updateTimeEntry).not.toHaveBeenCalled();
+        expect(deleteTimeEntry).not.toHaveBeenCalled();
+    });
+});

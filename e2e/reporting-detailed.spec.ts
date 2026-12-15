@@ -327,7 +327,7 @@ test('test that tag filter works on detailed reporting page', async ({ page, ctx
     await expect(page.getByText(`Entry with tag ${tag2}`).first()).toBeVisible();
 
     // Filter by tag1
-    await page.getByRole('button', { name: 'Tags' }).click();
+    await page.getByRole('button', { name: /^Tags( \d+)?$/ }).click();
     await page.getByRole('option').filter({ hasText: tag1 }).click();
 
     await Promise.all([page.keyboard.press('Escape'), waitForDetailedReportingUpdate(page)]);
@@ -589,12 +589,12 @@ test('test that "No Tag" filter shows entries without tags', async ({ page, ctx 
     await expect(page.getByText('Entry without any tag').first()).toBeVisible();
 
     // Open tag dropdown and select "No Tag"
-    await page.getByRole('button', { name: 'Tags' }).click();
+    await page.getByRole('button', { name: /^Tags( \d+)?$/ }).click();
     await page.getByRole('option').filter({ hasText: 'No Tag' }).click();
 
     await Promise.all([page.keyboard.press('Escape'), waitForDetailedReportingUpdate(page)]);
 
-    await expect(page.getByRole('button', { name: 'Tags' }).getByText('1')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Tags( \d+)?$/ }).getByText('1')).toBeVisible();
 
     await expect(page.getByText('Entry without any tag').first()).toBeVisible();
     await expect(page.getByText(`Entry with tag ${tag1}`).first()).not.toBeVisible();

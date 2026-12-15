@@ -30,6 +30,13 @@ function render() {
                 Popover: { template: '<div><slot /></div>' },
                 PopoverTrigger: { template: '<div><slot /></div>' },
                 PopoverContent: { template: '<div><slot /></div>' },
+                Hint: { template: '<div><slot /></div>' },
+                ConfirmActionDialog: {
+                    props: ['open', 'title', 'description', 'confirmLabel'],
+                    emits: ['confirm', 'update:open'],
+                    template:
+                        '<div v-if="open" data-testid="confirm"><p>{{ title }} {{ description }}</p><button @click="$emit(\'confirm\')">Yes, disconnect</button></div>',
+                },
             },
         },
         props: { start: '2026-12-01T00:00:00Z', end: '2026-12-08T00:00:00Z', refreshKey: 0 },
@@ -75,6 +82,14 @@ describe('private Google calendar panel', () => {
             .find((button) => button.text() === 'Disconnect')!
             .trigger('click');
         await flushPromises();
+        // A8: nothing happens until the user confirms
+        expect(axios.delete).not.toHaveBeenCalled();
+        expect(wrapper.get('[data-testid="confirm"]').text()).toContain(
+            "Disconnect Google Calendar? You'll need to sign in again."
+        );
+        await wrapper.get('[data-testid="confirm"] button').trigger('click');
+        await flushPromises();
+        expect(axios.delete).toHaveBeenCalledOnce();
         expect(wrapper.text()).not.toContain('Private meeting');
         expect(wrapper.text()).toContain('Connect Google Calendar');
         expect(wrapper.emitted('events')?.at(-1)).toEqual([[]]);

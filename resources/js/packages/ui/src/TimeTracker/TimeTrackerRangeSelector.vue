@@ -5,6 +5,7 @@ import TimeRangeSelector from '@/packages/ui/src/Input/TimeRangeSelector.vue';
 import dayjs, { Dayjs } from 'dayjs';
 import { formatDuration, getDayJsInstance, parseTimeInput } from '@/packages/ui/src/utils/time';
 import type { TimeEntry } from '@/packages/api/src';
+import Hint from '@/packages/ui/src/tooltip/Hint.vue';
 
 const currentTimeEntry = defineModel<TimeEntry>('currentTimeEntry', {
     required: true,
@@ -26,7 +27,16 @@ const emit = defineEmits<{
     updateTimer: [];
     startTimer: [];
     createTimeEntry: [];
+    /** A8: a change that can't be applied, for the host to show (e.g. a start time in the future) */
+    invalid: [message: string];
 }>();
+
+// A8: typing a duration while idle starts a timer backdated by it, which isn't obvious
+const idleHint =
+    'Time already worked. The timer keeps running from there. To log finished work, use Add time.';
+const durationHint = computed(() =>
+    currentTimeEntry.value.id === '' ? idleHint : 'Type a duration to change when the timer started'
+);
 
 const open = ref(false);
 
@@ -85,17 +95,19 @@ const temporaryCustomTimerEntry = ref<string>('');
 
 async function updateTimeRange(newStart: string, newEnd: string | null) {
     // prohibit updates in the future
-    if (getDayJsInstance()(newStart).isBefore(getDayJsInstance()())) {
-        currentTimeEntry.value.start = newStart;
-        currentTimeEntry.value.end = newEnd;
-        if (currentTimeEntry.value.id) {
-            emit('updateTimer');
-        } else if (newEnd !== null) {
-            // If there's no ID but we have both start and end, create a new time entry
-            emit('createTimeEntry');
-        } else {
-            emit('startTimer');
-        }
+    if (!getDayJsInstance()(newStart).isBefore(getDayJsInstance()())) {
+        emit('invalid', "Start time can't be in the future.");
+        return;
+    }
+    currentTimeEntry.value.start = newStart;
+    currentTimeEntry.value.end = newEnd;
+    if (currentTimeEntry.value.id) {
+        emit('updateTimer');
+    } else if (newEnd !== null) {
+        // If there's no ID but we have both start and end, create a new time entry
+        emit('createTimeEntry');
+    } else {
+        emit('startTimer');
     }
 }
 
@@ -150,49 +162,58 @@ function closeAndFocusInput() {
 </script>
 
 <template>
-    <div class="relative">
-        <Dropdown
-            v-model="open"
-            align="center"
-            :auto-focus="false"
-            :close-on-content-click="false"
-            @submit="closeAndFocusInput">
-            <template #trigger>
-                <input
-                    ref="inputField"
-                    v-model="currentTime"
-                    placeholder="00:00:00"
-                    data-testid="time_entry_time"
-                    class="w-[110px] lg:w-[120px] h-full py-2.5 rounded-lg text-center px-4 text-base font-semibold placeholder-text-tertiary focus:ring-0 transition"
-                    :class="
-                        isOnBreak
-                            ? 'text-amber-600 dark:text-amber-400 bg-transparent border-none'
-                            : 'text-text-primary bg-card-background border-border-secondary border border-none'
-                    "
-                    type="text"
-                    autocomplete="off"
-                    data-1p-ignore
-                    data-lpignore="true"
-                    data-form-type="other"
-                    @focusin="openModalOnTab"
-                    @click="openModalOnClick"
-                    @keydown.exact.tab="focusNextElement"
-                    @keydown.exact.shift.tab="open = false"
-                    @blur="updateTimerAndStartLiveTimerUpdate"
-                    @keydown.enter="onTimeEntryEnterPress" />
-            </template>
-            <template #content>
-                <div ref="timeRangeSelector">
-                    <TimeRangeSelector
-                        :start="startTime"
-                        :end="endTime"
-                        @changed="updateTimeRange"
-                        @close="closeAndFocusInput">
-                    </TimeRangeSelector>
-                </div>
-            </template>
-        </Dropdown>
-    </div>
+    <Hint :text="durationHint" side="bottom">
+        <div class="relative">
+            <Dropdown
+                v-model="open"
+                align="center"
+                :auto-focus="false"
+                :close-on-content-click="false"
+                @submit="closeAndFocusInput">
+                <template #trigger>
+                    <input
+                        ref="inputField"
+                        v-model="currentTime"
+                        placeholder="00:00:00"
+                        data-testid="time_entry_time"
+                        aria-label="Duration"
+                        :aria-description="durationHint"
+                        class="w-[110px] lg:w-[120px] h-full py-2.5 rounded-lg text-center px-4 text-base font-semibold placeholder-text-tertiary focus:ring-0 transition"
+                        :class="
+                            isOnBreak
+                                ? 'text-amber-600 dark:text-amber-400 bg-transparent border-none'
+                                : 'text-text-primary bg-card-background border-border-secondary border border-none'
+                        "
+                        type="text"
+                        autocomplete="off"
+                        data-1p-ignore
+                        data-lpignore="true"
+                        data-form-type="other"
+                        @focusin="openModalOnTab"
+                        @click="openModalOnClick"
+                        @keydown.exact.tab="focusNextElement"
+                        @keydown.exact.shift.tab="open = false"
+                        @blur="updateTimerAndStartLiveTimerUpdate"
+                        @keydown.enter="onTimeEntryEnterPress" />
+                </template>
+                <template #content>
+                    <div ref="timeRangeSelector">
+                        <p
+                            v-if="currentTimeEntry.id === ''"
+                            class="max-w-[16rem] px-3 pt-3 text-xs leading-snug text-text-secondary">
+                            {{ idleHint }}
+                        </p>
+                        <TimeRangeSelector
+                            :start="startTime"
+                            :end="endTime"
+                            @changed="updateTimeRange"
+                            @close="closeAndFocusInput">
+                        </TimeRangeSelector>
+                    </div>
+                </template>
+            </Dropdown>
+        </div>
+    </Hint>
 </template>
 
 <style></style>

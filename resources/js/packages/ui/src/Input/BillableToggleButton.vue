@@ -40,11 +40,14 @@ const props = withDefaults(
     }
 );
 
+// A8: the tooltip says the current state and what a click does; the state itself is aria-pressed
 const tooltipLabel = computed(() => {
     if (billableRatesLocked.value && !active.value) {
         return 'Billable rates require an upgrade';
     }
-    return active.value ? 'Billable' : 'Non Billable';
+    return active.value
+        ? 'Billable: click to make non-billable'
+        : 'Non-billable: click to make billable';
 });
 
 const tooltipText = computed(() =>
@@ -75,8 +78,10 @@ const iconSizeWrapperClasses = props.size === 'small' ? 'w-6 sm:w-8 h-6 sm:h-8' 
         <Tooltip disable-closing-trigger>
             <TooltipTrigger as-child>
                 <button
-                    :aria-label="tooltipLabel"
-                    :aria-description="notCountedReason ?? undefined"
+                    type="button"
+                    aria-label="Billable"
+                    :aria-pressed="active"
+                    :aria-description="tooltipText"
                     :class="
                         twMerge(
                             iconColorClasses,

@@ -148,7 +148,7 @@ describe('TimeTrackerProjectTaskDropdown', () => {
             await nextTick();
             await nextTick();
 
-            expect(wrapper.text()).not.toContain('Scheduled on this week');
+            expect(wrapper.text()).not.toContain('Scheduled this week');
             expect(wrapper.findAll('[data-project-id^="shortcut:"]')).toHaveLength(0);
             expect(wrapper.find('[data-testid="pin_project_button"]').exists()).toBe(false);
             expect(wrapper.find('[data-project-id="p-b"]').exists()).toBe(true);
@@ -160,7 +160,7 @@ describe('TimeTrackerProjectTaskDropdown', () => {
                 shortcutsContext([
                     {
                         id: 'scheduled',
-                        name: 'Scheduled on this week',
+                        name: 'Scheduled this week',
                         items: [
                             { projectId: 'p-b', hint: '5h left' },
                             { projectId: 'p-old', hint: '1h left' },
@@ -168,19 +168,19 @@ describe('TimeTrackerProjectTaskDropdown', () => {
                         ],
                     },
                     { id: 'pinned', name: 'Pinned', items: [{ projectId: 'p-a' }] },
-                    { id: 'recent', name: 'Recently tracked', items: [{ projectId: 'p-old' }] },
+                    { id: 'recent', name: 'Recent', items: [{ projectId: 'p-old' }] },
                 ])
             );
             await nextTick();
             await nextTick();
 
-            expect(wrapper.text()).toContain('Scheduled on this week');
+            expect(wrapper.text()).toContain('Scheduled this week');
             expect(wrapper.text()).toContain('Pinned');
             expect(wrapper.text()).toContain('5h left');
             // archived and unknown projects are left out, a group without projects is not shown
             expect(wrapper.text()).not.toContain('1h left');
             expect(wrapper.text()).not.toContain('2h left');
-            expect(wrapper.text()).not.toContain('Recently tracked');
+            expect(wrapper.text()).not.toContain('Recent');
             const ids = wrapper
                 .findAll('[data-project-id]')
                 .map((row) => row.attributes('data-project-id'));

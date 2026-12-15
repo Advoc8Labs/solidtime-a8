@@ -51,7 +51,7 @@ export function hasPlanContent(plan: MyResourcing | null | undefined): boolean {
     return plan.lines.length > 0 || plan.coming_up.some((week) => week.planned_seconds > 0);
 }
 
-/** Projects for the "Scheduled on this week" group of the project picker, with the hours left. */
+/** Projects for the "Scheduled this week" group of the project picker, with the hours left. */
 export function plannedProjectHints(plan: MyResourcing | null | undefined): ProjectShortcutItem[] {
     if (!plan) {
         return [];

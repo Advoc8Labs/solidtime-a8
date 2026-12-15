@@ -52,6 +52,7 @@ const isRunningInDifferentOrganization = computed(() => {
             :active="isActive"
             size="base"
             variant="secondary"
+            :label="isActive ? 'Stop timer' : 'Start timer'"
             @changed="setActiveState"></TimeTrackerStartStop>
     </div>
 </template>
