@@ -41,7 +41,9 @@ test('test that billable icon shows dollar sign for USD currency', async ({ page
     await updateOrganizationCurrencyViaWeb(page, ctx, 'USD');
     await goToDashboard(page);
     await page.waitForLoadState('networkidle');
-    const billableButton = page.getByRole('button', { name: 'Non Billable' }).first();
+    const billableButton = page
+        .getByRole('button', { name: 'Billable', exact: true, pressed: false })
+        .first();
     await expect(billableButton).toBeVisible();
     await expect(billableButton.locator('svg')).toHaveAttribute('viewBox', '0 0 8 14');
 });
@@ -50,7 +52,9 @@ test('test that billable icon shows euro sign for EUR currency', async ({ page, 
     await updateOrganizationCurrencyViaWeb(page, ctx, 'EUR');
     await goToDashboard(page);
     await page.waitForLoadState('networkidle');
-    const billableButton = page.getByRole('button', { name: 'Non Billable' }).first();
+    const billableButton = page
+        .getByRole('button', { name: 'Billable', exact: true, pressed: false })
+        .first();
     await expect(billableButton).toBeVisible();
     await expect(billableButton.locator('svg')).toHaveAttribute('viewBox', '0 0 12 12');
 });
@@ -394,7 +398,7 @@ test('test that picking a recently tracked entry starts a timer with its fields'
     const description = page.getByTestId('time_entry_description');
     await expect(description).toBeEditable();
 
-    // Focusing the description opens the "Recently Tracked" dropdown listing the finished entry.
+    // Focusing the description opens the "Recent" dropdown listing the finished entry.
     await description.click();
     const recentEntry = page.getByText('Recent work item').first();
     await expect(recentEntry).toBeVisible();
@@ -748,17 +752,21 @@ test('test that simple mode hides the project, tag and billable controls', async
     await expect(page.getByTestId('time_entry_description')).toBeEditable();
     // Project mode shows the project and billable controls
     await expect(page.getByRole('button', { name: 'No Project' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Non Billable' }).first()).toBeVisible();
+    await expect(
+        page.getByRole('button', { name: 'Billable', exact: true, pressed: false }).first()
+    ).toBeVisible();
 
     // Switch to simple mode via the more options dropdown (client-side preference, no request)
     await page.getByRole('button', { name: 'Time entry actions' }).click();
-    await page.getByRole('menuitem', { name: 'Switch to simple mode' }).click();
+    await page.getByRole('menuitem', { name: 'Hide project picker' }).click();
 
     // Simple mode is the project tracker without the project/tag/billable selectors; the
     // description input and clock-in/out stay.
     await expect(page.getByTestId('time_entry_description')).toBeEditable();
     await expect(page.getByRole('button', { name: 'No Project' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Non Billable' })).toHaveCount(0);
+    await expect(
+        page.getByRole('button', { name: 'Billable', exact: true, pressed: false })
+    ).toHaveCount(0);
 
     // Clock in and out
     await Promise.all([
@@ -775,6 +783,6 @@ test('test that simple mode hides the project, tag and billable controls', async
 
     // Switch back to project mode: the controls return
     await page.getByRole('button', { name: 'Time entry actions' }).click();
-    await page.getByRole('menuitem', { name: 'Switch to project mode' }).click();
+    await page.getByRole('menuitem', { name: 'Show project picker' }).click();
     await expect(page.getByRole('button', { name: 'No Project' })).toBeVisible();
 });

@@ -5,6 +5,10 @@ import { usePage } from '@inertiajs/vue3';
 import { type User } from '@/types/models';
 import { computed, onMounted, watch } from 'vue';
 import { getDayJsInstance } from '@/packages/ui/src/utils/time';
+import {
+    DISCARD_TIMER_DESCRIPTION,
+    discardTimerTitle,
+} from '@/packages/ui/src/TimeEntry/timeEntryActions';
 import { useBreaksEnabled } from '@/packages/ui/src/utils/useBreaksEnabled';
 
 import { getLastWorkTimeEntry, useCurrentTimeEntryStore } from '@/utils/useCurrentTimeEntry';
@@ -36,8 +40,13 @@ import { getOrganizationCurrencyString } from '@/utils/money';
 import { isAllowedToPerformPremiumAction } from '@/utils/billing';
 import { canCreateProjects } from '@/utils/permissions';
 import { ref } from 'vue';
-import { useNotificationsStore } from '@/utils/notification';
 import { useTimeEntriesMutations } from '@/utils/useTimeEntriesMutations';
+import { useTimeEntryActions } from '@/utils/useTimeEntryActions';
+import { useNotificationsStore } from '@/utils/notification';
+import ConfirmActionDialog from '@/packages/ui/src/TimeEntry/ConfirmActionDialog.vue';
+import { Button } from '@/packages/ui/src/Buttons';
+import Hint from '@/packages/ui/src/tooltip/Hint.vue';
+import { PlusIcon } from '@heroicons/vue/16/solid';
 import { useTimeEntriesInfiniteQuery } from '@/utils/useTimeEntriesInfiniteQuery';
 
 const page = usePage<{
@@ -65,7 +74,8 @@ const emit = defineEmits<{
 
 const showManualTimeEntryModal = ref(false);
 
-const { createTimeEntry: createTimeEntryMutation, deleteTimeEntry } = useTimeEntriesMutations();
+const { createTimeEntry: createTimeEntryMutation } = useTimeEntriesMutations();
+const { discardRunningTimer } = useTimeEntryActions();
 const { data: timeEntriesData } = useTimeEntriesInfiniteQuery();
 const timeEntries = computed(() => timeEntriesData.value?.pages.flatMap((page) => page.data) || []);
 const lastWorkTimeEntry = computed(() => getLastWorkTimeEntry(timeEntries.value));
@@ -140,18 +150,32 @@ async function createTimeEntryFromCurrentEntry() {
     currentTimeEntryStore.$reset();
 }
 
-const { handleApiRequestNotifications } = useNotificationsStore();
+// A8: discarding the running timer throws its time away, so it asks first and says how much
+const showDiscardConfirm = ref(false);
+const discardTitle = ref('');
+function requestDiscard() {
+    if (!currentTimeEntry.value.id) {
+        return;
+    }
+    discardTitle.value = discardTimerTitle(
+        dayjs().diff(dayjs(currentTimeEntry.value.start), 'second')
+    );
+    showDiscardConfirm.value = true;
+}
 
 async function discardCurrentTimeEntry() {
-    if (currentTimeEntry.value.id) {
-        await handleApiRequestNotifications(
-            () => deleteTimeEntry(currentTimeEntry.value.id),
-            'Time entry discarded successfully',
-            'Failed to discard time entry'
-        );
-        await currentTimeEntryStore.fetchCurrentTimeEntry();
-    }
+    await discardRunningTimer();
 }
+
+function showInvalidChange(message: string) {
+    useNotificationsStore().addNotification('error', message);
+}
+
+function openManualEntry() {
+    showManualTimeEntryModal.value = true;
+}
+
+defineExpose({ openManualEntry });
 
 // Time tracker UI mode is a per-device UI preference, stored client-side and keyed by organization
 const timeTrackerMode = useLocalStorage<TimeTrackerMode>(
@@ -181,6 +205,12 @@ const { tags } = useTagsQuery();
         :tasks
         :tags
         :clients></TimeEntryCreateModal>
+    <ConfirmActionDialog
+        v-model:open="showDiscardConfirm"
+        :title="discardTitle"
+        :description="DISCARD_TIMER_DESCRIPTION"
+        confirm-label="Discard"
+        @confirm="discardCurrentTimeEntry" />
     <CardTitle title="Time Tracker" :icon="ClockIcon"></CardTitle>
     <div class="relative pt-1.5">
         <TimeTrackerRunningInDifferentOrganizationOverlay
@@ -220,17 +250,31 @@ const { tags } = useTagsQuery();
                         @start-break="startBreak"
                         @resume-after-break="resumePreviousWorkAfterBreak"
                         @update-time-entry="updateTimeEntry"
-                        @create-time-entry="createTimeEntryFromCurrentEntry"></TimeTrackerControls>
+                        @create-time-entry="createTimeEntryFromCurrentEntry"
+                        @invalid="showInvalidChange"></TimeTrackerControls>
                 </div>
+                <!-- A8: logging finished work is a visible button, not only a "⋮" menu item -->
+                <Hint text="Log time you already worked, with a start and end">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        class="shrink-0"
+                        data-testid="add_time_button"
+                        @click="openManualEntry">
+                        <PlusIcon class="h-4 w-4" aria-hidden="true" />
+                        <span class="hidden sm:inline">Add time</span>
+                        <span class="sr-only sm:hidden">Add time</span>
+                    </Button>
+                </Hint>
                 <TimeTrackerMoreOptionsDropdown
                     :has-active-timer="isActive"
                     :time-tracker-mode="timeTrackerMode"
                     :is-on-break="isOnBreak"
                     :breaks-enabled="breaksEnabled"
-                    @manual-entry="showManualTimeEntryModal = true"
+                    @manual-entry="openManualEntry"
                     @start-break="startBreak"
                     @toggle-time-tracker-mode="toggleTimeTrackerMode"
-                    @discard="discardCurrentTimeEntry"></TimeTrackerMoreOptionsDropdown>
+                    @discard="requestDiscard"></TimeTrackerMoreOptionsDropdown>
             </div>
         </div>
     </div>

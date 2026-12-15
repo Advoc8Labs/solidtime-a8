@@ -5,12 +5,15 @@ import { ChartPieIcon } from '@heroicons/vue/20/solid';
 import DashboardCard from '@/Components/Dashboard/DashboardCard.vue';
 import type { UtilizationReport } from '@/packages/api/src';
 import { formatPlanHours } from '@/Components/Dashboard/myPlan';
+import Hint from '@/packages/ui/src/tooltip/Hint.vue';
+import InfoTip from '@/packages/ui/src/tooltip/InfoTip.vue';
 import {
     barPercent,
     monthElapsedShare,
     monthOf,
     personSummary,
     teamSummary,
+    toneLabel,
     UTILIZATION_REPORT_URL,
     type UtilizationCardSummary,
     type UtilizationTone,
@@ -63,6 +66,13 @@ const barClasses: Record<UtilizationTone, string> = {
     none: 'bg-text-tertiary',
 };
 
+// A8: what the percentage is, in plain words (same figures as the utilization report)
+const utilizationExplanation = computed(() =>
+    props.mode === 'team'
+        ? "Billable hours so far ÷ the team's capacity for the whole month. The dashed line is the part of the target to reach by today."
+        : 'Your billable hours so far ÷ your capacity for the whole month. The dashed line is the part of your target to reach by today.'
+);
+
 const behindNames = computed(() =>
     (team.value?.behindPace ?? []).map((person) => person.name).join(', ')
 );
@@ -83,6 +93,14 @@ const behindNames = computed(() =>
                         >{{ summary.utilization ?? 0 }}%</span
                     >
                     <span class="text-xs text-text-secondary">utilized to date</span>
+                    <InfoTip label="utilization" :text="utilizationExplanation" />
+                    <span
+                        v-if="toneLabel(summary.tone)"
+                        class="text-xs font-medium"
+                        :class="toneClasses[summary.tone]"
+                        data-testid="utilization_status"
+                        >{{ toneLabel(summary.tone) }}</span
+                    >
                 </div>
                 <span v-if="summary.target !== null" class="text-xs text-text-secondary text-right"
                     >{{ mode === 'team' ? 'blended target' : 'target' }}
@@ -99,20 +117,31 @@ const behindNames = computed(() =>
                         :style="{
                             width: barPercent(summary.utilization, summary.target) + '%',
                         }"></div>
-                    <div
-                        v-if="summary.target !== null"
-                        class="absolute -top-1 -bottom-1 border-l-2 border-text-secondary"
-                        :style="{ left: barPercent(summary.target, summary.utilization) + '%' }"
-                        title="Target"></div>
-                    <div
+                    <Hint v-if="summary.target !== null" :text="`Target: ${summary.target}%`">
+                        <div
+                            tabindex="0"
+                            :aria-label="`Target: ${summary.target}%`"
+                            class="absolute -top-1 -bottom-1 border-l-2 border-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            :style="{
+                                left: barPercent(summary.target, summary.utilization) + '%',
+                            }"></div>
+                    </Hint>
+                    <Hint
                         v-if="summary.expected !== null"
-                        class="absolute -top-1 -bottom-1 border-l-2 border-dashed border-text-tertiary"
-                        :style="{
-                            left:
-                                barPercent(summary.expected, summary.utilization, summary.target) +
-                                '%',
-                        }"
-                        title="Expected by now"></div>
+                        :text="`Expected by now: ${summary.expected}%`">
+                        <div
+                            tabindex="0"
+                            :aria-label="`Expected by now: ${summary.expected}%`"
+                            class="absolute -top-1 -bottom-1 border-l-2 border-dashed border-text-tertiary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            :style="{
+                                left:
+                                    barPercent(
+                                        summary.expected,
+                                        summary.utilization,
+                                        summary.target
+                                    ) + '%',
+                            }"></div>
+                    </Hint>
                 </div>
                 <div v-if="summary.expected !== null" class="mt-1.5 text-xs text-text-tertiary">
                     {{ summary.expected }}% expected by now · dashed line
@@ -143,9 +172,13 @@ const behindNames = computed(() =>
                     <dd
                         class="text-right tabular-nums"
                         :class="team.behindPace.length > 0 ? 'text-red-600 dark:text-red-400' : ''"
-                        :title="behindNames"
                         data-testid="utilization_behind_count">
-                        {{ team.behindPace.length }} of {{ team.peopleCount }}
+                        <Hint v-if="behindNames" :text="behindNames" focusable>
+                            <span>{{ team.behindPace.length }} of {{ team.peopleCount }}</span>
+                        </Hint>
+                        <template v-else
+                            >{{ team.behindPace.length }} of {{ team.peopleCount }}</template
+                        >
                     </dd>
                 </template>
             </dl>

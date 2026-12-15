@@ -6,6 +6,8 @@ import PopoverContent from '@/packages/ui/src/popover/PopoverContent.vue';
 import PopoverTrigger from '@/packages/ui/src/popover/PopoverTrigger.vue';
 import { CalendarDays, Check, ChevronDown, LockKeyhole, RefreshCw, Search } from '@lucide/vue';
 import { Button } from '@/packages/ui/src/Buttons';
+import Hint from '@/packages/ui/src/tooltip/Hint.vue';
+import ConfirmActionDialog from '@/packages/ui/src/TimeEntry/ConfirmActionDialog.vue';
 
 import type { GoogleCalendarEvent } from '@/utils/timeSuggestions';
 export type { GoogleCalendarEvent };
@@ -115,6 +117,12 @@ async function initialize() {
         window.history.replaceState({}, '', url);
     }
 }
+// A8: disconnecting signs the user out of Google here, so it asks first
+const showDisconnectConfirm = ref(false);
+function requestDisconnect() {
+    pickerOpen.value = false;
+    showDisconnectConfirm.value = true;
+}
 async function disconnect() {
     try {
         await axios.delete(`${base}/connection`);
@@ -210,24 +218,26 @@ onBeforeUnmount(() => {
                                 <button
                                     type="button"
                                     class="text-red-500 hover:underline"
-                                    @click="disconnect">
+                                    @click="requestDisconnect">
                                     Disconnect
                                 </button>
                             </div>
                         </div>
                     </PopoverContent>
                 </Popover>
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label="Refresh Google Calendar"
-                    :disabled="loading"
-                    @click="loadEvents">
-                    <RefreshCw
-                        class="h-4 w-4"
-                        :class="{ 'animate-spin': loading }"
-                        aria-hidden="true" />
-                </Button>
+                <Hint text="Refresh events" :focusable="loading">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label="Refresh events"
+                        :disabled="loading"
+                        @click="loadEvents">
+                        <RefreshCw
+                            class="h-4 w-4"
+                            :class="{ 'animate-spin': loading }"
+                            aria-hidden="true" />
+                    </Button>
+                </Hint>
                 <label class="flex cursor-pointer items-center gap-2 text-xs">
                     <input
                         v-model="showEvents"
@@ -272,5 +282,11 @@ onBeforeUnmount(() => {
             class="mt-2 text-xs text-text-secondary">
             No timed events in these dates. All-day, cancelled and declined events are excluded.
         </p>
+        <ConfirmActionDialog
+            v-model:open="showDisconnectConfirm"
+            title="Disconnect Google Calendar?"
+            description="You'll need to sign in again."
+            confirm-label="Disconnect"
+            @confirm="disconnect" />
     </section>
 </template>

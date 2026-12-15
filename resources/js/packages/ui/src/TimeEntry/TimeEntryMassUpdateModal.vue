@@ -259,7 +259,7 @@ const showBreakWarning = computed(
                             <SelectValue>
                                 <span v-if="billable === undefined">Set billable status</span>
                                 <span v-else-if="billable === true">Billable</span>
-                                <span v-else>Non Billable</span>
+                                <span v-else>Non-billable</span>
                             </SelectValue>
                         </SelectTrigger>
                         <SelectContent>
@@ -269,7 +269,7 @@ const showBreakWarning = computed(
                             <SelectItem value="billable" :disabled="billableRatesLocked"
                                 >Billable</SelectItem
                             >
-                            <SelectItem value="non-billable">Non Billable</SelectItem>
+                            <SelectItem value="non-billable">Non-billable</SelectItem>
                         </SelectContent>
                     </Select>
                 </Field>

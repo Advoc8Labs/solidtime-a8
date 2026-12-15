@@ -255,14 +255,14 @@ const billableProxy = computed({
                         <SelectTrigger :show-chevron="false">
                             <SelectValue class="flex items-center gap-2">
                                 <BillableIcon class="h-4 text-icon-default" />
-                                <span>{{ timeEntry.billable ? 'Billable' : 'Non-Billable' }}</span>
+                                <span>{{ timeEntry.billable ? 'Billable' : 'Non-billable' }}</span>
                             </SelectValue>
                         </SelectTrigger>
                         <SelectContent>
                             <SelectItem value="true" :disabled="billableRatesLocked"
                                 >Billable</SelectItem
                             >
-                            <SelectItem value="false">Non Billable</SelectItem>
+                            <SelectItem value="false">Non-billable</SelectItem>
                             <p
                                 v-if="billableNotCounted"
                                 class="px-2 py-1.5 text-xs text-text-secondary max-w-64">

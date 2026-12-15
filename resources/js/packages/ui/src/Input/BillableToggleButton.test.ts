@@ -12,9 +12,10 @@ describe('BillableToggleButton', () => {
         });
         const button = wrapper.get('button');
 
-        expect(button.attributes('aria-label')).toBe('Non Billable');
+        expect(button.attributes('aria-label')).toBe('Billable');
+        expect(button.attributes('aria-pressed')).toBe('false');
         expect(button.attributes('aria-description')).toBe(
-            'Time without a project counts as internal on Utilization.'
+            'Non-billable: click to make billable. Time without a project counts as internal on Utilization.'
         );
         expect(button.classes()).toContain('opacity-40');
 
@@ -22,12 +23,13 @@ describe('BillableToggleButton', () => {
         expect(wrapper.emitted('changed')).toEqual([[true]]);
     });
 
-    it('is not greyed out without a reason', () => {
+    it('is not greyed out without a reason and says what a click does', () => {
         const wrapper = mount(BillableToggleButton, { props: { modelValue: true } });
         const button = wrapper.get('button');
 
         expect(button.attributes('aria-label')).toBe('Billable');
-        expect(button.attributes('aria-description')).toBeUndefined();
+        expect(button.attributes('aria-pressed')).toBe('true');
+        expect(button.attributes('aria-description')).toBe('Billable: click to make non-billable');
         expect(button.classes()).not.toContain('opacity-40');
     });
 });

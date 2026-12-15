@@ -3,12 +3,17 @@ import { computed, inject, type ComputedRef } from 'vue';
 import { formatHumanReadableDuration } from '../utils/time';
 import type { Organization } from '@/packages/api/src';
 import type { Dayjs } from 'dayjs';
+import { LockClosedIcon } from '@heroicons/vue/16/solid';
+import Hint from '../tooltip/Hint.vue';
+import { lockedDayHint, lockedDayLabel, type LockedDayStatus } from '../TimeEntry/timeEntryActions';
 
 const props = defineProps<{
     date: Dayjs;
     totalSeconds?: number;
     breakSeconds?: number;
     isToday?: boolean;
+    /** A8: the day is submitted or approved on the timesheet */
+    lockedStatus?: LockedDayStatus | null;
 }>();
 
 const totalSecondsValue = computed(() => props.totalSeconds ?? 0);
@@ -50,5 +55,13 @@ const durationSummary = computed(() => {
             data-testid="day_duration_summary"
             >{{ durationSummary }}</span
         >
+        <Hint v-if="lockedStatus" :text="lockedDayHint(lockedStatus)" focusable>
+            <span
+                class="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-text-secondary"
+                data-testid="day_locked_status">
+                <LockClosedIcon class="h-3 w-3" aria-hidden="true" />
+                {{ lockedDayLabel(lockedStatus) }}
+            </span>
+        </Hint>
     </div>
 </template>

@@ -3,6 +3,8 @@ import TagDropdown from '@/packages/ui/src/Tag/TagDropdown.vue';
 import { computed } from 'vue';
 import TagBadge from '@/packages/ui/src/Tag/TagBadge.vue';
 import type { Tag } from '@/packages/api/src';
+import HintedTriggerButton from '@/packages/ui/src/TimeEntry/HintedTriggerButton.vue';
+import { tagButtonLabel } from '@/packages/ui/src/TimeEntry/timeEntryActions';
 
 const props = withDefaults(
     defineProps<{
@@ -27,6 +29,9 @@ const timeEntryTags = computed<Tag[]>(() => {
     return props.tags.filter((tag) => model.value.includes(tag.id));
 });
 
+// A8: "Add tags" or "Tags: a, b", as the accessible name and the hint
+const label = computed(() => tagButtonLabel(props.tags, model.value));
+
 const displayName = computed(() => {
     if (props.compact && timeEntryTags.value.length > 0) {
         const count = timeEntryTags.value.length;
@@ -49,7 +54,8 @@ const displayName = computed(() => {
         :create-tag
         @changed="emit('changed', model)">
         <template #trigger>
-            <button
+            <HintedTriggerButton
+                :label="label"
                 data-testid="time_entry_tag_dropdown"
                 :class="[
                     'group/dropdown focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:opacity-100 transition focus:bg-card-background-separator hover:bg-card-background-separator rounded-full flex items-center justify-center',
@@ -61,7 +67,7 @@ const displayName = computed(() => {
                     :show-icon="!(compact && timeEntryTags.length > 0)"
                     class="border-0 sm:px-1.5 text-icon-default group-focus-within/dropdown:text-text-primary whitespace-nowrap"
                     :name="displayName"></TagBadge>
-            </button>
+            </HintedTriggerButton>
         </template>
     </TagDropdown>
 </template>

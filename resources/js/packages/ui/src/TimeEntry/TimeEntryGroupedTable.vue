@@ -19,6 +19,11 @@ import TimeEntryAggregateRow from '@/packages/ui/src/TimeEntry/TimeEntryAggregat
 import TimeEntryRowHeading from '@/packages/ui/src/TimeEntry/TimeEntryRowHeading.vue';
 import TimeEntryRow from '@/packages/ui/src/TimeEntry/TimeEntryRow.vue';
 import type { TimeEntriesGroupedByType } from '@/types/time-entries';
+import {
+    rowTimerAction,
+    startBodyFrom,
+    type LockedDayStatus,
+} from '@/packages/ui/src/TimeEntry/timeEntryActions';
 
 const selectedTimeEntries = defineModel<TimeEntry[]>('selected', {
     default: () => [],
@@ -45,6 +50,16 @@ const props = withDefaults(
         groupSimilarTimeEntries?: boolean;
         // Host-provided navigation to the calendar for a break's day (YYYY-MM-DD)
         fixInCalendar?: (date: string) => void;
+        /** A8: start a new timer with an entry's details (the host stops a running one and says so) */
+        continueTimeEntry?: (entry: TimeEntry) => void;
+        /** A8: stop the running timer, for the play/stop button of a running row */
+        stopTimer?: () => void;
+        /** A8: copy an entry without touching the running timer */
+        duplicateTimeEntry?: (entry: TimeEntry) => void;
+        /** A8: a timer runs, so starting another one stops it */
+        timerRunning?: boolean;
+        /** A8: days (YYYY-MM-DD) submitted or approved on the Timesheet, shown read-only */
+        lockedDays?: Record<string, LockedDayStatus>;
     }>(),
     {
         groupSimilarTimeEntries: true,
@@ -123,17 +138,30 @@ const groupedTimeEntries = computed(() => {
     return groupedEntriesByDayAndType;
 });
 
+// A8: a running row's button only stops the timer; any other row starts a new timer with its details
 function startTimeEntryFromExisting(entry: TimeEntry) {
-    props.createTimeEntry({
-        project_id: entry.project_id,
-        task_id: entry.task_id,
-        start: getDayJsInstance().utc().format(),
-        end: null,
-        billable: entry.billable,
-        type: entry.type,
-        description: entry.description,
-        tags: [...entry.tags],
-    });
+    if (rowTimerAction(entry) === 'stop') {
+        props.stopTimer?.();
+        return;
+    }
+    if (props.continueTimeEntry) {
+        props.continueTimeEntry(entry);
+        return;
+    }
+    props.createTimeEntry(startBodyFrom(entry, getDayJsInstance().utc().format()));
+}
+
+// A8: Duplicate copies the entry and leaves the running timer alone
+function duplicateEntry(entry: TimeEntry) {
+    if (props.duplicateTimeEntry) {
+        props.duplicateTimeEntry(entry);
+        return;
+    }
+    props.createTimeEntry(entry);
+}
+
+function lockedStatusOf(day: string | number): LockedDayStatus | null {
+    return props.lockedDays?.[String(day)] ?? null;
 }
 
 function sumDuration(timeEntries: TimeEntry[]) {
@@ -183,6 +211,7 @@ function unselectAllTimeEntries(value: TimeEntriesGroupedByType[]) {
                 :checked="
                     value.every((timeEntry: TimeEntry) => selectedTimeEntries.includes(timeEntry))
                 "
+                :locked-status="lockedStatusOf(key)"
                 @select-all="selectAllTimeEntries(value)"
                 @unselect-all="unselectAllTimeEntries(value)"></TimeEntryRowHeading>
             <template v-for="entry in value" :key="entry.id">
@@ -198,7 +227,9 @@ function unselectAllTimeEntries(value: TimeEntriesGroupedByType[]) {
                     :tags="tags"
                     :clients
                     :on-start-stop-click="startTimeEntryFromExisting"
-                    :duplicate-time-entry="createTimeEntry"
+                    :duplicate-time-entry="duplicateEntry"
+                    :timer-running="timerRunning"
+                    :locked-status="lockedStatusOf(key)"
                     :update-time-entries
                     :update-time-entry
                     :delete-time-entries
@@ -243,7 +274,9 @@ function unselectAllTimeEntries(value: TimeEntriesGroupedByType[]) {
                     :update-time-entry
                     :on-start-stop-click="() => startTimeEntryFromExisting(entry)"
                     :delete-time-entry="() => deleteTimeEntries([entry])"
-                    :duplicate-time-entry="() => createTimeEntry(entry)"
+                    :duplicate-time-entry="() => duplicateEntry(entry.timeEntries[0]!)"
+                    :timer-running="timerRunning"
+                    :locked-status="lockedStatusOf(key)"
                     :create-time-entry="createTimeEntry"
                     :placement-hint="breakPlacementHints[entry.timeEntries[0]!.id] ?? null"
                     :fix-in-calendar="fixInCalendar"
