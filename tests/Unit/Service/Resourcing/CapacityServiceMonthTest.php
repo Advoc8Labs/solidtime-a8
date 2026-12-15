@@ -62,6 +62,29 @@ class CapacityServiceMonthTest extends TestCaseWithDatabase
         $this->assertSame(17 * 8 * self::HOUR, $capacities[$member->getKey()]['2026-12']);
     }
 
+    public function test_capacity_to_date_counts_the_days_up_to_and_including_the_last_day(): void
+    {
+        // Arrange
+        $member = Member::factory()->create(['employment_type' => EmploymentType::Fte]);
+        MemberLeave::factory()->forMember($member)
+            ->between(Carbon::parse('2026-12-07'), Carbon::parse('2026-12-07'))
+            ->create();
+        MemberLeave::factory()->forMember($member)
+            ->between(Carbon::parse('2026-12-21'), Carbon::parse('2026-12-22'))
+            ->create();
+        OrganizationHoliday::factory()->forOrganization($member->organization)->on(Carbon::parse('2026-12-16'))->create();
+
+        // Act
+        $toDate = $this->service->capacitiesByMonth([$member], ['2026-11', '2026-12', '2027-01'], '2026-12-16');
+
+        // Assert
+        // Months before the last day are whole, months after it have no capacity
+        $this->assertSame(168 * self::HOUR, $toDate[$member->getKey()]['2026-11']);
+        $this->assertSame(0, $toDate[$member->getKey()]['2027-01']);
+        // 12 weekdays from the 1st to the 16th, minus one day of leave and the holiday on the 16th; the leave after it does not count
+        $this->assertSame(10 * 8 * self::HOUR, $toDate[$member->getKey()]['2026-12']);
+    }
+
     public function test_holidays_do_not_reduce_the_capacity_of_freelancers(): void
     {
         // Arrange

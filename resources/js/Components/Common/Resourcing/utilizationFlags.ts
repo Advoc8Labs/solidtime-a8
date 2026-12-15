@@ -14,7 +14,7 @@ export const UTILIZATION_FLAGS: Record<string, FlagInfo> = {
     },
     under_target: {
         label: 'under target',
-        description: 'Utilization more than 10 points under target',
+        description: 'Completed month, more than 10 points under target.',
         tone: 'amber',
     },
     cap_near: { label: 'near cap', description: '90% of the contract cap used', tone: 'amber' },
@@ -59,8 +59,16 @@ export function flagsByMember(
 
 export type FlagChip = { label: string; title: string; tone: UtilizationFlagTone };
 
+/** A8: the description of a flag; "under target" uses the organization's amber band like the API. */
+export function flagChipDescription(flag: string, amberPoints?: number): string {
+    if (flag === 'under_target' && amberPoints !== undefined) {
+        return `Completed month, more than ${amberPoints} points under target.`;
+    }
+    return UTILIZATION_FLAGS[flag]?.description ?? flag;
+}
+
 /** One small chip for a person: the most important flag, "+n" for the others, all of them in the title. */
-export function flagChip(flags: string[] | undefined): FlagChip | null {
+export function flagChip(flags: string[] | undefined, amberPoints?: number): FlagChip | null {
     if (!flags || flags.length === 0) {
         return null;
     }
@@ -72,7 +80,7 @@ export function flagChip(flags: string[] | undefined): FlagChip | null {
         (sorted.length > 1 ? ` +${sorted.length - 1}` : '');
     const title =
         'Utilization this month: ' +
-        sorted.map((flag) => UTILIZATION_FLAGS[flag]?.description ?? flag).join(' · ');
+        sorted.map((flag) => flagChipDescription(flag, amberPoints)).join(' · ');
     return { label, title, tone: info?.tone ?? 'neutral' };
 }
 

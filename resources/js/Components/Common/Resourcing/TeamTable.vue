@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { Popover, PopoverContent, PopoverTrigger } from '@/packages/ui/src/popover';
 import { Button } from '@/packages/ui/src/Buttons';
+import Hint from '@/packages/ui/src/tooltip/Hint.vue';
 import type { TeamPerson, TeamWeek } from '@/packages/api/src';
 import {
     bucketClasses,
@@ -29,7 +30,16 @@ const props = defineProps<{
     loading: boolean;
     /** Active current-month utilization flags per member ID (only with utilization:view:all) */
     utilizationFlags?: Record<string, string[]>;
+    /** Amber band of the organization in points, for the "under target" hint */
+    amberPoints?: number;
 }>();
+
+const TENTATIVE_HINT = 'Tentative bookings, not counted in the load %.';
+
+function cellHint(week: TeamWeek): string {
+    const label = cellLabel(week);
+    return label.tentative ? `${label.title} · ${TENTATIVE_HINT}` : label.title;
+}
 
 const emit = defineEmits<{
     book: [person: TeamPerson, monday: string, freeHours: number];
@@ -40,7 +50,7 @@ const openCell = ref<string | null>(null);
 const flagChips = computed(() => {
     const chips: Record<string, FlagChip> = {};
     for (const [memberId, flags] of Object.entries(props.utilizationFlags ?? {})) {
-        const chip = flagChip(flags);
+        const chip = flagChip(flags, props.amberPoints);
         if (chip) {
             chips[memberId] = chip;
         }
@@ -144,18 +154,21 @@ function book(person: TeamPerson, monday: string) {
                                 class="text-xs px-1.5 py-0.5 rounded-full border border-card-border text-text-tertiary whitespace-nowrap"
                                 >placeholder</span
                             >
-                            <span
+                            <Hint
                                 v-if="flagChips[person.member_id]"
-                                :class="
-                                    twMerge(
-                                        'text-xs px-1.5 py-0.5 rounded-full whitespace-nowrap',
-                                        flagChipClasses(flagChips[person.member_id]!.tone)
-                                    )
-                                "
-                                :title="flagChips[person.member_id]!.title"
-                                data-testid="team_utilization_flag"
-                                >{{ flagChips[person.member_id]!.label }}</span
-                            >
+                                :text="flagChips[person.member_id]!.title"
+                                focusable>
+                                <span
+                                    :class="
+                                        twMerge(
+                                            'text-xs px-1.5 py-0.5 rounded-full whitespace-nowrap',
+                                            flagChipClasses(flagChips[person.member_id]!.tone)
+                                        )
+                                    "
+                                    data-testid="team_utilization_flag"
+                                    >{{ flagChips[person.member_id]!.label }}</span
+                                >
+                            </Hint>
                         </div>
                         <div class="text-xs font-normal text-text-tertiary truncate">
                             {{ [person.job_title, person.department].filter(Boolean).join(' · ') }}
@@ -173,27 +186,29 @@ function book(person: TeamPerson, monday: string) {
                         <Popover
                             :open="openCell === cellKey(person, monday)"
                             @update:open="(open: boolean) => setOpen(person, monday, open)">
-                            <PopoverTrigger as-child>
-                                <button
-                                    type="button"
-                                    :title="cellLabel(weekOf(person, monday)).title"
-                                    :data-bucket="loadBucket(weekOf(person, monday))"
-                                    :class="
-                                        twMerge(
-                                            'w-full h-11 rounded flex flex-col items-center justify-center leading-tight tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                                            bucketClasses[loadBucket(weekOf(person, monday))],
-                                            hasTimeOff(weekOf(person, monday)) &&
-                                                'resourcing-hatched'
-                                        )
-                                    ">
-                                    <span>{{ cellLabel(weekOf(person, monday)).main }}</span>
-                                    <span
-                                        v-if="cellLabel(weekOf(person, monday)).tentative"
-                                        class="text-[10.5px] text-purple-600 dark:text-purple-300"
-                                        >{{ cellLabel(weekOf(person, monday)).tentative }}</span
-                                    >
-                                </button>
-                            </PopoverTrigger>
+                            <Hint :text="cellHint(weekOf(person, monday))">
+                                <PopoverTrigger as-child>
+                                    <button
+                                        type="button"
+                                        :aria-label="`${person.name}, week of ${weekLabel(monday)}: ${cellHint(weekOf(person, monday))}`"
+                                        :data-bucket="loadBucket(weekOf(person, monday))"
+                                        :class="
+                                            twMerge(
+                                                'w-full h-11 rounded flex flex-col items-center justify-center leading-tight tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                                bucketClasses[loadBucket(weekOf(person, monday))],
+                                                hasTimeOff(weekOf(person, monday)) &&
+                                                    'resourcing-hatched'
+                                            )
+                                        ">
+                                        <span>{{ cellLabel(weekOf(person, monday)).main }}</span>
+                                        <span
+                                            v-if="cellLabel(weekOf(person, monday)).tentative"
+                                            class="text-[10.5px] text-purple-600 dark:text-purple-300"
+                                            >{{ cellLabel(weekOf(person, monday)).tentative }}</span
+                                        >
+                                    </button>
+                                </PopoverTrigger>
+                            </Hint>
                             <PopoverContent class="w-72 p-3 space-y-2 text-sm" align="start">
                                 <div class="font-semibold text-text-primary">
                                     {{ person.name }} · week of {{ weekLabel(monday) }}
@@ -224,11 +239,14 @@ function book(person: TeamPerson, monday: string) {
                                                 class="inline-block size-2.5 rounded-full shrink-0"
                                                 :style="{ backgroundColor: project.color }"></span>
                                             <span class="truncate">{{ project.project_name }}</span>
-                                            <span
+                                            <Hint
                                                 v-if="project.is_tentative"
-                                                class="text-[10.5px] text-purple-600 dark:text-purple-300"
-                                                >tent.</span
-                                            >
+                                                :text="TENTATIVE_HINT">
+                                                <span
+                                                    class="text-[10.5px] text-purple-600 dark:text-purple-300"
+                                                    >tent.</span
+                                                >
+                                            </Hint>
                                         </a>
                                         <span class="tabular-nums text-text-secondary">{{
                                             formatHours(project.seconds)

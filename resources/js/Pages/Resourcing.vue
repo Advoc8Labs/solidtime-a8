@@ -14,6 +14,8 @@ import {
     SelectValue,
 } from '@/packages/ui/src/select';
 import LoadingSpinner from '@/packages/ui/src/LoadingSpinner.vue';
+import Hint from '@/packages/ui/src/tooltip/Hint.vue';
+import InfoTip from '@/packages/ui/src/tooltip/InfoTip.vue';
 import ResourcingDateInput from '@/Components/Common/Resourcing/ResourcingDateInput.vue';
 import TeamTable from '@/Components/Common/Resourcing/TeamTable.vue';
 import TeamBookModal from '@/Components/Common/Resourcing/TeamBookModal.vue';
@@ -38,7 +40,15 @@ import {
 } from '@/Components/Common/Resourcing/teamView';
 import { useResourcingTeamQuery } from '@/utils/useResourcingTeam';
 import { useMembersQuery } from '@/utils/useMembersQuery';
-import { canPlanResourcing, canViewAllUtilization, canViewMembers } from '@/utils/permissions';
+import {
+    canPlanResourcing,
+    canViewAllResourcing,
+    canViewAllUtilization,
+    canViewMembers,
+} from '@/utils/permissions';
+import { useOrganizationQuery } from '@/utils/useOrganizationQuery';
+import { getCurrentOrganizationId } from '@/utils/useUser';
+import { AMBER_POINTS } from '@/Components/Common/Resourcing/utilizationReport';
 import { useUtilizationMonthQuery } from '@/utils/useUtilization';
 import { flagsByMember } from '@/Components/Common/Resourcing/utilizationFlags';
 import { getLocalizedDayJs } from '@/packages/ui/src/utils/time';
@@ -64,9 +74,11 @@ const range = ref<WeekRange>(
           : defaultRange(today)
 );
 
-// Filters exclude people. "My projects" is on by default, but off when the page is opened with a search.
+// Filters exclude people. A8: "Only people on my projects" is off by default for people who can see the whole
+// team (resourcing:view:all or utilization:view:all), on for the others, and off when the page is opened with a search.
+const canSeeWholeTeam = canViewAllResourcing() || canViewAllUtilization();
 const filters = reactive<TeamFilters>({
-    mine: urlSearch.mine ?? !urlHasSearch,
+    mine: urlSearch.mine ?? (!urlHasSearch && !canSeeWholeTeam),
     placeholders: true,
     type: null,
     department: null,
@@ -134,6 +146,14 @@ const { data: utilizationReport } = useUtilizationMonthQuery(() =>
     canViewAllUtilization() ? { month: utilizationMonth, includePlaceholders: true } : null
 );
 const utilizationFlags = computed(() => flagsByMember(utilizationReport.value, utilizationMonth));
+// The organization's amber band decides the "under target" flag (A8)
+const { organization } = useOrganizationQuery(getCurrentOrganizationId()!);
+const amberPoints = computed(() => organization.value?.utilization_amber_points ?? AMBER_POINTS);
+
+const MINE_HINT =
+    'Shows you and people booked on projects you belong to. Turn off to see the whole team.';
+const PLACEHOLDERS_INFO =
+    'Include placeholder people (unfilled roles you plan with) in the list and totals.';
 
 const orderedPeople = computed(() => orderPeople(people.value, searchActive.value));
 const matchCount = computed(() => people.value.filter((person) => person.matches).length);
@@ -227,22 +247,29 @@ function openBooking(person: TeamPerson, monday: string, freeHours: number) {
             </form>
 
             <div class="flex flex-wrap items-center gap-3 text-sm">
-                <label class="flex items-center gap-2 text-text-primary">
-                    <input
-                        v-model="filters.mine"
-                        type="checkbox"
-                        name="teamFilterMine"
-                        class="rounded border-input-border bg-transparent text-accent-500 focus:ring-ring" />
-                    My projects
-                </label>
-                <label class="flex items-center gap-2 text-text-primary">
-                    <input
-                        v-model="filters.placeholders"
-                        type="checkbox"
-                        name="teamFilterPlaceholders"
-                        class="rounded border-input-border bg-transparent text-accent-500 focus:ring-ring" />
-                    Placeholders
-                </label>
+                <span class="flex items-center gap-1">
+                    <label class="flex items-center gap-2 text-text-primary">
+                        <input
+                            v-model="filters.mine"
+                            type="checkbox"
+                            name="teamFilterMine"
+                            :aria-description="MINE_HINT"
+                            class="rounded border-input-border bg-transparent text-accent-500 focus:ring-ring" />
+                        Only people on my projects
+                    </label>
+                    <InfoTip label="Only people on my projects" :text="MINE_HINT" />
+                </span>
+                <span class="flex items-center gap-1">
+                    <label class="flex items-center gap-2 text-text-primary">
+                        <input
+                            v-model="filters.placeholders"
+                            type="checkbox"
+                            name="teamFilterPlaceholders"
+                            class="rounded border-input-border bg-transparent text-accent-500 focus:ring-ring" />
+                        Placeholders
+                    </label>
+                    <InfoTip label="Placeholders" :text="PLACEHOLDERS_INFO" />
+                </span>
                 <Select v-model="typeValue">
                     <SelectTrigger size="sm" class="w-36" aria-label="Type">
                         <SelectValue />
@@ -295,6 +322,7 @@ function openBooking(person: TeamPerson, monday: string, freeHours: number) {
                 :can-plan="canPlanResourcing()"
                 :loading="isLoading"
                 :utilization-flags="utilizationFlags"
+                :amber-points="amberPoints"
                 @book="openBooking" />
 
             <div class="text-xs text-text-tertiary flex flex-wrap gap-x-3 gap-y-1">
@@ -313,9 +341,11 @@ function openBooking(person: TeamPerson, monday: string, freeHours: number) {
                     100%</span
                 >
                 <span>hatched: leave or holiday</span>
-                <span class="text-purple-600 dark:text-purple-300"
-                    >+x% tent.: tentative, not counted in the main number</span
-                >
+                <Hint text="Tentative bookings, not counted in the load %." focusable>
+                    <span class="text-purple-600 dark:text-purple-300"
+                        >+x% tent.: tentative, not counted in the main number</span
+                    >
+                </Hint>
             </div>
 
             <TeamUnassignedRoles :roles="unassignedRoles" @find-someone="findSomeone" />

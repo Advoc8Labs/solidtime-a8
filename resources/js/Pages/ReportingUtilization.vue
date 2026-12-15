@@ -6,7 +6,8 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import MainContainer from '@/packages/ui/src/MainContainer.vue';
 import PageTitle from '@/Components/Common/PageTitle.vue';
 import ReportingTabNavbar from '@/Components/Common/Reporting/ReportingTabNavbar.vue';
-import StatCard from '@/Components/Common/StatCard.vue';
+import ReportingKpiCard from '@/Components/Common/Reporting/ReportingKpiCard.vue';
+import InfoTip from '@/packages/ui/src/tooltip/InfoTip.vue';
 import { Button } from '@/packages/ui/src/Buttons';
 import {
     Select,
@@ -24,7 +25,10 @@ import { employmentTypeOptions } from '@/Components/Common/Resourcing/memberReso
 import { departmentsOf } from '@/Components/Common/Resourcing/teamView';
 import {
     AMBER_POINTS,
+    BENCH_POINTS,
     TONE_TEXT_CLASS,
+    UTILIZATION_COLOUR_NOTE,
+    UTILIZATION_DEFINITION,
     addMonths,
     buildUtilizationQuery,
     defaultKpiMonth,
@@ -205,6 +209,20 @@ function openCell(person: UtilizationPerson, month: string) {
     panelOpen.value = true;
 }
 const highlighted = computed(() => (panelOpen.value ? selected.value : null));
+
+// A8: definitions of the key figures
+const TEAM_UTILIZATION_INFO = `${UTILIZATION_DEFINITION} ${UTILIZATION_COLOUR_NOTE}`;
+const UNDER_TARGET_INFO =
+    'People whose utilization this month is below their own target, by any amount.';
+const INTERNAL_HOURS_INFO =
+    'Time on internal projects or tasks, or with no project. Non-billable client work is not included.';
+const benchInfo = computed(() =>
+    kpis.value
+        ? `People whose firm billable plan for ${monthLabel(kpis.value.nextMonth)} is more than ${BENCH_POINTS} points under their target.`
+        : ''
+);
+const PLACEHOLDERS_INFO =
+    'Include placeholder people (unfilled roles you plan with) in the list and totals.';
 </script>
 
 <template>
@@ -217,6 +235,9 @@ const highlighted = computed(() => (panelOpen.value ? selected.value : null));
                     active="utilization"
                     class="hidden sm:flex"></ReportingTabNavbar>
             </div>
+        </MainContainer>
+        <MainContainer class="sm:hidden py-2 border-b border-default-background-separator">
+            <ReportingTabNavbar active="utilization"></ReportingTabNavbar>
         </MainContainer>
 
         <MainContainer v-if="!canSeeReport" class="py-10">
@@ -294,14 +315,17 @@ const highlighted = computed(() => (panelOpen.value ? selected.value : null));
                             </SelectItem>
                         </SelectContent>
                     </Select>
-                    <label class="flex items-center gap-2 text-text-primary">
-                        <input
-                            v-model="filters.placeholders"
-                            type="checkbox"
-                            name="utilizationFilterPlaceholders"
-                            class="rounded border-input-border bg-transparent text-accent-500 focus:ring-ring" />
-                        Placeholders
-                    </label>
+                    <span class="flex items-center gap-1">
+                        <label class="flex items-center gap-2 text-text-primary">
+                            <input
+                                v-model="filters.placeholders"
+                                type="checkbox"
+                                name="utilizationFilterPlaceholders"
+                                class="rounded border-input-border bg-transparent text-accent-500 focus:ring-ring" />
+                            Placeholders
+                        </label>
+                        <InfoTip label="Placeholders" :text="PLACEHOLDERS_INFO" />
+                    </span>
                 </template>
                 <LoadingSpinner v-if="isFetching" class="size-4" />
                 <span class="flex-1"></span>
@@ -362,12 +386,24 @@ const highlighted = computed(() => (panelOpen.value ? selected.value : null));
                     >
                 </div>
                 <dl class="grid grid-cols-2 lg:grid-cols-5 gap-3">
-                    <StatCard
+                    <ReportingKpiCard
                         :title="canViewAll ? 'Team utilization' : 'My utilization'"
+                        :info="TEAM_UTILIZATION_INFO"
                         data-testid="utilization_kpi_team">
                         <span class="tabular-nums" :class="TONE_TEXT_CLASS[kpis.tone]">{{
                             formatPercent(kpis.utilization)
                         }}</span>
+                        <span
+                            v-if="kpis.phase === 'current'"
+                            class="pl-1 text-sm font-normal text-text-secondary"
+                            >to date</span
+                        >
+                        <span
+                            v-if="kpis.fullMonthUtilization !== null"
+                            class="block text-xs font-normal pt-0.5 text-text-secondary"
+                            data-testid="utilization_kpi_full_month"
+                            >{{ formatPercent(kpis.fullMonthUtilization) }} of full month</span
+                        >
                         <span class="block text-xs font-normal pt-0.5 text-text-tertiary">
                             <template v-if="kpis.blendedTarget !== null"
                                 >target {{ kpis.blendedTarget }}%</template
@@ -377,47 +413,53 @@ const highlighted = computed(() => (panelOpen.value ? selected.value : null));
                                 · plan {{ kpis.plannedUtilization }}%</template
                             >
                         </span>
-                    </StatCard>
-                    <StatCard
+                    </ReportingKpiCard>
+                    <ReportingKpiCard
                         :title="kpis.phase === 'future' ? 'Planned billable' : 'Billable hours'">
                         <span class="tabular-nums">{{
                             formatUtilizationHours(kpis.billableSeconds)
                         }}</span>
-                    </StatCard>
-                    <StatCard
-                        :title="kpis.phase === 'future' ? 'Planned internal' : 'Internal hours'">
+                    </ReportingKpiCard>
+                    <ReportingKpiCard
+                        :title="kpis.phase === 'future' ? 'Planned internal' : 'Internal hours'"
+                        :info="INTERNAL_HOURS_INFO">
                         <span class="tabular-nums">{{
                             formatUtilizationHours(kpis.internalSeconds)
                         }}</span>
-                    </StatCard>
-                    <StatCard title="Under target">
+                    </ReportingKpiCard>
+                    <ReportingKpiCard
+                        title="Under target"
+                        :info="UNDER_TARGET_INFO"
+                        data-testid="utilization_kpi_under_target">
                         <span class="tabular-nums">{{ kpis.peopleUnderTarget }}</span>
                         <span class="block text-xs font-normal pt-0.5 text-text-tertiary"
                             >of {{ kpis.peopleWithTarget }} with a target</span
                         >
-                    </StatCard>
-                    <StatCard title="Bench next month">
+                    </ReportingKpiCard>
+                    <ReportingKpiCard title="Bench next month" :info="benchInfo">
                         <span class="tabular-nums">{{
                             kpis.benchNextMonth === null ? '–' : kpis.benchNextMonth
                         }}</span>
                         <span class="block text-xs font-normal pt-0.5 text-text-tertiary"
                             >{{ monthLabel(kpis.nextMonth) }}, planned under target</span
                         >
-                    </StatCard>
+                    </ReportingKpiCard>
                 </dl>
                 <dl
                     v-if="showMoney && kpiMoney"
                     class="grid grid-cols-2 lg:grid-cols-3 gap-3"
                     data-testid="utilization_money_kpis">
-                    <StatCard title="Revenue">
+                    <ReportingKpiCard
+                        title="Revenue"
+                        info="Billable hours × the billable rate of each time entry.">
                         <span class="tabular-nums">{{ moneyText(kpiMoney.revenue) }}</span>
-                    </StatCard>
-                    <StatCard title="Cost">
+                    </ReportingKpiCard>
+                    <ReportingKpiCard title="Cost" info="All tracked hours × cost rate.">
                         <span class="tabular-nums">{{ moneyText(kpiMoney.cost) }}</span>
-                    </StatCard>
-                    <StatCard title="Margin">
+                    </ReportingKpiCard>
+                    <ReportingKpiCard title="Margin" info="Revenue minus cost.">
                         <span class="tabular-nums">{{ moneyText(kpiMoney.margin) }}</span>
-                    </StatCard>
+                    </ReportingKpiCard>
                 </dl>
             </section>
 
@@ -431,7 +473,10 @@ const highlighted = computed(() => (panelOpen.value ? selected.value : null));
                 @select="openCell" />
 
             <div class="text-xs text-text-tertiary flex flex-wrap gap-x-3 gap-y-1">
-                <span>Billable utilization against target:</span>
+                <span class="flex items-center gap-1"
+                    >Billable utilization against target
+                    <InfoTip label="Utilization colours" :text="TEAM_UTILIZATION_INFO" />:</span
+                >
                 <span
                     ><span class="inline-block size-2.5 rounded-sm bg-green-500/40"></span> at or
                     above target</span

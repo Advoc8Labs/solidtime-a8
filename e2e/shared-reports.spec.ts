@@ -64,7 +64,7 @@ test('test that saving a report creates a shared report and its shareable link s
 
     // Navigate to shareable link and verify report data
     await page.goto(shareableLink);
-    await expect(page.getByText('Reporting')).toBeVisible();
+    await expect(page.getByTestId('shared_report_header')).toBeVisible();
     await expect(page.getByText(projectName)).toBeVisible();
     await expect(page.getByText('Total')).toBeVisible();
 });
@@ -105,9 +105,14 @@ test('test that a shared report grouped by date shows date labels formatted by t
     await expect(page.getByText(/^\d{4}-\d{2}-\d{2}$/)).toHaveCount(0);
 });
 
-test('test that shared report with invalid secret shows no data', async ({ page }) => {
+test('test that shared report with invalid secret shows that the link is not available', async ({
+    page,
+}) => {
     await page.goto(PLAYWRIGHT_BASE_URL + '/shared-report#invalid-secret-value');
-    await expect(page.getByText('No time entries found').first()).toBeVisible();
+    await expect(page.getByTestId('shared_report_unavailable')).toBeVisible();
+    await expect(
+        page.getByText('This report link has expired or was turned off.', { exact: false })
+    ).toBeVisible();
 });
 
 test('test that a shared report can be edited to toggle public/private and then deleted', async ({
@@ -135,7 +140,7 @@ test('test that a shared report can be edited to toggle public/private and then 
 
     // Click more options and edit
     await page
-        .getByRole('button', { name: new RegExp('Actions for Project ' + reportName) })
+        .getByRole('button', { name: new RegExp('Actions for report ' + reportName) })
         .click();
     await page.getByRole('menuitem', { name: /^Edit Report/ }).click();
 
@@ -157,8 +162,13 @@ test('test that a shared report can be edited to toggle public/private and then 
 
     // Delete the report
     await page
-        .getByRole('button', { name: new RegExp('Actions for Project ' + reportName) })
+        .getByRole('button', { name: new RegExp('Actions for report ' + reportName) })
         .click();
+    await page.getByRole('menuitem', { name: /^Delete Report/ }).click();
+    // The report is private by now, so the confirmation does not mention a public link
+    const deleteModal = page.getByTestId('report_delete_modal');
+    await expect(deleteModal).toContainText(`Delete '${reportName}'?`);
+    await expect(deleteModal).not.toContainText('public link');
     await Promise.all([
         page.waitForResponse(
             (response) =>
@@ -166,10 +176,11 @@ test('test that a shared report can be edited to toggle public/private and then 
                 response.request().method() === 'DELETE' &&
                 response.status() === 204
         ),
-        page.getByRole('menuitem', { name: /^Delete Report/ }).click(),
+        deleteModal.getByRole('button', { name: 'Delete' }).click(),
     ]);
+    await expect(page.getByText('Report deleted')).toBeVisible();
 
-    await expect(page.getByText('No shared reports found')).toBeVisible();
+    await expect(page.getByText('No saved reports found')).toBeVisible();
 });
 
 // ──────────────────────────────────────────────────
@@ -209,7 +220,7 @@ test('test that shared report respects project filter', async ({ page, ctx }) =>
 
     // View the shared report
     await page.goto(shareableLink);
-    await expect(page.getByText('Reporting')).toBeVisible();
+    await expect(page.getByTestId('shared_report_header')).toBeVisible();
     await expect(page.getByText(projectA)).toBeVisible();
     await expect(page.getByText(projectB)).not.toBeVisible();
 });
@@ -244,7 +255,7 @@ test('test that shared report with No Project filter shows entries without a pro
 
     // View the shared report
     await page.goto(shareableLink);
-    await expect(page.getByText('Reporting')).toBeVisible();
+    await expect(page.getByTestId('shared_report_header')).toBeVisible();
     // The "No Project" group should show, but the project name should not appear as a group
     await expect(page.getByText('Total')).toBeVisible();
     await expect(page.getByText(projectName)).not.toBeVisible();
@@ -287,7 +298,7 @@ test('test that shared report with No Task filter shows entries without a task',
 
     // View the shared report
     await page.goto(shareableLink);
-    await expect(page.getByText('Reporting')).toBeVisible();
+    await expect(page.getByTestId('shared_report_header')).toBeVisible();
     await expect(page.getByText('Total')).toBeVisible();
 });
 
@@ -327,7 +338,7 @@ test('test that shared report respects task filter', async ({ page, ctx }) => {
 
     // View the shared report
     await page.goto(shareableLink);
-    await expect(page.getByText('Reporting')).toBeVisible();
+    await expect(page.getByTestId('shared_report_header')).toBeVisible();
     await expect(page.getByText('Total')).toBeVisible();
     await expect(page.getByText('1:00:00').first()).toBeVisible();
     await expect(page.getByText('3:00:00')).not.toBeVisible();
@@ -370,7 +381,7 @@ test('test that shared report respects client filter', async ({ page, ctx }) => 
 
     // View the shared report
     await page.goto(shareableLink);
-    await expect(page.getByText('Reporting')).toBeVisible();
+    await expect(page.getByTestId('shared_report_header')).toBeVisible();
     await expect(page.getByText(projectA)).toBeVisible();
     await expect(page.getByText(projectB)).not.toBeVisible();
 });
@@ -404,7 +415,7 @@ test('test that shared report respects tag filter', async ({ page, ctx }) => {
 
     // View the shared report
     await page.goto(shareableLink);
-    await expect(page.getByText('Reporting')).toBeVisible();
+    await expect(page.getByTestId('shared_report_header')).toBeVisible();
     await expect(page.getByText('Total')).toBeVisible();
     await expect(page.getByText('1:00:00').first()).toBeVisible();
     await expect(page.getByText('3:00:00')).not.toBeVisible();
@@ -436,7 +447,7 @@ test('test that shared report respects member filter', async ({ page, ctx }) => 
 
     // View the shared report — should still show data since all entries belong to this member
     await page.goto(shareableLink);
-    await expect(page.getByText('Reporting')).toBeVisible();
+    await expect(page.getByTestId('shared_report_header')).toBeVisible();
     await expect(page.getByText(projectName)).toBeVisible();
     await expect(page.getByText('Total')).toBeVisible();
 });
@@ -468,7 +479,7 @@ test('test that shared report with billable filter only shows billable entries',
 
     // Navigate to the shared report
     await page.goto(shareableLink);
-    await expect(page.getByText('Reporting')).toBeVisible();
+    await expect(page.getByTestId('shared_report_header')).toBeVisible();
     await expect(page.getByText('Total')).toBeVisible();
 
     // Shared report should only show the 1h billable entry, not the 2h non-billable
@@ -569,7 +580,7 @@ test('test that editing a report to make it public with expiration date works', 
 
     // Click more options and edit
     await page
-        .getByRole('button', { name: new RegExp('Actions for Project ' + reportName) })
+        .getByRole('button', { name: new RegExp('Actions for report ' + reportName) })
         .click();
     await page.getByRole('menuitem', { name: /^Edit Report/ }).click();
 
@@ -639,7 +650,7 @@ test('test that shared report with No Client filter shows entries without a clie
 
     // View the shared report
     await page.goto(shareableLink);
-    await expect(page.getByText('Reporting')).toBeVisible();
+    await expect(page.getByTestId('shared_report_header')).toBeVisible();
     await expect(page.getByText('Total')).toBeVisible();
     await expect(page.getByText(projectName)).not.toBeVisible();
 });
@@ -669,7 +680,7 @@ test('test that shared report with No Tag filter shows entries without tags', as
 
     // View the shared report
     await page.goto(shareableLink);
-    await expect(page.getByText('Reporting')).toBeVisible();
+    await expect(page.getByTestId('shared_report_header')).toBeVisible();
     await expect(page.getByText('Total')).toBeVisible();
 });
 
@@ -721,7 +732,7 @@ test('test that updating report name works', async ({ page, ctx }) => {
 
     // Click more options and edit
     await page
-        .getByRole('button', { name: new RegExp('Actions for Project ' + reportName) })
+        .getByRole('button', { name: new RegExp('Actions for report ' + reportName) })
         .click();
     await page.getByRole('menuitem', { name: /^Edit Report/ }).click();
 
@@ -766,7 +777,7 @@ test('test that updating expiration date on already-public report works', async 
 
     // Click more options and edit
     await page
-        .getByRole('button', { name: new RegExp('Actions for Project ' + reportName) })
+        .getByRole('button', { name: new RegExp('Actions for report ' + reportName) })
         .click();
     await page.getByRole('menuitem', { name: /^Edit Report/ }).click();
 
@@ -823,7 +834,7 @@ test('test that clearing the expiration date on a report works', async ({ page, 
     await expect(page.getByText(reportName)).toBeVisible();
 
     await page
-        .getByRole('button', { name: new RegExp('Actions for Project ' + reportName) })
+        .getByRole('button', { name: new RegExp('Actions for report ' + reportName) })
         .click();
     await page.getByRole('menuitem', { name: /^Edit Report/ }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
@@ -881,7 +892,7 @@ test('test that date picker clear button is not visible when no date is set', as
     await expect(page.getByText(reportName)).toBeVisible();
 
     await page
-        .getByRole('button', { name: new RegExp('Actions for Project ' + reportName) })
+        .getByRole('button', { name: new RegExp('Actions for report ' + reportName) })
         .click();
     await page.getByRole('menuitem', { name: /^Edit Report/ }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
@@ -928,23 +939,23 @@ test('test that shared report displays cost column correctly aligned with data r
 
     // Navigate to the shared report
     await page.goto(shareableLink);
-    await expect(page.getByText('Reporting')).toBeVisible();
+    await expect(page.getByTestId('shared_report_header')).toBeVisible();
     await expect(page.getByText(projectName)).toBeVisible();
 
     // Verify the table header has all three columns
     await expect(page.getByText('Name', { exact: true })).toBeVisible();
     await expect(page.getByText('Duration', { exact: true })).toBeVisible();
-    await expect(page.getByText('Cost', { exact: true })).toBeVisible();
+    await expect(page.getByText('Billable amount', { exact: true })).toBeVisible();
 
     // Verify the Total row displays both duration and cost
     await expect(page.getByText('Total')).toBeVisible();
 
     // The data rows should render cost values (not just header + duration)
     // With 1h at 100/h the cost should be displayed somewhere in the table
-    // If showCost is not passed to ReportingRow, only the header "Cost" and
+    // If showCost is not passed to ReportingRow, only the header "Billable amount" and
     // the Total row cost will render, but individual row costs will be missing
     const table = page.locator('[style*="grid-template-columns"]');
-    // Count elements containing the cost value - header "Cost" + project row cost + total row cost = 3
+    // Count elements containing the cost value - header "Billable amount" + project row cost + total row cost = 3
     // If broken (showCost not passed), the project row won't render its cost cell
     await expect(table.getByText(/100/).first()).toBeVisible();
 

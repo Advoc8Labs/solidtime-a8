@@ -4,6 +4,9 @@ import TableRow from '@/Components/TableRow.vue';
 import { api, type Report, type Organization } from '@/packages/api/src';
 import ReportMoreOptionsDropdown from '@/Components/Common/Report/ReportMoreOptionsDropdown.vue';
 import ReportEditModal from '@/Components/Common/Report/ReportEditModal.vue';
+import ReportDeleteModal from '@/Components/Common/Report/ReportDeleteModal.vue';
+import { REPORT_DELETED, REPORT_DELETE_FAILED } from '@/Components/Common/Report/reportDelete';
+import Hint from '@/packages/ui/src/tooltip/Hint.vue';
 import { SecondaryButton } from '@/packages/ui/src';
 import { useClipboard } from '@vueuse/core';
 import { ArrowTopRightOnSquareIcon } from '@heroicons/vue/24/solid';
@@ -18,6 +21,7 @@ const props = defineProps<{
 }>();
 
 const showEditReportModal = ref(false);
+const showDeleteReportModal = ref(false);
 
 const { copy, copied, isSupported } = useClipboard({ legacy: true });
 const { handleApiRequestNotifications } = useNotificationsStore();
@@ -51,17 +55,26 @@ const deleteReportMutation = useMutation({
         });
     },
 });
+// A8: deleting asks first (the modal), then says what happened.
 async function deleteReport() {
     await handleApiRequestNotifications(
         () => deleteReportMutation.mutateAsync(props.report.id),
-        'Success',
-        'Error'
+        REPORT_DELETED,
+        REPORT_DELETE_FAILED,
+        () => {
+            showDeleteReportModal.value = false;
+        }
     );
 }
 </script>
 
 <template>
     <ReportEditModal v-model:show="showEditReportModal" :original-report="report"></ReportEditModal>
+    <ReportDeleteModal
+        v-model:show="showDeleteReportModal"
+        :report="report"
+        :deleting="deleteReportMutation.isPending.value"
+        @confirm="deleteReport"></ReportDeleteModal>
     <TableRow>
         <div
             class="whitespace-nowrap min-w-0 flex items-center space-x-5 3xl:pl-12 py-4 pr-3 text-sm font-medium text-text-primary pl-4 sm:pl-6 lg:pl-8 3xl:pl-12">
@@ -84,7 +97,9 @@ async function deleteReport() {
             <span>{{ report.is_public ? 'Public' : 'Private' }}</span>
         </div>
         <div class="whitespace-nowrap px-3 py-4 text-sm text-text-secondary">
-            <span v-if="report.public_until">
+            <!-- A8: a private report has no link, so nothing expires -->
+            <span v-if="!report.is_public" aria-label="Not applicable">–</span>
+            <span v-else-if="report.public_until">
                 {{ formatDateLocalized(report.public_until, dateFormat) }}
             </span>
             <span v-else>Never</span>
@@ -95,12 +110,19 @@ async function deleteReport() {
                     <span v-if="!copied">Copy URL</span>
                     <span v-else>Copied!</span>
                 </SecondaryButton>
-                <button
-                    class="outline-0 focus-visible:ring-2 w-6 h-6 flex items-center justify-center rounded focus-visible:ring-ring"
-                    @click="openSharableLink">
-                    <ArrowTopRightOnSquareIcon
-                        class="w-4 text-text-tertiary hover:text-text-secondary transition"></ArrowTopRightOnSquareIcon>
-                </button>
+                <!-- A8: icon-only button gets a name and a hint (IconButton drops @click, so Hint directly) -->
+                <Hint text="Open public report in new tab">
+                    <button
+                        type="button"
+                        aria-label="Open public report in new tab"
+                        data-testid="report_open_public_link"
+                        class="outline-0 focus-visible:ring-2 w-6 h-6 flex items-center justify-center rounded focus-visible:ring-ring"
+                        @click="openSharableLink">
+                        <ArrowTopRightOnSquareIcon
+                            class="w-4 text-text-tertiary hover:text-text-secondary transition"
+                            aria-hidden="true"></ArrowTopRightOnSquareIcon>
+                    </button>
+                </Hint>
             </div>
             <span v-else> -- </span>
         </div>
@@ -109,7 +131,7 @@ async function deleteReport() {
             <ReportMoreOptionsDropdown
                 :report="report"
                 @edit="showEditReportModal = true"
-                @delete="deleteReport"></ReportMoreOptionsDropdown>
+                @delete="showDeleteReportModal = true"></ReportMoreOptionsDropdown>
         </div>
     </TableRow>
 </template>

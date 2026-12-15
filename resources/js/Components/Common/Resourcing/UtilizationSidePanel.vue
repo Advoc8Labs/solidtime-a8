@@ -11,6 +11,8 @@ import {
 import { XMarkIcon } from '@heroicons/vue/20/solid';
 import { Dialog } from '@/packages/ui/src/dialog';
 import LoadingSpinner from '@/packages/ui/src/LoadingSpinner.vue';
+import Hint from '@/packages/ui/src/tooltip/Hint.vue';
+import InfoTip from '@/packages/ui/src/tooltip/InfoTip.vue';
 import { useMemberUtilizationQuery } from '@/utils/useUtilization';
 import {
     FLAG_META,
@@ -18,6 +20,7 @@ import {
     cellView,
     employmentTypeLabel,
     figureRows,
+    flagDescription,
     formatPercent,
     formatUtilizationHours,
     longMonthLabel,
@@ -51,7 +54,10 @@ const headline = computed(() =>
         ? cellView(detail.value.figures, phase.value, detail.value.person.target, props.amberPoints)
         : null
 );
-const rows = computed(() => (detail.value ? figureRows(detail.value.figures) : []));
+const rows = computed(() => (detail.value ? figureRows(detail.value.figures, phase.value) : []));
+
+const PLAN_ACCURACY_INFO =
+    '1 − Σ|tracked − planned| ÷ Σ planned, over completed weeks this month, per project. Uses firm planned time; never below 0%.';
 const flags = computed(() => sortedFlags(detail.value?.figures.flags ?? []));
 const money = computed(() => (props.showMoney ? (detail.value?.figures.money ?? null) : null));
 
@@ -103,7 +109,13 @@ function moneyText(cents: number | null | undefined): string {
                         <div class="flex flex-wrap items-end gap-x-4 gap-y-1">
                             <div>
                                 <div class="text-xs text-text-secondary">
-                                    {{ phase === 'future' ? 'Planned utilization' : 'Utilized' }}
+                                    {{
+                                        phase === 'future'
+                                            ? 'Planned utilization'
+                                            : phase === 'current'
+                                              ? 'Utilized to date'
+                                              : 'Utilized'
+                                    }}
                                 </div>
                                 <div
                                     class="text-2xl font-semibold tabular-nums"
@@ -111,27 +123,43 @@ function moneyText(cents: number | null | undefined): string {
                                     data-testid="utilization_panel_value">
                                     {{ formatPercent(headline.main) }}
                                 </div>
+                                <div
+                                    v-if="headline.fullMonth !== null"
+                                    class="text-xs text-text-secondary"
+                                    data-testid="utilization_panel_full_month">
+                                    {{ formatPercent(headline.fullMonth) }} of full month
+                                </div>
                             </div>
-                            <div class="text-xs text-text-secondary pb-1">
-                                <span :title="targetSourceLabel(detail.person)">{{
-                                    detail.person.target === null
-                                        ? 'No target'
-                                        : `Target ${detail.person.target}%`
-                                }}</span>
+                            <div
+                                class="flex flex-wrap items-center gap-1 text-xs text-text-secondary pb-1">
+                                <Hint :text="targetSourceLabel(detail.person)" focusable>
+                                    <span>{{
+                                        detail.person.target === null
+                                            ? 'No target'
+                                            : `Target ${detail.person.target}%`
+                                    }}</span>
+                                </Hint>
                                 <template v-if="headline.planned !== null">
-                                    · plan {{ formatPercent(headline.planned) }}</template
+                                    <span
+                                        >· plan {{ formatPercent(headline.planned) }}</span
+                                    ></template
                                 >
-                                · plan accuracy {{ formatPercent(detail.person.plan_accuracy) }}
+                                <span
+                                    >· plan accuracy
+                                    {{ formatPercent(detail.person.plan_accuracy) }}</span
+                                >
+                                <InfoTip label="plan accuracy" :text="PLAN_ACCURACY_INFO" />
                             </div>
                         </div>
                         <ul v-if="flags.length > 0" class="flex flex-wrap gap-1.5">
-                            <li
-                                v-for="flag in flags"
-                                :key="flag"
-                                class="text-xs px-2 py-0.5 rounded-full bg-secondary"
-                                :class="TONE_TEXT_CLASS[FLAG_META[flag].tone]"
-                                :title="FLAG_META[flag].description">
-                                {{ FLAG_META[flag].label }}
+                            <li v-for="flag in flags" :key="flag">
+                                <Hint :text="flagDescription(flag, amberPoints)" focusable>
+                                    <span
+                                        class="text-xs px-2 py-0.5 rounded-full bg-secondary"
+                                        :class="TONE_TEXT_CLASS[FLAG_META[flag].tone]">
+                                        {{ FLAG_META[flag].label }}
+                                    </span>
+                                </Hint>
                             </li>
                         </ul>
 

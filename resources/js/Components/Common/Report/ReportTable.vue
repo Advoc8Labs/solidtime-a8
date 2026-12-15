@@ -3,7 +3,7 @@ import SecondaryButton from '@/packages/ui/src/Buttons/SecondaryButton.vue';
 import { FolderPlusIcon } from '@heroicons/vue/24/solid';
 import { PlusIcon } from '@heroicons/vue/16/solid';
 import { computed } from 'vue';
-import { canCreateProjects } from '@/utils/permissions';
+import { canCreateReports } from '@/utils/permissions';
 import type { Report } from '@/packages/api/src';
 import ReportTableHeading from '@/Components/Common/Report/ReportTableHeading.vue';
 import ReportTableRow from '@/Components/Common/Report/ReportTableRow.vue';
@@ -25,13 +25,16 @@ const gridTemplate = computed(() => {
                 <ReportTableHeading></ReportTableHeading>
                 <div v-if="reports.length === 0" class="col-span-7 py-24 text-center">
                     <FolderPlusIcon class="w-8 text-icon-default inline pb-2"></FolderPlusIcon>
-                    <h3 class="text-text-primary font-semibold">No shared reports found</h3>
-                    <p v-if="canCreateProjects()" class="pb-5">
-                        Go to the overview to create a report
-                    </p>
-                    <SecondaryButton :icon="PlusIcon" @click="router.visit(route('reporting'))"
-                        >Go to overview
-                    </SecondaryButton>
+                    <!-- A8: the tab is "Saved reports"; offer the way to create one only to people who can -->
+                    <h3 class="text-text-primary font-semibold">No saved reports found</h3>
+                    <template v-if="canCreateReports()">
+                        <p class="pb-5">
+                            Set up filters on the Overview, then use Save Report to keep them here.
+                        </p>
+                        <SecondaryButton :icon="PlusIcon" @click="router.visit(route('reporting'))"
+                            >Go to overview
+                        </SecondaryButton>
+                    </template>
                 </div>
                 <template v-for="report in reports" :key="report.id">
                     <ReportTableRow :report="report"></ReportTableRow>

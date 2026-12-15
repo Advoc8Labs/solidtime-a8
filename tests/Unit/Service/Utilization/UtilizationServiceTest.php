@@ -8,7 +8,9 @@ use App\Enums\ContractCapPeriod;
 use App\Enums\EmploymentType;
 use App\Enums\PlanStatus;
 use App\Models\Member;
+use App\Models\MemberLeave;
 use App\Models\Organization;
+use App\Models\OrganizationHoliday;
 use App\Models\Project;
 use App\Models\ProjectAllocation;
 use App\Models\Task;
@@ -151,6 +153,83 @@ class UtilizationServiceTest extends TestCaseWithDatabase
         $this->assertSame(-5, $month->variance);
         $this->assertSame([], $month->flags);
         $this->assertNull($month->money);
+    }
+
+    public function test_current_month_has_utilization_to_date_and_full_month(): void
+    {
+        // Arrange: FTE, 8 h per weekday, target 80%. Today is wednesday 2026-12-16.
+        $member = $this->person(['utilization_target' => 80, 'employment_type' => EmploymentType::Fte]);
+        $project = $this->project();
+        // Leave on monday 7 and tuesday 8 (before today) and on monday 21 (after today), a holiday on friday 25
+        MemberLeave::factory()->forMember($member)->between(Carbon::parse('2026-12-07'), Carbon::parse('2026-12-08'))->create();
+        MemberLeave::factory()->forMember($member)->between(Carbon::parse('2026-12-21'), Carbon::parse('2026-12-21'))->create();
+        OrganizationHoliday::factory()->forOrganization($this->organization)->on(Carbon::parse('2026-12-25'))->create();
+        $this->entry($member, '2026-12-02 08:00:00', 60 * self::HOUR, $project);
+
+        // Act
+        $month = $this->month($member, '2026-12');
+
+        // Assert
+        // Full month: 23 weekdays − 3 days of leave − 1 holiday = 19 days. To date: 12 weekdays up to the 16th − 2 days of leave = 10 days
+        $this->assertSame(19 * 8 * self::HOUR, $month->capacitySeconds);
+        $this->assertSame(10 * 8 * self::HOUR, $month->capacityToDateSeconds);
+        $this->assertSame(39, $month->utilization);
+        $this->assertSame(75, $month->utilizationToDate);
+        $this->assertGreaterThan($month->utilization, $month->utilizationToDate);
+        $this->assertSame(-41, $month->variance);
+        $this->assertSame(-5, $month->varianceToDate);
+    }
+
+    public function test_past_month_to_date_figures_equal_the_full_month_and_future_months_have_none(): void
+    {
+        // Arrange
+        $member = $this->person(['utilization_target' => 80]);
+        $project = $this->project();
+        $this->entry($member, '2026-11-03 08:00:00', 126 * self::HOUR, $project);
+        $this->plan($member, $project, '2027-01-04', 4, 30 * self::HOUR);
+
+        // Act
+        $person = $this->report($member, '2026-11', '2027-01');
+
+        // Assert
+        $november = $person->months['2026-11'];
+        $this->assertSame($november->capacitySeconds, $november->capacityToDateSeconds);
+        $this->assertSame(75, $november->utilization);
+        $this->assertSame($november->utilization, $november->utilizationToDate);
+        $this->assertSame($november->variance, $november->varianceToDate);
+        $january = $person->months['2027-01'];
+        $this->assertSame(0, $january->capacityToDateSeconds);
+        $this->assertNull($january->utilizationToDate);
+        $this->assertNull($january->varianceToDate);
+        $this->assertNotNull($january->plannedUtilization);
+    }
+
+    public function test_totals_have_utilization_to_date(): void
+    {
+        // Arrange: two people with 8 h per weekday, 12 weekdays up to wednesday 2026-12-16
+        $first = $this->person(['utilization_target' => 80, 'department' => 'Creative']);
+        $second = $this->person(['utilization_target' => 60, 'department' => 'Creative']);
+        $project = $this->project();
+        $this->entry($first, '2026-12-02 08:00:00', 48 * self::HOUR, $project);
+        $this->entry($second, '2026-12-02 08:00:00', 24 * self::HOUR, $project);
+
+        // Act
+        $report = $this->service->report(
+            $this->organization,
+            $this->viewer,
+            '2026-12',
+            '2026-12',
+            new UtilizationFiltersDto(department: 'creative'),
+            false,
+            Carbon::now('UTC'),
+        );
+
+        // Assert
+        $totals = $report->totals['2026-12'];
+        $this->assertSame(2 * 96 * self::HOUR, $totals->capacityToDateSeconds);
+        $this->assertSame(38, $totals->utilizationToDate);
+        $this->assertSame(20, $totals->utilization);
+        $this->assertSame(-32, $totals->varianceToDate);
     }
 
     public function test_a_week_across_a_month_boundary_is_split_by_working_days(): void

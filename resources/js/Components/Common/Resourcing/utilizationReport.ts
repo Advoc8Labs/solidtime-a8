@@ -14,6 +14,9 @@ import type {
 /** A cell within this many points under the target is amber, further under is red (U-D10 uses the same 10). */
 export const AMBER_POINTS = 10;
 
+/** Bench flag: firm planned utilization more than this many points under the target (UtilizationService::BENCH_POINTS). */
+export const BENCH_POINTS = 10;
+
 /** Default range (U-D6): the last 3 months, the current month and the next 2 months. */
 export const DEFAULT_MONTHS_BEFORE = 3;
 export const DEFAULT_MONTHS_AFTER = 2;
@@ -241,9 +244,31 @@ export function maxOrNull(
     return Math.max(a, b);
 }
 
+/**
+ * A8: the utilization that counts so far: against the capacity to date in the current month (working days up to
+ * and including today), the utilization in past months (both are equal there). Falls back to the full-month figure
+ * when the API sends no figure to date.
+ */
+export function utilizationToDate(
+    month: Pick<UtilizationMonth, 'utilization' | 'utilization_to_date'> | undefined
+): number | null {
+    if (!month) return null;
+    return month.utilization_to_date !== undefined ? month.utilization_to_date : month.utilization;
+}
+
+/** A8: explanation of the utilization figures, for the InfoTips of the KPI and the table. */
+export const UTILIZATION_DEFINITION =
+    "Billable hours ÷ available hours (weekly capacity spread over working days, minus leave and holidays). Breaks and internal work don't count. This month shows two figures: so far (against capacity to date) and full month.";
+
+/** A8: how cells are coloured, appended to the definition where colours are shown. */
+export const UTILIZATION_COLOUR_NOTE =
+    'Colours compare with the target; this month is coloured by the figure so far.';
+
 export type CellView = {
-    /** Main number: actual utilization (past, current) or planned utilization (future). */
+    /** Main number: actual utilization (past), utilization to date (current) or planned utilization (future). */
     main: number | null;
+    /** A8: utilization against the capacity of the whole month, current month only. */
+    fullMonth: number | null;
     /** Planned utilization, shown as a second line in the current month. */
     planned: number | null;
     /** The main number is a plan (future month): lighter style. */
@@ -254,9 +279,9 @@ export type CellView = {
 };
 
 /**
- * What a month cell shows. Past months: actual. Future months: planned (lighter). The current month shows actual
- * to date with the plan below it and is coloured by the higher of both, so a fully booked person is not red on the
- * 3rd of the month.
+ * What a month cell shows. Past months: actual. Future months: planned (lighter). The current month shows the
+ * utilization to date (against the capacity up to today) with the plan below it; A8: it is coloured by the figure
+ * to date, and the full-month figure is kept for the hint.
  */
 export function cellView(
     month: UtilizationMonth | undefined,
@@ -267,6 +292,7 @@ export function cellView(
     if (!month) {
         return {
             main: null,
+            fullMonth: null,
             planned: null,
             isPlanned: phase === 'future',
             tone: 'neutral',
@@ -278,6 +304,7 @@ export function cellView(
     if (phase === 'future') {
         return {
             main: month.planned_utilization,
+            fullMonth: null,
             planned: null,
             isPlanned: true,
             tone: utilizationTone(month.planned_utilization, target, amberPoints),
@@ -288,6 +315,7 @@ export function cellView(
     if (phase === 'past') {
         return {
             main: month.utilization,
+            fullMonth: null,
             planned: null,
             isPlanned: false,
             tone: utilizationTone(month.utilization, target, amberPoints),
@@ -295,18 +323,23 @@ export function cellView(
             flags: month.flags,
         };
     }
+    const toDate = utilizationToDate(month);
     return {
-        main: month.utilization,
+        main: toDate,
+        fullMonth: month.utilization,
         planned: month.planned_utilization,
         isPlanned: false,
-        tone: utilizationTone(
-            maxOrNull(month.utilization, month.planned_utilization),
-            target,
-            amberPoints
-        ),
+        tone: utilizationTone(toDate, target, amberPoints),
         tentative,
         flags: month.flags,
     };
+}
+
+/** A8: "62% to date · 41% of full month" for the current month, else the main figure. */
+export function cellSummary(view: CellView): string {
+    if (view.isPlanned) return `Planned ${formatPercent(view.main)}`;
+    if (view.fullMonth === null) return `Utilized ${formatPercent(view.main)}`;
+    return `Utilized ${formatPercent(view.main)} to date · ${formatPercent(view.fullMonth)} of full month`;
 }
 
 export function cellClass(view: CellView): string {
@@ -335,7 +368,7 @@ export const FLAG_META: Record<
 > = {
     under_target: {
         label: 'Under target',
-        description: 'Billable utilization more than 10 points under the target',
+        description: `Completed month, more than ${AMBER_POINTS} points under target.`,
         tone: 'red',
     },
     over_capacity: {
@@ -350,7 +383,7 @@ export const FLAG_META: Record<
     },
     bench: {
         label: 'Bench',
-        description: 'Firm planned billable time more than 10 points under the target',
+        description: `Firm planned billable time more than ${BENCH_POINTS} points under the target`,
         tone: 'amber',
     },
     cap_near: {
@@ -364,6 +397,17 @@ export const FLAG_META: Record<
         tone: 'red',
     },
 };
+
+/**
+ * A8: the hint of a flag. "Under target" uses the organization's amber band (utilization_amber_points), like the
+ * API that sets it.
+ */
+export function flagDescription(flag: UtilizationFlag, amberPoints: number = AMBER_POINTS): string {
+    if (flag === 'under_target') {
+        return `Completed month, more than ${amberPoints} points under target.`;
+    }
+    return FLAG_META[flag].description;
+}
 
 export function isKnownFlag(flag: string): flag is UtilizationFlag {
     return Object.prototype.hasOwnProperty.call(FLAG_META, flag);
@@ -439,8 +483,10 @@ export function blendedTarget(people: UtilizationPerson[], month: string): numbe
 export type UtilizationKpis = {
     month: string;
     phase: MonthPhase;
-    /** Team utilization: actual (past, current) or planned (future). */
+    /** Team utilization: actual (past), to date (current) or planned (future). */
     utilization: number | null;
+    /** A8: team utilization against the capacity of the whole month (current month only). */
+    fullMonthUtilization: number | null;
     /** Planned team utilization (current month only, as a second figure). */
     plannedUtilization: number | null;
     blendedTarget: number | null;
@@ -458,7 +504,7 @@ export type UtilizationKpis = {
 
 /**
  * KPI figures of one month of the report. "Under target" counts the people with a target whose utilization
- * (planned utilization in future months) is below it.
+ * (to date in the current month, planned utilization in future months) is below it by any amount.
  */
 export function utilizationKpis(
     report: UtilizationReport,
@@ -471,7 +517,7 @@ export function utilizationKpis(
     const utilization = totals
         ? isFuture
             ? totals.planned_utilization
-            : totals.utilization
+            : utilizationToDate(totals)
         : null;
     const target = blendedTarget(report.people, month);
 
@@ -481,7 +527,7 @@ export function utilizationKpis(
         const figures = person.months?.[month];
         if (!figures || person.target === null || figures.capacity_seconds <= 0) continue;
         peopleWithTarget++;
-        const value = isFuture ? figures.planned_utilization : figures.utilization;
+        const value = isFuture ? figures.planned_utilization : utilizationToDate(figures);
         if (value !== null && value < person.target) {
             peopleUnderTarget++;
         }
@@ -497,13 +543,11 @@ export function utilizationKpis(
         month,
         phase,
         utilization,
+        fullMonthUtilization: phase === 'current' ? (totals?.utilization ?? null) : null,
         plannedUtilization: phase === 'current' ? (totals?.planned_utilization ?? null) : null,
         blendedTarget: target,
-        tone: utilizationTone(
-            phase === 'current' ? maxOrNull(utilization, totals?.planned_utilization) : utilization,
-            target,
-            amberPoints
-        ),
+        // A8: the current month is coloured by the figure to date, like the cells
+        tone: utilizationTone(utilization, target, amberPoints),
         billableSeconds: totals
             ? isFuture
                 ? totals.planned_billable_seconds
@@ -624,7 +668,7 @@ export type Sparkline = {
     height: number;
 };
 
-/** The value a month contributes to the trend: actual for past and current months, planned for future ones. */
+/** The value a month contributes to the trend: actual for past months, to date for the current one, planned for future ones. */
 export function trendValues(
     person: UtilizationPerson,
     months: string[],
@@ -633,9 +677,9 @@ export function trendValues(
     return months.map((month) => {
         const figures = person.months?.[month];
         if (!figures) return null;
-        return monthPhase(month, currentMonth) === 'future'
-            ? figures.planned_utilization
-            : figures.utilization;
+        const phase = monthPhase(month, currentMonth);
+        if (phase === 'future') return figures.planned_utilization;
+        return phase === 'current' ? utilizationToDate(figures) : figures.utilization;
     });
 }
 
@@ -719,12 +763,38 @@ export function buildUtilizationQuery(
 
 export type FigureRow = { key: string; label: string; value: string };
 
-/** The month figures of the side panel, in hours and percent. */
-export function figureRows(figures: UtilizationMonth): FigureRow[] {
+/** The month figures of the side panel, in hours and percent. A8: the current month adds the figures to date. */
+export function figureRows(figures: UtilizationMonth, phase: MonthPhase = 'past'): FigureRow[] {
+    const toDate: FigureRow[] =
+        phase === 'current'
+            ? [
+                  {
+                      key: 'capacity_to_date',
+                      label: 'Capacity to date',
+                      value: formatUtilizationHours(
+                          figures.capacity_to_date_seconds ?? figures.capacity_seconds
+                      ),
+                  },
+                  {
+                      key: 'utilization_to_date',
+                      label: 'Utilization to date',
+                      value: formatPercent(utilizationToDate(figures)),
+                  },
+                  {
+                      key: 'variance_to_date',
+                      label: 'Variance to date',
+                      value: formatVariance(
+                          figures.variance_to_date !== undefined
+                              ? figures.variance_to_date
+                              : figures.variance
+                      ),
+                  },
+              ]
+            : [];
     return [
         {
             key: 'capacity',
-            label: 'Capacity',
+            label: phase === 'current' ? 'Capacity (full month)' : 'Capacity',
             value: formatUtilizationHours(figures.capacity_seconds),
         },
         {
@@ -765,13 +835,22 @@ export function figureRows(figures: UtilizationMonth): FigureRow[] {
             label: 'Actual internal',
             value: formatUtilizationHours(figures.actual_internal_seconds),
         },
-        { key: 'utilization', label: 'Utilization', value: formatPercent(figures.utilization) },
+        ...toDate,
+        {
+            key: 'utilization',
+            label: phase === 'current' ? 'Utilization (full month)' : 'Utilization',
+            value: formatPercent(figures.utilization),
+        },
         {
             key: 'planned_utilization',
             label: 'Planned utilization',
             value: formatPercent(figures.planned_utilization),
         },
-        { key: 'variance', label: 'Variance to target', value: formatVariance(figures.variance) },
+        {
+            key: 'variance',
+            label: phase === 'current' ? 'Variance (full month)' : 'Variance to target',
+            value: formatVariance(figures.variance),
+        },
     ];
 }
 

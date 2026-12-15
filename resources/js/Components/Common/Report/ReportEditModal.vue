@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { REPORT_PUBLIC_HELP } from '@/Components/Common/Reporting/reportingCopy';
 import TextInput from '../../../packages/ui/src/Input/TextInput.vue';
 import SecondaryButton from '../../../packages/ui/src/Buttons/SecondaryButton.vue';
 import DialogModal from '@/packages/ui/src/DialogModal.vue';
@@ -128,6 +129,10 @@ async function submit() {
                             <DatePicker v-model="localPublicUntil" clearable></DatePicker>
                         </Field>
                     </div>
+                    <!-- A8: say what making a report public exposes -->
+                    <p class="text-xs text-text-secondary" data-testid="report_public_help">
+                        {{ REPORT_PUBLIC_HELP }}
+                    </p>
                 </Field>
             </div>
         </template>

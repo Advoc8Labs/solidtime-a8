@@ -15,6 +15,15 @@ import { getRandomColorWithSeed } from '@/packages/ui/src/utils/color';
 import { useReportingStore } from '@/utils/useReporting';
 import { Head } from '@inertiajs/vue3';
 import { useTheme } from '@/utils/theme';
+import InfoTip from '@/packages/ui/src/tooltip/InfoTip.vue';
+import type { DateFormat } from '@/packages/ui/src/utils/time';
+import {
+    SHARED_REPORT_EMPTY,
+    SHARED_REPORT_UNAVAILABLE,
+    sharedReportDateRange,
+    sharedReportFilterSummary,
+} from '@/Components/Common/Report/sharedReportSummary';
+import { BILLABLE_AMOUNT_INFO } from '@/Components/Common/Reporting/reportingCopy';
 
 const sharedSecret = ref<string | null>(null);
 
@@ -22,8 +31,11 @@ const hasSharedSecret = computed(() => {
     return sharedSecret.value !== null;
 });
 
-const { data: sharedReportResponseData } = useQuery({
+const secretChecked = ref(false);
+
+const { data: sharedReportResponseData, isError: sharedReportFailed } = useQuery({
     enabled: hasSharedSecret,
+    retry: false,
     queryKey: ['reporting', sharedSecret],
     queryFn: () =>
         api.getPublicReport({
@@ -37,9 +49,33 @@ onMounted(() => {
     const currentUrl = window.location.href;
     // check if # exists exactly once in the URL
     if (currentUrl.split('#').length === 2) {
-        sharedSecret.value = currentUrl.split('#')[1] ?? null;
+        sharedSecret.value = currentUrl.split('#')[1] || null;
     }
+    secretChecked.value = true;
 });
+
+// A8: a missing, wrong, expired or turned-off link all answer 404; say so instead of
+// showing an empty report.
+const reportUnavailable = computed(
+    () => sharedReportFailed.value || (secretChecked.value && !hasSharedSecret.value)
+);
+
+const reportDateRange = computed(() => {
+    const report = sharedReportResponseData.value;
+    if (!report) {
+        return null;
+    }
+    return sharedReportDateRange(
+        report.properties.start,
+        report.properties.end,
+        report.properties.timezone,
+        report.date_format as DateFormat
+    );
+});
+
+const reportFilters = computed(() =>
+    sharedReportFilterSummary(sharedReportResponseData.value?.properties.filters)
+);
 
 const reportCurrency = computed(() => {
     if (sharedReportResponseData.value) {
@@ -204,91 +240,124 @@ onMounted(async () => {
 
     <div class="text-text-secondary">
         <MainContainer
-            class="py-3 sm:py-5 border-b border-default-background-separator flex justify-between items-center">
-            <div class="flex items-center space-x-3 sm:space-x-6">
-                <PageTitle :icon="ChartBarIcon" title="Reporting"></PageTitle>
+            data-testid="shared_report_header"
+            class="py-3 sm:py-5 border-b border-default-background-separator flex flex-col gap-1">
+            <!-- A8: say which report this is, what period and which filters it covers -->
+            <PageTitle
+                :icon="ChartBarIcon"
+                :title="sharedReportResponseData?.name ?? 'Shared report'"></PageTitle>
+            <p
+                v-if="sharedReportResponseData?.description"
+                class="text-sm text-text-primary"
+                data-testid="shared_report_description">
+                {{ sharedReportResponseData.description }}
+            </p>
+            <div
+                v-if="reportDateRange"
+                class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-secondary">
+                <span data-testid="shared_report_date_range">{{ reportDateRange }}</span>
+                <span v-if="reportFilters.length > 0" data-testid="shared_report_filters">
+                    Filtered by: {{ reportFilters.join(' · ') }}
+                </span>
             </div>
         </MainContainer>
-        <MainContainer>
-            <div class="pt-10 w-full px-3 relative">
-                <ReportingChart
-                    :grouped-type="aggregatedGraphTimeEntries?.grouped_type"
-                    :grouped-data="aggregatedGraphTimeEntries?.grouped_data"></ReportingChart>
+        <MainContainer v-if="reportUnavailable">
+            <div
+                class="flex flex-col items-center justify-center py-16 text-center"
+                data-testid="shared_report_unavailable"
+                role="alert">
+                <p class="text-lg text-text-primary font-semibold">Report not available</p>
+                <p>{{ SHARED_REPORT_UNAVAILABLE }}</p>
             </div>
         </MainContainer>
-        <MainContainer>
-            <div class="sm:grid grid-cols-4 pt-6 items-start">
-                <div
-                    class="col-span-3 bg-card-background rounded-lg border border-card-border pt-3">
+        <template v-else>
+            <MainContainer>
+                <div class="pt-10 w-full px-3 relative">
+                    <ReportingChart
+                        :empty-hint="SHARED_REPORT_EMPTY"
+                        :grouped-type="aggregatedGraphTimeEntries?.grouped_type"
+                        :grouped-data="aggregatedGraphTimeEntries?.grouped_data"></ReportingChart>
+                </div>
+            </MainContainer>
+            <MainContainer>
+                <div class="sm:grid grid-cols-4 pt-6 items-start">
                     <div
-                        class="text-sm flex text-text-primary items-center font-medium px-6 border-b border-card-background-separator pb-3">
-                        Group by
-                        <strong class="px-2">{{ getGroupLabel(group) }}</strong>
-                        and
-                        <strong class="px-2">{{ getGroupLabel(subGroup) }}</strong>
-                    </div>
-                    <div class="grid items-center" style="grid-template-columns: 1fr 100px 150px">
+                        class="col-span-3 bg-card-background rounded-lg border border-card-border pt-3">
                         <div
-                            class="contents [&>*]:border-card-background-separator [&>*]:border-b [&>*]:bg-tertiary [&>*]:pb-1.5 [&>*]:pt-1 text-text-secondary text-sm">
-                            <div class="pl-6">Name</div>
-                            <div class="text-right">Duration</div>
-                            <div class="text-right pr-6">Cost</div>
+                            class="text-sm flex text-text-primary items-center font-medium px-6 border-b border-card-background-separator pb-3">
+                            Group by
+                            <strong class="px-2">{{ getGroupLabel(group) }}</strong>
+                            and
+                            <strong class="px-2">{{ getGroupLabel(subGroup) }}</strong>
                         </div>
-                        <template
-                            v-if="
-                                aggregatedTableTimeEntries?.grouped_data &&
-                                aggregatedTableTimeEntries.grouped_data?.length > 0
-                            ">
-                            <ReportingRow
-                                v-for="entry in tableData"
-                                :key="entry.key ?? 'none'"
-                                :currency="reportCurrency"
-                                :currency-format="reportCurrencyFormat"
-                                :show-cost="true"
-                                :entry="entry"></ReportingRow>
+                        <div
+                            class="grid items-center"
+                            style="grid-template-columns: 1fr 100px 150px">
                             <div
-                                class="contents [&>*]:transition text-text-tertiary [&>*]:h-[50px]">
-                                <div class="flex items-center pl-6 font-medium">
-                                    <span>Total</span>
-                                </div>
-                                <div class="justify-end flex items-center font-medium">
-                                    {{
-                                        formatReportingDuration(
-                                            aggregatedTableTimeEntries.seconds,
-                                            reportIntervalFormat,
-                                            reportNumberFormat
-                                        )
-                                    }}
-                                </div>
-                                <div class="justify-end pr-6 flex items-center font-medium">
-                                    {{
-                                        aggregatedTableTimeEntries.cost
-                                            ? formatCents(
-                                                  aggregatedTableTimeEntries.cost,
-                                                  reportCurrency,
-                                                  reportCurrencyFormat,
-                                                  reportCurrencySymbol,
-                                                  reportNumberFormat
-                                              )
-                                            : '--'
-                                    }}
+                                class="contents [&>*]:border-card-background-separator [&>*]:border-b [&>*]:bg-tertiary [&>*]:pb-1.5 [&>*]:pt-1 text-text-secondary text-sm">
+                                <div class="pl-6">Name</div>
+                                <div class="text-right">Duration</div>
+                                <div class="flex items-center justify-end gap-1 pr-6">
+                                    Billable amount
+                                    <InfoTip label="Billable amount" :text="BILLABLE_AMOUNT_INFO" />
                                 </div>
                             </div>
-                        </template>
-                        <div
-                            v-else
-                            class="chart flex flex-col items-center justify-center py-12 col-span-3">
-                            <p class="text-lg text-text-primary font-semibold">
-                                No time entries found
-                            </p>
-                            <p>Try to change the filters and time range</p>
+                            <template
+                                v-if="
+                                    aggregatedTableTimeEntries?.grouped_data &&
+                                    aggregatedTableTimeEntries.grouped_data?.length > 0
+                                ">
+                                <ReportingRow
+                                    v-for="entry in tableData"
+                                    :key="entry.key ?? 'none'"
+                                    :currency="reportCurrency"
+                                    :currency-format="reportCurrencyFormat"
+                                    :show-cost="true"
+                                    :entry="entry"></ReportingRow>
+                                <div
+                                    class="contents [&>*]:transition text-text-tertiary [&>*]:h-[50px]">
+                                    <div class="flex items-center pl-6 font-medium">
+                                        <span>Total</span>
+                                    </div>
+                                    <div class="justify-end flex items-center font-medium">
+                                        {{
+                                            formatReportingDuration(
+                                                aggregatedTableTimeEntries.seconds,
+                                                reportIntervalFormat,
+                                                reportNumberFormat
+                                            )
+                                        }}
+                                    </div>
+                                    <div class="justify-end pr-6 flex items-center font-medium">
+                                        {{
+                                            aggregatedTableTimeEntries.cost
+                                                ? formatCents(
+                                                      aggregatedTableTimeEntries.cost,
+                                                      reportCurrency,
+                                                      reportCurrencyFormat,
+                                                      reportCurrencySymbol,
+                                                      reportNumberFormat
+                                                  )
+                                                : '--'
+                                        }}
+                                    </div>
+                                </div>
+                            </template>
+                            <div
+                                v-else
+                                class="chart flex flex-col items-center justify-center py-12 col-span-3">
+                                <p class="text-lg text-text-primary font-semibold">
+                                    No time entries found
+                                </p>
+                                <p>{{ SHARED_REPORT_EMPTY }}</p>
+                            </div>
                         </div>
                     </div>
+                    <div class="px-2 lg:px-4">
+                        <ReportingPieChart :data="groupedPieChartData"></ReportingPieChart>
+                    </div>
                 </div>
-                <div class="px-2 lg:px-4">
-                    <ReportingPieChart :data="groupedPieChartData"></ReportingPieChart>
-                </div>
-            </div>
-        </MainContainer>
+            </MainContainer>
+        </template>
     </div>
 </template>

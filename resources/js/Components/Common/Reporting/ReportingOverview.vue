@@ -13,7 +13,10 @@ import {
     formatReportingDuration,
     getDayJsInstance,
     getLocalizedDayJs,
+    getLocalizedDayJsFromMinutes,
 } from '@/packages/ui/src/utils/time';
+import InfoTip from '@/packages/ui/src/tooltip/InfoTip.vue';
+import { useReportingUrlFilters } from '@/Components/Common/Reporting/reportingUrlFilters';
 import { formatCents } from '@/packages/ui/src/utils/money';
 import ReportingTabNavbar from '@/Components/Common/Reporting/ReportingTabNavbar.vue';
 import ReportingRow from '@/Components/Common/Reporting/ReportingRow.vue';
@@ -53,6 +56,7 @@ import { getRandomColorWithSeed } from '@/packages/ui/src/utils/color';
 import { useProjectsQuery } from '@/utils/useProjectsQuery';
 import { useAggregatedTimeEntriesQuery } from '@/utils/useAggregatedTimeEntriesQuery';
 import type { TagMatchType } from '@/types/reporting';
+import { BILLABLE_AMOUNT_INFO } from '@/Components/Common/Reporting/reportingCopy';
 
 type TimeEntryRoundingType = 'up' | 'down' | 'nearest';
 
@@ -84,6 +88,46 @@ const subGroup = useStorage<GroupingOption>('reporting-sub-group', 'task');
 
 const reportingStore = useReportingStore();
 const { groupByOptions, getNameForReportingRowEntry, emptyPlaceholder } = reportingStore;
+
+// A8: the filters (and grouping) live in the URL, so a view can be bookmarked or shared and carries to Detailed
+function isGroupingOption(value: string): value is GroupingOption {
+    return groupByOptions.some((option) => option.value === value);
+}
+const groupInUrl = computed({
+    get: () => group.value,
+    set: (value: string) => {
+        if (isGroupingOption(value)) group.value = value;
+    },
+});
+const subGroupInUrl = computed({
+    get: () => subGroup.value,
+    set: (value: string) => {
+        if (isGroupingOption(value)) subGroup.value = value;
+    },
+});
+useReportingUrlFilters(
+    {
+        members: selectedMembers,
+        projects: selectedProjects,
+        tasks: selectedTasks,
+        clients: selectedClients,
+        tags: selectedTags,
+        tagMatchType,
+        billable,
+        entryType,
+        roundingEnabled,
+        roundingType,
+        roundingMinutes,
+        startDate,
+        endDate,
+        group: groupInUrl,
+        subGroup: subGroupInUrl,
+    },
+    {
+        toDay: (value) => getLocalizedDayJs(value).format('YYYY-MM-DD'),
+        fromDay: (day) => getLocalizedDayJsFromMinutes(day, 0).format(),
+    }
+);
 
 const organization = inject<ComputedRef<Organization>>('organization');
 
@@ -423,7 +467,12 @@ const { locked: billableRatesLocked } = useBillableRatesLock();
                         <div class="text-right" :class="!showBillableRate ? 'pr-6' : ''">
                             Duration
                         </div>
-                        <div v-if="showBillableRate" class="text-right pr-6">Cost</div>
+                        <div
+                            v-if="showBillableRate"
+                            class="flex items-center justify-end gap-1 pr-6">
+                            Billable amount
+                            <InfoTip label="Billable amount" :text="BILLABLE_AMOUNT_INFO" />
+                        </div>
                     </div>
                     <template
                         v-if="

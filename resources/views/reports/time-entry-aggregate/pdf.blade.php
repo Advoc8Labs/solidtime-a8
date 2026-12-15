@@ -154,7 +154,7 @@
         </div>
         @if($showBillableRate)
         <div style="padding: 8px 12px; border-radius: 8px;">
-            <div style="color: #71717a; font-weight: 600;">Total cost</div>
+            <div style="color: #71717a; font-weight: 600;">Total billable amount</div>
             <div
                 style="font-size: 24px; font-weight: 500; margin-top: 2px;">{{ $localization->formatCurrency(Money::of(BigDecimal::ofUnscaledValue($aggregatedData['cost'], 2)->__toString(), $currency)) }} </div>
         </div>
@@ -179,7 +179,7 @@
                     </th>
                     <th>Duration</th>
                     @if($showBillableRate)
-                    <th style="text-align: right;">Cost</th>
+                    <th style="text-align: right;">Billable amount</th>
                     @endif
                 </tr>
                 </thead>
@@ -258,7 +258,7 @@
                     </th>
                     @if($showBillableRate)
                     <th>
-                        Cost
+                        Billable amount
                     </th>
                     @endif
                 </tr>

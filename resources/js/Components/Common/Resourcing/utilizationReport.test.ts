@@ -5,8 +5,10 @@ import {
     blendedTarget,
     buildUtilizationQuery,
     cellClass,
+    cellSummary,
     cellView,
     contractCapUsage,
+    flagDescription,
     defaultKpiMonth,
     defaultMonthRange,
     figureRows,
@@ -32,6 +34,7 @@ import {
     totalsCellView,
     trendValues,
     utilizationKpis,
+    utilizationToDate,
     utilizationTone,
 } from './utilizationReport';
 
@@ -208,10 +211,52 @@ describe('cell colours', () => {
         expect(cellClass(view)).toContain('bg-amber-500/10');
     });
 
-    it('shows actual to date and plan in the current month, coloured by the higher one', () => {
-        const view = cellView(month({ utilization: 20, planned_utilization: 85 }), 'current', 80);
-        expect(view).toMatchObject({ main: 20, planned: 85, isPlanned: false, tone: 'green' });
-        expect(cellClass(view)).toContain('bg-green-500/25');
+    it('shows utilization to date and plan in the current month, coloured by the figure to date', () => {
+        const view = cellView(
+            month({ utilization: 41, utilization_to_date: 62, planned_utilization: 85 }),
+            'current',
+            80
+        );
+        expect(view).toMatchObject({
+            main: 62,
+            fullMonth: 41,
+            planned: 85,
+            isPlanned: false,
+            tone: 'red',
+        });
+        expect(cellClass(view)).toContain('bg-red-500/25');
+        expect(cellSummary(view)).toBe('Utilized 62% to date · 41% of full month');
+        const onTarget = cellView(
+            month({ utilization: 50, utilization_to_date: 81, planned_utilization: 20 }),
+            'current',
+            80
+        );
+        expect(onTarget.tone).toBe('green');
+    });
+
+    it('falls back to the full-month figure without a figure to date', () => {
+        expect(utilizationToDate(month({ utilization: 40 }))).toBe(40);
+        expect(utilizationToDate(month({ utilization: 40, utilization_to_date: null }))).toBeNull();
+        expect(utilizationToDate(undefined)).toBeNull();
+        const view = cellView(month({ utilization: 40 }), 'current', 80);
+        expect(view).toMatchObject({ main: 40, fullMonth: 40 });
+    });
+
+    it('summarises past and planned cells with one figure', () => {
+        expect(cellSummary(cellView(month({ utilization: 70 }), 'past', 80))).toBe('Utilized 70%');
+        expect(cellSummary(cellView(month({ planned_utilization: 60 }), 'future', 80))).toBe(
+            'Planned 60%'
+        );
+    });
+
+    it('describes the under target flag with the amber band of the organization', () => {
+        expect(flagDescription('under_target', 5)).toBe(
+            'Completed month, more than 5 points under target.'
+        );
+        expect(flagDescription('under_target')).toBe(
+            'Completed month, more than 10 points under target.'
+        );
+        expect(flagDescription('bench', 5)).toContain('10 points');
     });
 
     it('is neutral for a missing month', () => {
@@ -270,6 +315,7 @@ describe('KPIs', () => {
                     capacity_seconds: 100 * H,
                     target_seconds: 80 * H,
                     utilization: 50,
+                    utilization_to_date: 79,
                     planned_utilization: 90,
                 }),
                 '2027-01': month({ flags: ['bench'], planned_utilization: 40 }),
@@ -282,7 +328,8 @@ describe('KPIs', () => {
                 '2026-12': month({
                     capacity_seconds: 300 * H,
                     target_seconds: 180 * H,
-                    utilization: 70,
+                    utilization: 40,
+                    utilization_to_date: 70,
                     planned_utilization: 70,
                 }),
                 '2027-01': month({ planned_utilization: 70 }),
@@ -314,7 +361,8 @@ describe('KPIs', () => {
                 people,
                 totals: {
                     '2026-12': month({
-                        utilization: 56,
+                        utilization: 40,
+                        utilization_to_date: 66,
                         planned_utilization: 70,
                         actual_billable_seconds: 290 * H,
                         actual_internal_seconds: 12 * H,
@@ -324,9 +372,11 @@ describe('KPIs', () => {
             }),
             '2026-12'
         );
+        // Under target counts anyone below their own target by any amount: a (79% to date < 80%), not b (70% ≥ 60%)
         expect(kpis).toMatchObject({
             phase: 'current',
-            utilization: 56,
+            utilization: 66,
+            fullMonthUtilization: 40,
             plannedUtilization: 70,
             blendedTarget: 65,
             tone: 'green',
@@ -357,6 +407,7 @@ describe('KPIs', () => {
         expect(kpis).toMatchObject({
             phase: 'future',
             utilization: 62,
+            fullMonthUtilization: null,
             plannedUtilization: null,
             billableSeconds: 200 * H,
             internalSeconds: 5 * H,
@@ -382,11 +433,17 @@ describe('KPIs', () => {
         const current = totalsCellView(
             report({
                 people,
-                totals: { '2026-12': month({ utilization: 60, planned_utilization: 50 }) },
+                totals: {
+                    '2026-12': month({
+                        utilization: 40,
+                        utilization_to_date: 60,
+                        planned_utilization: 50,
+                    }),
+                },
             }),
             '2026-12'
         );
-        expect(current).toMatchObject({ main: 60, tone: 'amber' });
+        expect(current).toMatchObject({ main: 60, fullMonth: 40, tone: 'amber' });
     });
 });
 
@@ -438,14 +495,18 @@ describe('sparkline', () => {
             person({
                 months: {
                     '2026-11': month({ utilization: 70, planned_utilization: 90 }),
-                    '2026-12': month({ utilization: 40, planned_utilization: 80 }),
+                    '2026-12': month({
+                        utilization: 40,
+                        utilization_to_date: 55,
+                        planned_utilization: 80,
+                    }),
                     '2027-01': month({ utilization: null, planned_utilization: 60 }),
                 },
             }),
             ['2026-10', '2026-11', '2026-12', '2027-01'],
             '2026-12'
         );
-        expect(values).toEqual([null, 70, 40, 60]);
+        expect(values).toEqual([null, 70, 55, 60]);
     });
 
     it('draws a line on a 0–100 scale with a target line', () => {
@@ -511,6 +572,33 @@ describe('query and side panel', () => {
         expect(
             figureRows(month({ target_seconds: null })).find((r) => r.key === 'target')?.value
         ).toBe('–');
+        expect(rows.some((row) => row.key === 'utilization_to_date')).toBe(false);
+    });
+
+    it('adds the figures to date in the current month', () => {
+        const rows = figureRows(
+            month({
+                capacity_seconds: 184 * H,
+                capacity_to_date_seconds: 96 * H,
+                utilization: 33,
+                utilization_to_date: 63,
+                variance: -47,
+                variance_to_date: -17,
+            }),
+            'current'
+        );
+        const byKey = Object.fromEntries(rows.map((row) => [row.key, row.value]));
+        expect(byKey).toMatchObject({
+            capacity: '184 h',
+            capacity_to_date: '96 h',
+            utilization_to_date: '63%',
+            variance_to_date: '−17 pts',
+            utilization: '33%',
+            variance: '−47 pts',
+        });
+        expect(rows.find((row) => row.key === 'utilization')?.label).toBe(
+            'Utilization (full month)'
+        );
     });
 
     it('sums the tracked time of a project', () => {

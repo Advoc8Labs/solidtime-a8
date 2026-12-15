@@ -25,6 +25,8 @@ import {
     SelectValue,
 } from '@/packages/ui/src/select';
 import LoadingSpinner from '@/packages/ui/src/LoadingSpinner.vue';
+import Hint from '@/packages/ui/src/tooltip/Hint.vue';
+import InfoTip from '@/packages/ui/src/tooltip/InfoTip.vue';
 import ShowMoneyToggle from '@/Components/Common/Resourcing/ShowMoneyToggle.vue';
 import { useShowMoneySetting } from '@/Components/Common/Resourcing/useShowMoney';
 import { departmentsOf } from '@/Components/Common/Resourcing/teamView';
@@ -176,8 +178,15 @@ const partialNotice = computed(() => {
     const counted = summary.value.counted_months.length;
     const total = summary.value.months.length;
     const months = counted < total ? ` (${counted} of ${total} months counted)` : '';
-    return `${periodLabel(summary.value.period)} is not over yet: figures are to date${months}.`;
+    // A8: utilization is shown so far (against capacity to date) and in full in the cell hint
+    return `${periodLabel(summary.value.period)} is not over yet: hours are to date${months}. Utilization and variance are so far, against the capacity up to today; hover a cell for the full period.`;
 });
+const isPartial = computed(() => summary.value?.is_partial ?? false);
+function cellHint(column: DepartmentColumn, row: DepartmentRow): string | null {
+    return column.hint ? column.hint(row, isPartial.value) : null;
+}
+const PLACEHOLDERS_INFO =
+    'Include placeholder people (unfilled roles you plan with) in the list and totals.';
 
 function projectNote(project: UtilizationSummaryProject): string {
     return [project.client_name, project.is_internal ? 'internal' : null]
@@ -209,6 +218,9 @@ const { projects, isLoading: projectsLoading } = useUtilizationSummaryMemberQuer
                     active="departments"
                     class="hidden sm:flex"></ReportingTabNavbar>
             </div>
+        </MainContainer>
+        <MainContainer class="sm:hidden py-2 border-b border-default-background-separator">
+            <ReportingTabNavbar active="departments"></ReportingTabNavbar>
         </MainContainer>
 
         <MainContainer v-if="!canSeeReport" class="py-10">
@@ -264,14 +276,17 @@ const { projects, isLoading: projectsLoading } = useUtilizationSummaryMemberQuer
                             </SelectItem>
                         </SelectContent>
                     </Select>
-                    <label class="flex items-center gap-2 text-text-primary">
-                        <input
-                            v-model="includePlaceholders"
-                            type="checkbox"
-                            name="departmentUtilizationPlaceholders"
-                            class="rounded border-input-border bg-transparent text-accent-500 focus:ring-ring" />
-                        Placeholders
-                    </label>
+                    <span class="flex items-center gap-1">
+                        <label class="flex items-center gap-2 text-text-primary">
+                            <input
+                                v-model="includePlaceholders"
+                                type="checkbox"
+                                name="departmentUtilizationPlaceholders"
+                                class="rounded border-input-border bg-transparent text-accent-500 focus:ring-ring" />
+                            Placeholders
+                        </label>
+                        <InfoTip label="Placeholders" :text="PLACEHOLDERS_INFO" />
+                    </span>
                 </template>
                 <LoadingSpinner v-if="isFetching" class="size-4" />
                 <span class="flex-1"></span>
@@ -308,7 +323,15 @@ const { projects, isLoading: projectsLoading } = useUtilizationSummaryMemberQuer
                                 :key="column.key"
                                 class="px-3 py-2 font-medium whitespace-nowrap"
                                 :class="column.format === 'text' ? 'text-left' : 'text-right'">
-                                {{ column.header }}
+                                <span
+                                    class="inline-flex items-center gap-1"
+                                    :class="column.format === 'text' ? '' : 'justify-end'">
+                                    {{ column.header }}
+                                    <InfoTip
+                                        v-if="column.info"
+                                        :label="column.header"
+                                        :text="column.info" />
+                                </span>
                             </th>
                         </tr>
                     </thead>
@@ -339,8 +362,17 @@ const { projects, isLoading: projectsLoading } = useUtilizationSummaryMemberQuer
                                 :key="column.key"
                                 class="px-3 py-2 whitespace-nowrap"
                                 :class="cellClass(column, row)"
-                                :data-testid="`department_utilization_${column.key}`">
-                                {{ cellText(column, row, formatMoney) }}
+                                :data-testid="`department_utilization_${column.key}`"
+                                :data-hint="cellHint(column, row) ?? undefined">
+                                <Hint v-if="cellHint(column, row)" :text="cellHint(column, row)">
+                                    <span class="underline decoration-dotted underline-offset-2">{{
+                                        cellText(column, row, formatMoney)
+                                    }}</span>
+                                </Hint>
+                                <span v-if="cellHint(column, row)" class="sr-only"
+                                    >, {{ cellHint(column, row) }}</span
+                                >
+                                <template v-else>{{ cellText(column, row, formatMoney) }}</template>
                             </td>
                         </tr>
                     </tbody>
@@ -350,8 +382,19 @@ const { projects, isLoading: projectsLoading } = useUtilizationSummaryMemberQuer
                                 v-for="column in columns"
                                 :key="column.key"
                                 class="px-3 py-2 whitespace-nowrap"
-                                :class="cellClass(column, totalsRow)">
-                                {{ cellText(column, totalsRow, formatMoney) }}
+                                :class="cellClass(column, totalsRow)"
+                                :data-hint="cellHint(column, totalsRow) ?? undefined">
+                                <Hint
+                                    v-if="cellHint(column, totalsRow)"
+                                    :text="cellHint(column, totalsRow)"
+                                    focusable>
+                                    <span class="underline decoration-dotted underline-offset-2">{{
+                                        cellText(column, totalsRow, formatMoney)
+                                    }}</span>
+                                </Hint>
+                                <template v-else>{{
+                                    cellText(column, totalsRow, formatMoney)
+                                }}</template>
                             </td>
                         </tr>
                     </tfoot>
