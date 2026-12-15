@@ -74,7 +74,7 @@ class UtilizationSummaryResource extends BaseResource
             'amber_points' => $summary['amber_points'],
             /** One row per person, sorted by department (none last), then name */
             'people' => $people,
-            /** @var array{capacity_seconds: int, billable_seconds: int, non_billable_seconds: int, internal_seconds: int, tracked_seconds: int, planned_billable_seconds: int, utilization: int|null, target: int|null, variance: int|null, band: 'green'|'amber'|'red'|'none', money?: array{revenue: int|null, cost: int|null, margin: int|null}} $totals Totals over the people shown; the target is the capacity-weighted target of the people with a target */
+            /** @var array{capacity_seconds: int, capacity_to_date_seconds: int, billable_seconds: int, non_billable_seconds: int, internal_seconds: int, tracked_seconds: int, planned_billable_seconds: int, utilization: int|null, utilization_to_date: int|null, target: int|null, variance: int|null, variance_to_date: int|null, band: 'green'|'amber'|'red'|'none', money?: array{revenue: int|null, cost: int|null, margin: int|null}} $totals Totals over the people shown; the target is the capacity-weighted target of the people with a target */
             'totals' => $this->figures($summary['totals']),
         ];
     }
@@ -88,6 +88,8 @@ class UtilizationSummaryResource extends BaseResource
         $data = [
             /** @var int $capacity_seconds Available capacity of the counted months */
             'capacity_seconds' => $figures['capacity_seconds'],
+            /** @var int $capacity_to_date_seconds Capacity of the counted days up to and including today: equal to capacity_seconds once the period is over */
+            'capacity_to_date_seconds' => $figures['capacity_to_date_seconds'],
             /** @var int $billable_seconds Tracked billable time that is not internal */
             'billable_seconds' => $figures['billable_seconds'],
             /** @var int $non_billable_seconds Tracked non-billable time, including internal time (billable + non-billable = all tracked time) */
@@ -100,11 +102,15 @@ class UtilizationSummaryResource extends BaseResource
             'planned_billable_seconds' => $figures['planned_billable_seconds'],
             /** @var int|null $utilization Billable utilization in percent (billable ÷ capacity), null without capacity */
             'utilization' => $figures['utilization'],
+            /** @var int|null $utilization_to_date Billable ÷ capacity to date in percent, null without capacity to date; equal to utilization once the period is over */
+            'utilization_to_date' => $figures['utilization_to_date'],
             /** @var int|null $target Billable utilization target in percent, null without a target */
             'target' => $figures['target'],
             /** @var int|null $variance Utilization − target in points, null without utilization or target */
             'variance' => $figures['variance'],
-            /** @var 'green'|'amber'|'red'|'none' $band green (at or above target), amber (up to amber_points under), red (further under), none (no target or capacity) */
+            /** @var int|null $variance_to_date Utilization to date − target in points, null without utilization to date or target */
+            'variance_to_date' => $figures['variance_to_date'],
+            /** @var 'green'|'amber'|'red'|'none' $band Of the utilization to date: green (at or above target), amber (up to amber_points under), red (further under), none (no target or capacity) */
             'band' => $figures['band'],
             /** @var array{revenue: int|null, cost: int|null, margin: int|null} $money Revenue (billable amount of the time entries), cost and margin in cents, only with resourcing:view-costs; null parts when a rate is missing */
             'money' => $this->when($figures['money'] !== null, $figures['money']),

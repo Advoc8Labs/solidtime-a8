@@ -16,9 +16,12 @@ import {
     toggleWorkingDay,
 } from '@/Components/Common/Resourcing/memberResourcingForm';
 import type { Weekday } from '@/packages/api/src';
+import InfoTip from '@/packages/ui/src/tooltip/InfoTip.vue';
 
 const props = defineProps<{
     showCostRate: boolean;
+    // A8: departments already used in the organization, suggested while typing
+    departmentOptions?: string[];
 }>();
 
 const form = defineModel<MemberResourcingFormData>({ required: true });
@@ -75,7 +78,12 @@ const availabilityValid = computed(() =>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field>
-                <FieldLabel for="memberJobTitle">Job title</FieldLabel>
+                <div class="flex items-center gap-1">
+                    <FieldLabel for="memberJobTitle">Job title</FieldLabel>
+                    <InfoTip
+                        label="Job title"
+                        text="Used to match this person to roles in project plans. Use the same wording as plan roles." />
+                </div>
                 <TextInput
                     id="memberJobTitle"
                     v-model="form.job_title"
@@ -84,13 +92,26 @@ const availabilityValid = computed(() =>
                     placeholder="e.g. Video Editor" />
             </Field>
             <Field>
-                <FieldLabel for="memberDepartment">Department</FieldLabel>
+                <div class="flex items-center gap-1">
+                    <FieldLabel for="memberDepartment">Department</FieldLabel>
+                    <InfoTip
+                        label="Department"
+                        text="Groups people in the Departments report. Spell it the same for everyone." />
+                </div>
                 <TextInput
                     id="memberDepartment"
                     v-model="form.department"
                     name="memberDepartment"
                     maxlength="255"
+                    list="memberDepartmentOptions"
+                    autocomplete="off"
                     placeholder="e.g. Content" />
+                <datalist id="memberDepartmentOptions">
+                    <option
+                        v-for="department in props.departmentOptions ?? []"
+                        :key="department"
+                        :value="department"></option>
+                </datalist>
             </Field>
         </div>
 

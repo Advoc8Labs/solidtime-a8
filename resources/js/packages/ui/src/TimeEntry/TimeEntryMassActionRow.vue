@@ -16,6 +16,11 @@ import { ref } from 'vue';
 import { twMerge } from 'tailwind-merge';
 import { Button, Checkbox } from '@/packages/ui/src';
 import { FieldLabel } from '../field';
+import ConfirmActionDialog from '@/packages/ui/src/TimeEntry/ConfirmActionDialog.vue';
+import {
+    deleteConfirmTitle,
+    needsDeleteConfirmation,
+} from '@/packages/ui/src/TimeEntry/timeEntryActions';
 
 const props = defineProps<{
     selectedTimeEntries: TimeEntry[];
@@ -43,6 +48,16 @@ const emit = defineEmits<{
 }>();
 
 const showMassUpdateModal = ref(false);
+
+// A8: deleting several entries asks first; "Select all" picks every loaded entry across days
+const showDeleteConfirm = ref(false);
+function requestDelete() {
+    if (needsDeleteConfirmation(props.selectedTimeEntries.length)) {
+        showDeleteConfirm.value = true;
+    } else {
+        props.deleteSelected();
+    }
+}
 </script>
 
 <template>
@@ -62,6 +77,11 @@ const showMassUpdateModal = ref(false);
         :organization-billable-rate="organizationBillableRate"
         :time-entries="selectedTimeEntries"
         @submit="emit('submit')"></TimeEntryMassUpdateModal>
+    <ConfirmActionDialog
+        v-model:open="showDeleteConfirm"
+        :title="deleteConfirmTitle(selectedTimeEntries.length)"
+        description="This can't be undone."
+        @confirm="deleteSelected" />
     <MainContainer
         :class="
             twMerge(
@@ -81,7 +101,7 @@ const showMassUpdateModal = ref(false);
             {{ selectedTimeEntries.length }} selected
         </FieldLabel>
         <FieldLabel v-else for="selectAll" class="text-text-secondary select-none"
-            >Select All</FieldLabel
+            >Select all loaded entries</FieldLabel
         >
         <Button
             v-if="selectedTimeEntries.length"
@@ -97,7 +117,7 @@ const showMassUpdateModal = ref(false);
             variant="ghost"
             size="xs"
             class="text-red-400 hover:text-red-500 hover:bg-red-500/10"
-            @click="deleteSelected">
+            @click="requestDelete">
             <TrashIcon class="w-3.5"></TrashIcon>
             <span>Delete</span>
         </Button>

@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { ChevronRightIcon } from '@heroicons/vue/20/solid';
+import { ArrowPathIcon } from '@heroicons/vue/16/solid';
 import { Button } from '@/packages/ui/src/Buttons';
+import Hint from '@/packages/ui/src/tooltip/Hint.vue';
 import { getDayJsInstance } from '@/packages/ui/src/utils/time';
 import type { TimesheetDay, TimesheetDayStatus } from '@/packages/api/src';
 import TimesheetDayStatusBadge from '@/Components/Timesheet/TimesheetDayStatusBadge.vue';
 import {
+    approveHint,
+    formatReviewDate,
     useTimesheetApprovalEntriesQuery,
     type TimesheetWeekGroup,
 } from '@/utils/timesheet/useTimesheetApproval';
@@ -51,6 +55,18 @@ function toggle(date: string) {
 const canApprove = computed(() => props.tab === 'submitted');
 const canReturn = computed(() => props.tab === 'submitted');
 const canReopen = computed(() => props.tab === 'approved');
+
+// A8: approving locks the days and notifies the person; say so before the click
+const approveWeekHint = computed(() =>
+    approveHint(props.group.memberName, props.group.days.length)
+);
+const approveDayHint = computed(() => approveHint(props.group.memberName, 1));
+
+function reopenRequestText(day: TimesheetDay): string {
+    const when = day.reopen_requested_at ? ` on ${formatReviewDate(day.reopen_requested_at)}` : '';
+    const message = day.reopen_request_message ? `: “${day.reopen_request_message}”` : '.';
+    return `${props.group.memberName} asked to reopen this day${when}${message}`;
+}
 </script>
 
 <template>
@@ -60,11 +76,26 @@ const canReopen = computed(() => props.tab === 'approved');
         <div
             class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-card-background-separator">
             <div>
-                <p class="text-sm font-semibold text-text-primary">{{ group.memberName }}</p>
+                <p class="flex items-center gap-2 text-sm font-semibold text-text-primary">
+                    {{ group.memberName }}
+                    <span
+                        v-if="group.reopenRequested"
+                        data-testid="approval_reopen_requested"
+                        class="inline-flex items-center gap-1 rounded px-1.5 py-px text-[11px] font-medium text-amber-600 dark:text-amber-400 bg-amber-500/10">
+                        <ArrowPathIcon class="w-3 h-3" />
+                        Reopen requested
+                    </span>
+                </p>
                 <p class="text-xs text-text-tertiary">
                     Week of {{ dayjs(group.weekStart).format('D MMM YYYY') }} &middot;
                     {{ group.days.length }} {{ group.days.length === 1 ? 'day' : 'days' }} &middot;
                     {{ formatDuration(group.trackedSeconds) }}
+                </p>
+                <p
+                    v-if="tab === 'returned'"
+                    data-testid="approval_waiting"
+                    class="text-xs text-text-secondary">
+                    Waiting for {{ group.memberName }} to fix and resubmit.
                 </p>
             </div>
             <div class="flex items-center gap-2">
@@ -86,14 +117,15 @@ const canReopen = computed(() => props.tab === 'approved');
                     @click="emit('reopen', group.days)">
                     Reopen {{ group.days.length === 1 ? 'day' : 'week' }}
                 </Button>
-                <Button
-                    v-if="canApprove"
-                    size="sm"
-                    :disabled="busy"
-                    data-testid="approval_approve_week"
-                    @click="emit('approve', group.days)">
-                    Approve {{ group.days.length === 1 ? 'day' : 'week' }}
-                </Button>
+                <Hint v-if="canApprove" :text="approveWeekHint" :focusable="busy">
+                    <Button
+                        size="sm"
+                        :disabled="busy"
+                        data-testid="approval_approve_week"
+                        @click="emit('approve', group.days)">
+                        Approve {{ group.days.length === 1 ? 'day' : 'week' }}
+                    </Button>
+                </Hint>
             </div>
         </div>
         <ul>
@@ -104,7 +136,7 @@ const canReopen = computed(() => props.tab === 'approved');
                 <div class="flex items-center gap-3 px-4 py-2">
                     <button
                         type="button"
-                        class="flex flex-1 items-center gap-2 text-left text-sm text-text-primary min-w-0"
+                        class="flex shrink-0 items-center gap-2 text-left text-sm text-text-primary"
                         :aria-expanded="expanded === day.date"
                         data-testid="approval_day_toggle"
                         @click="toggle(day.date)">
@@ -117,14 +149,33 @@ const canReopen = computed(() => props.tab === 'approved');
                         <span class="tabular-nums text-text-secondary">{{
                             formatDuration(day.tracked_seconds)
                         }}</span>
-                        <TimesheetDayStatusBadge :day="day" class="ml-2" />
-                        <span
-                            v-if="day.comment"
-                            class="truncate text-xs text-text-tertiary"
-                            :title="day.comment"
-                            >“{{ day.comment }}”</span
-                        >
                     </button>
+                    <!-- A8: outside the toggle button, so the hints can take keyboard focus -->
+                    <div class="flex min-w-0 flex-1 items-center gap-2">
+                        <TimesheetDayStatusBadge :day="day" />
+                        <Hint v-if="day.comment" :text="day.comment" focusable>
+                            <span
+                                data-testid="approval_day_comment"
+                                class="block max-w-[16rem] truncate text-xs text-text-tertiary sm:max-w-xs"
+                                >“{{ day.comment }}”</span
+                            >
+                        </Hint>
+                        <Hint
+                            v-if="day.reopen_requested_at"
+                            :text="reopenRequestText(day)"
+                            focusable>
+                            <span
+                                data-testid="approval_day_reopen_request"
+                                class="inline-flex max-w-[16rem] items-center gap-1 text-xs text-amber-700 dark:text-amber-400 sm:max-w-xs">
+                                <ArrowPathIcon class="w-3 h-3 shrink-0" />
+                                <span class="min-w-0 truncate">{{
+                                    day.reopen_request_message
+                                        ? `“${day.reopen_request_message}”`
+                                        : 'Reopen requested'
+                                }}</span>
+                            </span>
+                        </Hint>
+                    </div>
                     <Button
                         v-if="canReturn && group.days.length > 1"
                         variant="ghost"
@@ -142,15 +193,19 @@ const canReopen = computed(() => props.tab === 'approved');
                         @click="emit('reopen', [day])">
                         Reopen
                     </Button>
-                    <Button
+                    <Hint
                         v-if="canApprove && group.days.length > 1"
-                        variant="ghost"
-                        size="xs"
-                        :disabled="busy"
-                        data-testid="approval_approve_day"
-                        @click="emit('approve', [day])">
-                        Approve
-                    </Button>
+                        :text="approveDayHint"
+                        :focusable="busy">
+                        <Button
+                            variant="ghost"
+                            size="xs"
+                            :disabled="busy"
+                            data-testid="approval_approve_day"
+                            @click="emit('approve', [day])">
+                            Approve
+                        </Button>
+                    </Hint>
                 </div>
                 <div v-if="expanded === day.date" class="bg-secondary/40 px-4 pb-3 pt-1 pl-10">
                     <p v-if="entriesLoading" class="text-xs text-text-tertiary py-1">Loading…</p>

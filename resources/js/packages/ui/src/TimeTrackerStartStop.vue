@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from './utils/cn';
+import Hint from './tooltip/Hint.vue';
 
 const timeTrackerVariants = cva(
     'flex items-center justify-center transition focus:outline-0 rounded-full',
@@ -55,6 +57,9 @@ const timeTrackerVariants = cva(
 
 type TimeTrackerVariants = VariantProps<typeof timeTrackerVariants>;
 
+// A8: the root is the tooltip, so classes and attributes go to the button itself
+defineOptions({ inheritAttrs: false });
+
 const emit = defineEmits(['changed']);
 
 const props = withDefaults(
@@ -62,11 +67,17 @@ const props = withDefaults(
         variant?: TimeTrackerVariants['variant'];
         size?: TimeTrackerVariants['size'];
         active?: boolean;
+        /**
+         * A8: what clicking does ("Start timer (Enter)", "Stop timer"). The accessible name and the
+         * tooltip, since the button only shows an icon.
+         */
+        label?: string | null;
     }>(),
     {
         variant: 'primary',
         size: 'base',
         active: false,
+        label: null,
     }
 );
 
@@ -79,40 +90,49 @@ const iconClass = {
 function toggleState() {
     emit('changed', !props.active);
 }
+
+const accessibleLabel = computed(
+    () => props.label ?? (props.active ? 'Stop timer' : 'Start timer')
+);
 </script>
 
 <template>
-    <button
-        data-testid="timer_button"
-        :class="cn(timeTrackerVariants({ variant, size, active }))"
-        @click="toggleState">
-        <Transition name="fade" mode="out-in">
-            <svg
-                v-if="props.active"
-                :class="iconClass[size ?? 'base']"
-                viewBox="0 0 14 14"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg">
-                <path
-                    fill-rule="evenodd"
-                    clip-rule="evenodd"
-                    d="M0.461426 2.74913C0.461426 1.48677 1.48666 0.461538 2.75076 0.461538H11.249C12.5131 0.461538 13.5383 1.48677 13.5383 2.75087V11.2491C13.5383 12.5132 12.5131 13.5385 11.249 13.5385H2.7525C2.4518 13.5387 2.154 13.4796 1.87614 13.3647C1.59828 13.2497 1.34582 13.0811 1.13319 12.8684C0.920559 12.6558 0.751936 12.4033 0.636968 12.1255C0.521999 11.8476 0.462941 11.5498 0.46317 11.2491V2.75262L0.461426 2.74913Z"
-                    fill="currentColor" />
-            </svg>
-            <svg
-                v-else
-                :class="iconClass[size ?? 'base']"
-                viewBox="0 0 7 8"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg">
-                <path
-                    fill-rule="evenodd"
-                    clip-rule="evenodd"
-                    d="M6.56167 3.18089C6.70764 3.26214 6.82926 3.38092 6.91393 3.52494C6.99859 3.66896 7.04324 3.83299 7.04324 4.00005C7.04324 4.16712 6.99859 4.33115 6.91393 4.47517C6.82926 4.61919 6.70764 4.73797 6.56167 4.81922L1.8925 7.41339C1.74982 7.49259 1.58895 7.53317 1.42578 7.53113C1.26261 7.52909 1.1028 7.48449 0.962147 7.40175C0.821497 7.31901 0.704879 7.20099 0.623826 7.05937C0.542772 6.91774 0.50009 6.7574 0.5 6.59422V1.40589C0.5 0.691721 1.2675 0.239221 1.8925 0.586721L6.56167 3.18089Z"
-                    fill="currentColor" />
-            </svg>
-        </Transition>
-    </button>
+    <Hint :text="accessibleLabel">
+        <button
+            type="button"
+            data-testid="timer_button"
+            v-bind="$attrs"
+            :aria-label="accessibleLabel"
+            :class="cn(timeTrackerVariants({ variant, size, active }))"
+            @click="toggleState">
+            <Transition name="fade" mode="out-in">
+                <svg
+                    v-if="props.active"
+                    :class="iconClass[size ?? 'base']"
+                    viewBox="0 0 14 14"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg">
+                    <path
+                        fill-rule="evenodd"
+                        clip-rule="evenodd"
+                        d="M0.461426 2.74913C0.461426 1.48677 1.48666 0.461538 2.75076 0.461538H11.249C12.5131 0.461538 13.5383 1.48677 13.5383 2.75087V11.2491C13.5383 12.5132 12.5131 13.5385 11.249 13.5385H2.7525C2.4518 13.5387 2.154 13.4796 1.87614 13.3647C1.59828 13.2497 1.34582 13.0811 1.13319 12.8684C0.920559 12.6558 0.751936 12.4033 0.636968 12.1255C0.521999 11.8476 0.462941 11.5498 0.46317 11.2491V2.75262L0.461426 2.74913Z"
+                        fill="currentColor" />
+                </svg>
+                <svg
+                    v-else
+                    :class="iconClass[size ?? 'base']"
+                    viewBox="0 0 7 8"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg">
+                    <path
+                        fill-rule="evenodd"
+                        clip-rule="evenodd"
+                        d="M6.56167 3.18089C6.70764 3.26214 6.82926 3.38092 6.91393 3.52494C6.99859 3.66896 7.04324 3.83299 7.04324 4.00005C7.04324 4.16712 6.99859 4.33115 6.91393 4.47517C6.82926 4.61919 6.70764 4.73797 6.56167 4.81922L1.8925 7.41339C1.74982 7.49259 1.58895 7.53317 1.42578 7.53113C1.26261 7.52909 1.1028 7.48449 0.962147 7.40175C0.821497 7.31901 0.704879 7.20099 0.623826 7.05937C0.542772 6.91774 0.50009 6.7574 0.5 6.59422V1.40589C0.5 0.691721 1.2675 0.239221 1.8925 0.586721L6.56167 3.18089Z"
+                        fill="currentColor" />
+                </svg>
+            </Transition>
+        </button>
+    </Hint>
 </template>
 
 <style scoped>

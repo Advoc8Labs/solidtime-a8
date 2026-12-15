@@ -13,6 +13,11 @@ import {
 import { formatReportingDuration } from '@/packages/ui/src/utils/time';
 import { useCssVariable } from '@/packages/ui/src';
 import type { Organization } from '@/packages/api/src';
+import {
+    chartAriaLabel,
+    pieTooltipText,
+    shareOfTotal,
+} from '@/Components/Common/Reporting/reportingChartText';
 
 use([CanvasRenderer, PieChart, TitleComponent, GridComponent, TooltipComponent, LegendComponent]);
 
@@ -30,6 +35,27 @@ const props = defineProps<{
     data: ReportingChartDataEntry | null;
 }>();
 const labelColor = useCssVariable('--color-text-secondary');
+
+function formatDurationValue(value: number): string {
+    return formatReportingDuration(
+        value,
+        organization?.value?.interval_format,
+        organization?.value?.number_format
+    );
+}
+
+// A8: the chart is a canvas; its accessible name carries the figures.
+const chartLabel = computed(() => {
+    const total = props.data?.reduce((sum, el) => sum + el.value, 0) ?? 0;
+    return chartAriaLabel(
+        'Tracked time by group',
+        (props.data ?? []).map((el) => ({
+            label: el.name,
+            value: formatDurationValue(el.value),
+            share: shareOfTotal(el.value, total),
+        }))
+    );
+});
 
 const seriesData = computed(() => {
     return props.data?.map((el) => {
@@ -65,14 +91,10 @@ const option = computed(() => ({
             label: {
                 show: false,
             },
+            // A8: duration and share of the total ({d}%) in the tooltip
             tooltip: {
-                valueFormatter: (value: number) => {
-                    return formatReportingDuration(
-                        value,
-                        organization?.value?.interval_format,
-                        organization?.value?.number_format
-                    );
-                },
+                formatter: (params: { name: string; value: number; percent?: number }) =>
+                    pieTooltipText(params.name, formatDurationValue(params.value), params.percent),
             },
             data: seriesData.value,
             radius: ['30%', '60%'],
@@ -84,10 +106,12 @@ const option = computed(() => ({
 </script>
 
 <template>
-    <v-chart
-        class="background-transparent max-w-[300px] mx-auto h-[460px]"
-        :autoresize="true"
-        :option="option" />
+    <div role="img" data-testid="reporting_pie_chart" :aria-label="chartLabel">
+        <v-chart
+            class="background-transparent max-w-[300px] mx-auto h-[460px]"
+            :autoresize="true"
+            :option="option" />
+    </div>
 </template>
 
 <style scoped></style>

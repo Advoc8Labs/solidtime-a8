@@ -32,6 +32,7 @@ async function handleUpdate(timezone: string) {
 <template>
     <TimezoneMismatchModal
         v-model:show="show"
+        :user-id="page.props.auth.user.id"
         :saving="updateUser.isPending.value"
         @update="handleUpdate" />
 </template>

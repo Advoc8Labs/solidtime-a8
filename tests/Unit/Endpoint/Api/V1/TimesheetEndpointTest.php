@@ -268,6 +268,74 @@ class TimesheetEndpointTest extends ApiEndpointTestAbstract
         });
     }
 
+    public function test_request_reopen_marks_the_approved_days_with_the_request_and_message(): void
+    {
+        // Arrange
+        $data = $this->employeeWithApprover();
+        $approved = TimesheetDay::factory()->forMember($data->member)->onDate('2026-12-14')->approved($data->ownerMember)->create();
+        $submitted = TimesheetDay::factory()->forMember($data->member)->onDate('2026-12-15')->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.timesheet.request-reopen', [$data->organization->getKey()]), [
+            'dates' => ['2026-12-14', '2026-12-15'],
+            'message' => '  Forgot the client call  ',
+        ]);
+
+        // Assert
+        $response->assertOk();
+        $response->assertJsonPath('data.days.0.reopen_request_message', 'Forgot the client call');
+        $response->assertJsonPath('data.days.0.reopen_requested_at', '2026-12-16T12:00:00Z');
+        $response->assertJsonPath('data.days.1.reopen_requested_at', null);
+        $approved->refresh();
+        $this->assertSame(TimesheetDayStatus::Approved, $approved->status);
+        $this->assertTrue(Carbon::now()->equalTo($approved->reopen_requested_at));
+        $this->assertSame('Forgot the client call', $approved->reopen_request_message);
+        $this->assertNull($submitted->refresh()->reopen_requested_at);
+        Notification::assertSentTo($data->owner, TimesheetReopenRequestedNotification::class, function (TimesheetReopenRequestedNotification $notification) use ($data): bool {
+            return $notification->path() === '/approvals?tab=approved&member='.$data->member->getKey();
+        });
+    }
+
+    public function test_request_reopen_without_a_message_replaces_an_older_message(): void
+    {
+        // Arrange
+        $data = $this->employeeWithApprover();
+        $approved = TimesheetDay::factory()->forMember($data->member)->onDate('2026-12-14')->approved($data->ownerMember)->reopenRequested('Old reason')->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.timesheet.request-reopen', [$data->organization->getKey()]), [
+            'dates' => ['2026-12-14'],
+        ]);
+
+        // Assert
+        $response->assertOk();
+        $approved->refresh();
+        $this->assertNotNull($approved->reopen_requested_at);
+        $this->assertNull($approved->reopen_request_message);
+    }
+
+    public function test_submit_clears_an_old_reopen_request_of_a_returned_day(): void
+    {
+        // Arrange
+        $data = $this->employeeWithApprover();
+        $returned = TimesheetDay::factory()->forMember($data->member)->onDate('2026-12-14')->returned()->reopenRequested()->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.timesheet.submit', [$data->organization->getKey()]), [
+            'dates' => ['2026-12-14'],
+        ]);
+
+        // Assert
+        $response->assertOk();
+        $returned->refresh();
+        $this->assertSame(TimesheetDayStatus::Submitted, $returned->status);
+        $this->assertNull($returned->reopen_requested_at);
+        $this->assertNull($returned->reopen_request_message);
+    }
+
     public function test_request_reopen_goes_to_the_owner_when_the_member_has_no_approver(): void
     {
         // Arrange

@@ -28,6 +28,8 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property Carbon|null $reviewed_at
  * @property string|null $reviewed_by_member_id
  * @property string|null $comment Comment of the approver when the day was returned
+ * @property Carbon|null $reopen_requested_at A8: when the member asked to reopen the approved day, until an approver acts on it
+ * @property string|null $reopen_request_message A8: the member's message with the reopen request
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Organization $organization
@@ -56,6 +58,7 @@ class TimesheetDay extends Model implements AuditableContract
         'tracked_seconds' => 'integer',
         'submitted_at' => 'datetime',
         'reviewed_at' => 'datetime',
+        'reopen_requested_at' => 'datetime',
     ];
 
     /**

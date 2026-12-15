@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Timesheet;
 
+use App\Enums\TimesheetDayStatus;
 use App\Http\Controllers\Api\V1\Controller;
 use App\Http\Requests\V1\Timesheet\TimesheetApprovalDecisionRequest;
 use App\Http\Requests\V1\Timesheet\TimesheetApprovalEntriesRequest;
 use App\Http\Requests\V1\Timesheet\TimesheetApprovalIndexRequest;
+use App\Http\Requests\V1\Timesheet\TimesheetApprovalReturnRequest;
 use App\Http\Resources\V1\Timesheet\TimesheetDayCollection;
 use App\Http\Resources\V1\Timesheet\TimesheetReviewEntryCollection;
 use App\Models\Member;
 use App\Models\Organization;
 use App\Models\TimeEntry;
 use App\Models\TimesheetDay;
+use App\Notifications\Timesheet\TimesheetApprovalUndoneNotification;
 use App\Notifications\Timesheet\TimesheetReviewedNotification;
 use App\Service\Timesheet\TimesheetService;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -30,6 +33,7 @@ class TimesheetApprovalController extends Controller
      * Get timesheet days to review
      *
      * Days of the people the current member can review, by status (default: submitted, waiting for review), oldest first.
+     * With `reopen_requested=true`: the approved days whose member asked to reopen them, whatever `start` and `end`.
      *
      * @throws AuthorizationException
      *
@@ -40,9 +44,13 @@ class TimesheetApprovalController extends Controller
         $reviewer = $this->reviewer($organization, $timesheetService);
         $canReviewAll = $this->hasPermission($organization, 'timesheets:approve:all');
 
+        // A8: open reopen requests are listed apart from the history window, so an old approved day is not missed
+        $reopenRequested = $request->getReopenRequested();
+
         $days = TimesheetDay::query()
             ->whereBelongsTo($organization, 'organization')
-            ->where('status', $request->getStatus()->value)
+            ->where('status', $reopenRequested ? TimesheetDayStatus::Approved->value : $request->getStatus()->value)
+            ->when($reopenRequested, fn (Builder $query) => $query->whereNotNull('reopen_requested_at'))
             ->where('member_id', '!=', $reviewer->getKey())
             ->when(! $canReviewAll, function (Builder $query) use ($reviewer): void {
                 $query->whereHas('member', function (Builder $query) use ($reviewer): void {
@@ -50,8 +58,8 @@ class TimesheetApprovalController extends Controller
                 });
             })
             ->when($request->getMemberId() !== null, fn (Builder $query) => $query->where('member_id', $request->getMemberId()))
-            ->when($request->getStart() !== null, fn (Builder $query) => $query->where('date', '>=', $request->getStart()))
-            ->when($request->getEnd() !== null, fn (Builder $query) => $query->where('date', '<=', $request->getEnd()))
+            ->when(! $reopenRequested && $request->getStart() !== null, fn (Builder $query) => $query->where('date', '>=', $request->getStart()))
+            ->when(! $reopenRequested && $request->getEnd() !== null, fn (Builder $query) => $query->where('date', '<=', $request->getEnd()))
             ->with(['member.user', 'reviewedBy.user'])
             ->orderBy('date')
             ->orderBy('member_id')
@@ -101,8 +109,9 @@ class TimesheetApprovalController extends Controller
     /**
      * Approve timesheet days
      *
-     * Approves submitted days. Days that are not submitted are skipped. All days have to belong to people the current member can review.
-     * The members are notified in the app.
+     * Approves submitted days. Approved days are locked. Days that are not submitted are skipped. All days have to belong
+     * to people the current member can review. The members are notified in the app (not by email).
+     * The approval can be undone for a few minutes with the undo-approve endpoint.
      *
      * @throws AuthorizationException
      *
@@ -124,14 +133,15 @@ class TimesheetApprovalController extends Controller
     /**
      * Return timesheet days
      *
-     * Sends submitted or approved days back to their member with an optional comment. The member can then edit the days and submit them again.
-     * Returning approved days reopens them. The members are notified in the app and by email.
+     * Sends submitted or approved days back to their member with a comment that says what needs fixing (required).
+     * The member can then edit the days and submit them again. Returning approved days reopens them.
+     * The members are notified in the app and by email.
      *
      * @throws AuthorizationException
      *
      * @operationId returnTimesheetDays
      */
-    public function sendBack(Organization $organization, TimesheetApprovalDecisionRequest $request, TimesheetService $timesheetService): TimesheetDayCollection
+    public function sendBack(Organization $organization, TimesheetApprovalReturnRequest $request, TimesheetService $timesheetService): TimesheetDayCollection
     {
         $reviewer = $this->reviewer($organization, $timesheetService);
         $days = $this->reviewableDays($organization, $reviewer, $request->getDayIds(), $timesheetService);
@@ -165,6 +175,44 @@ class TimesheetApprovalController extends Controller
         $reopened->load('reviewedBy.user');
 
         return new TimesheetDayCollection($reopened);
+    }
+
+    /**
+     * Undo the approval of timesheet days
+     *
+     * Takes back an approval the current member made in the last 15 minutes: the days are submitted again, waiting for review,
+     * as they were before. Other days (not approved, approved by someone else or earlier) are skipped; reopen those instead.
+     * The members are notified in the app (not by email).
+     *
+     * @throws AuthorizationException
+     *
+     * @operationId undoApproveTimesheetDays
+     */
+    public function undoApprove(Organization $organization, TimesheetApprovalDecisionRequest $request, TimesheetService $timesheetService): TimesheetDayCollection
+    {
+        $reviewer = $this->reviewer($organization, $timesheetService);
+        $days = $this->reviewableDays($organization, $reviewer, $request->getDayIds(), $timesheetService);
+
+        $undone = $timesheetService->undoApproval($reviewer, $days);
+
+        $reviewer->loadMissing('user');
+        foreach ($undone->groupBy('member_id') as $memberDays) {
+            /** @var TimesheetDay $first */
+            $first = $memberDays->first();
+            $user = $first->member->user;
+            if ($user->is_placeholder) {
+                continue;
+            }
+            $user->notify(new TimesheetApprovalUndoneNotification(
+                organizationId: $organization->getKey(),
+                reviewerName: $reviewer->user->name,
+                dates: $memberDays->map(fn (TimesheetDay $day): string => $day->date->toDateString())->values()->all(),
+            ));
+        }
+
+        $undone->load('reviewedBy.user');
+
+        return new TimesheetDayCollection($undone);
     }
 
     /**

@@ -2,7 +2,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import ActionMessage from '@/Components/ActionMessage.vue';
 import FormSection from '@/Components/FormSection.vue';
-import { Field, FieldError, FieldLabel } from '@/packages/ui/src/field';
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/packages/ui/src/field';
+import { TIMEZONE_HELPER_TEXT } from '@/packages/ui/src/timezoneMismatch';
 import { Button } from '@/packages/ui/src/Buttons';
 import PrimaryButton from '@/packages/ui/src/Buttons/PrimaryButton.vue';
 import SecondaryButton from '@/packages/ui/src/Buttons/SecondaryButton.vue';
@@ -297,6 +298,7 @@ onBeforeUnmount(() => {
             <Field class="col-span-6 sm:col-span-4">
                 <FieldLabel for="timezone">Timezone</FieldLabel>
                 <TimezoneCombobox id="timezone" v-model="timezone" :disabled="!isUserLoaded" />
+                <FieldDescription>{{ TIMEZONE_HELPER_TEXT }}</FieldDescription>
                 <FieldError v-if="fieldErrors.timezone">{{ fieldErrors.timezone }}</FieldError>
             </Field>
 

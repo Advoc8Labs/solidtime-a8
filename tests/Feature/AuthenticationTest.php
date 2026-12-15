@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Providers\RouteServiceProvider;
 use App\Service\AuthenticationContract;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Mockery\MockInterface;
 use Tests\TestCase;
 
@@ -20,6 +21,19 @@ class AuthenticationTest extends TestCase
         $response = $this->get('/login');
 
         $response->assertStatus(200);
+    }
+
+    public function test_login_screen_offers_registration_only_when_anyone_can_register(): void
+    {
+        foreach (['on' => true, 'invite-only' => false, 'off' => false] as $mode => $canRegister) {
+            config(['app.enable_registration' => $mode]);
+
+            $response = $this->get('/login');
+
+            $response->assertInertia(fn (Assert $page) => $page
+                ->component('Auth/Login')
+                ->where('canRegister', $canRegister));
+        }
     }
 
     public function test_users_can_authenticate_using_the_login_screen(): void

@@ -19,6 +19,7 @@ class TimesheetReopenRequestedNotification extends TimesheetNotification
         public readonly string $memberName,
         public readonly array $dates,
         public readonly ?string $message = null,
+        public readonly ?string $memberId = null,
     ) {
         parent::__construct($organizationId);
     }
@@ -45,7 +46,8 @@ class TimesheetReopenRequestedNotification extends TimesheetNotification
 
     public function path(): string
     {
-        return '/approvals?tab=approved';
+        // A8: the Approved tab lists open reopen requests first; the member filter narrows it to this person
+        return '/approvals?tab=approved'.($this->memberId !== null ? '&member='.$this->memberId : '');
     }
 
     public function sendsMail(): bool

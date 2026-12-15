@@ -33,11 +33,15 @@ const logout = () => {
 </script>
 <template>
     <div class="relative">
+        <!-- A8: the avatar alone does not say what the button opens, so it gets an aria-label -->
         <DropdownMenu>
             <DropdownMenuTrigger
                 class="flex text-sm border-2 outline-none border-transparent rounded-full focus-visible:ring-2 focus-visible:ring-ring transition"
                 as-child>
-                <button data-testid="current_user_button">
+                <button
+                    type="button"
+                    data-testid="current_user_button"
+                    :aria-label="'Account menu for ' + page.props.auth.user.name">
                     <img
                         class="h-7 w-7 rounded-full object-cover"
                         :src="page.props.auth.user.profile_photo_url"
@@ -52,7 +56,7 @@ const logout = () => {
                         :href="route('profile.show')"
                         class="inline-flex items-center gap-2.5 w-full">
                         <UserCircleIcon class="w-5 h-5 text-icon-default" />
-                        <span>Profile Settings</span>
+                        <span>Profile settings</span>
                     </Link>
                 </DropdownMenuItem>
 

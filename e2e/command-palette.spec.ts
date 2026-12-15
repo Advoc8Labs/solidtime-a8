@@ -88,12 +88,25 @@ test.describe('Command Palette', () => {
 
             // Navigation commands
             await expect(page.getByRole('option', { name: 'Go to Dashboard' })).toBeVisible();
-            await expect(page.getByRole('option', { name: 'Go to Time' })).toBeVisible();
+            await expect(
+                page.getByRole('option', { name: 'Go to Time', exact: true })
+            ).toBeVisible();
             await expect(page.getByRole('option', { name: 'Go to Calendar' })).toBeVisible();
+            await expect(page.getByRole('option', { name: 'Go to Timesheet' })).toBeVisible();
 
             // Timer commands
             await expect(page.getByRole('option', { name: 'Start Timer' })).toBeVisible();
             await expect(page.getByRole('option', { name: 'Create Time Entry' })).toBeVisible();
+        });
+
+        test('shows the keyboard hints in the footer', async ({ page }) => {
+            await goToDashboard(page);
+            await openCommandPalette(page);
+
+            const footer = page.getByTestId('command_palette_footer');
+            await expect(footer).toContainText('Enter to select');
+            await expect(footer).toContainText('Esc to close');
+            await expect(footer).toContainText(/(⌘K|Ctrl\+K) opens this anywhere/);
         });
 
         test('displays create commands', async ({ page }) => {
@@ -112,6 +125,7 @@ test.describe('Command Palette', () => {
             ['Go to Dashboard', 'dashboard_view', '/time'],
             ['Go to Time', 'time_view', '/dashboard'],
             ['Go to Calendar', 'calendar_view', '/dashboard'],
+            ['Go to Timesheet', 'timesheet_view', '/dashboard'],
             ['Go to Projects', 'projects_view', '/dashboard'],
             ['Go to Clients', 'clients_view', '/dashboard'],
             ['Go to Members', 'members_view', '/dashboard'],
@@ -147,11 +161,11 @@ test.describe('Command Palette', () => {
             await expect(page.getByTestId('reporting_view')).toBeVisible({ timeout: 10000 });
         });
 
-        test('Go to Settings', async ({ page }) => {
+        test('Go to Organization settings', async ({ page }) => {
             await goToDashboard(page);
             await openCommandPalette(page);
             await searchInCommandPalette(page, 'Settings');
-            await selectCommand(page, 'Go to Settings');
+            await selectCommand(page, 'Go to Organization settings');
             // Settings page uses team settings which has an h3 heading
             await expect(
                 page.getByRole('heading', { name: 'Organization Name', level: 3 })
@@ -426,7 +440,9 @@ test.describe('Employee Command Palette Restrictions', () => {
 
         // Available navigation commands
         await expect(employee.page.getByRole('option', { name: 'Go to Dashboard' })).toBeVisible();
-        await expect(employee.page.getByRole('option', { name: 'Go to Time' })).toBeVisible();
+        await expect(
+            employee.page.getByRole('option', { name: 'Go to Time', exact: true })
+        ).toBeVisible();
         await expect(employee.page.getByRole('option', { name: 'Go to Calendar' })).toBeVisible();
 
         // Restricted commands should NOT be visible
@@ -434,7 +450,7 @@ test.describe('Employee Command Palette Restrictions', () => {
             employee.page.getByRole('option', { name: 'Go to Members' })
         ).not.toBeVisible();
         await expect(
-            employee.page.getByRole('option', { name: 'Go to Settings' })
+            employee.page.getByRole('option', { name: 'Go to Organization settings' })
         ).not.toBeVisible();
     });
 

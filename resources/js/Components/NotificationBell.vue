@@ -6,6 +6,7 @@ import { Button } from '@/packages/ui/src/Buttons';
 import { getDayJsInstance } from '@/packages/ui/src/utils/time';
 import type { AppNotification } from '@/packages/api/src';
 import { useAppNotifications } from '@/utils/useAppNotifications';
+import Hint from '@/packages/ui/src/tooltip/Hint.vue';
 
 const dayjs = getDayJsInstance();
 const { notifications, unreadCount, markRead } = useAppNotifications();
@@ -24,6 +25,8 @@ function timeAgo(createdAt: string | null): string {
 
 <template>
     <Popover>
+        <!-- A8: an icon-only button gets a tooltip. The hint sits inside the trigger: wrapped around
+             it, the popover would anchor to the tooltip and open off-screen. -->
         <PopoverTrigger as-child>
             <Button
                 variant="ghost"
@@ -33,7 +36,9 @@ function timeAgo(createdAt: string | null): string {
                 :aria-label="
                     unreadCount > 0 ? `${unreadCount} unread notifications` : 'Notifications'
                 ">
-                <BellIcon class="h-4 w-4 text-icon-default" />
+                <Hint text="Notifications">
+                    <BellIcon class="h-4 w-4 text-icon-default" />
+                </Hint>
                 <span
                     v-if="unreadCount > 0"
                     data-testid="notification_bell_count"

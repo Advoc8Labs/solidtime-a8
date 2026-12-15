@@ -372,6 +372,7 @@ const MemberUpdateRequest = z
     .object({
         role: Role,
         billable_rate: z.union([z.number(), z.null()]),
+        update_existing_time_entries: z.boolean(),
         employment_type: EmploymentType,
         job_title: z.union([z.string(), z.null()]),
         department: z.union([z.string(), z.null()]),
@@ -496,6 +497,8 @@ const OrganizationResource = z
         prevent_overlapping_time_entries: z.boolean(),
         breaks_enabled: z.boolean(),
         utilization_digest_enabled: z.boolean(),
+        timesheet_reminders_scheduled: z.boolean(),
+        utilization_digest_scheduled: z.boolean(),
         plan_variance_threshold: z.number().int(),
         utilization_amber_points: z.number().int(),
         timezone: z.string(),
@@ -513,6 +516,7 @@ const OrganizationUpdateRequest = z
         name: z.string().max(255),
         currency: z.string(),
         billable_rate: z.union([z.number(), z.null()]),
+        update_existing_time_entries: z.boolean(),
         employees_can_see_billable_rates: z.boolean(),
         employees_can_manage_tasks: z.boolean(),
         prevent_overlapping_time_entries: z.boolean(),
@@ -566,6 +570,7 @@ const ProjectUpdateRequest = z
         is_internal: z.boolean().optional(),
         client_id: z.union([z.string(), z.null()]).optional(),
         billable_rate: z.union([z.number(), z.null()]).optional(),
+        update_existing_time_entries: z.boolean().optional(),
         estimated_time: z.union([z.number(), z.null()]).optional(),
     })
     .passthrough();
@@ -578,10 +583,17 @@ const ProjectMemberResource = z
     })
     .passthrough();
 const ProjectMemberStoreRequest = z
-    .object({ member_id: z.string(), billable_rate: z.union([z.number(), z.null()]).optional() })
+    .object({
+        member_id: z.string(),
+        billable_rate: z.union([z.number(), z.null()]).optional(),
+        update_existing_time_entries: z.boolean().optional(),
+    })
     .passthrough();
 const ProjectMemberUpdateRequest = z
-    .object({ billable_rate: z.union([z.number(), z.null()]) })
+    .object({
+        billable_rate: z.union([z.number(), z.null()]),
+        update_existing_time_entries: z.boolean(),
+    })
     .partial()
     .passthrough();
 const PlanStatus = z.enum(['none', 'estimate', 'approved']);
@@ -1122,6 +1134,9 @@ const UtilizationMonth = z
         variance: z.union([z.number(), z.null()]),
         contract_cap_used_seconds: z.union([z.number().int(), z.null()]),
         flags: z.array(z.string()),
+        capacity_to_date_seconds: z.number().int().optional(),
+        utilization_to_date: z.union([z.number(), z.null()]).optional(),
+        variance_to_date: z.union([z.number(), z.null()]).optional(),
         money: z
             .object({
                 revenue: z.union([z.number().int(), z.null()]),
@@ -1283,6 +1298,23 @@ const DetailedWithDataReportResource = z
                 history_group: z.string(),
                 start: z.string(),
                 end: z.string(),
+                // A8: report timezone and saved filter summary (counts only)
+                timezone: z.string().optional(),
+                filters: z
+                    .object({
+                        billable: z.union([z.boolean(), z.null()]),
+                        time_entry_type: z.union([z.string(), z.null()]),
+                        tag_match_type: z.union([z.string(), z.null()]),
+                        rounding_type: z.union([z.string(), z.null()]),
+                        rounding_minutes: z.union([z.number().int(), z.null()]),
+                        member_count: z.number().int(),
+                        project_count: z.number().int(),
+                        client_count: z.number().int(),
+                        task_count: z.number().int(),
+                        tag_count: z.number().int(),
+                    })
+                    .passthrough()
+                    .optional(),
             })
             .passthrough(),
         data: z
@@ -1550,6 +1582,7 @@ const MemberBulkUpdateRequest = z
             )
             .min(1)
             .max(500),
+        update_existing_time_entries: z.boolean().optional(),
     })
     .passthrough();
 const PlanVsActualResource = z
@@ -1673,14 +1706,17 @@ const UtilizationSummaryResource = z
                     is_placeholder: z.boolean(),
                     target_source: z.union([z.string(), z.null()]),
                     capacity_seconds: z.number().int(),
+                    capacity_to_date_seconds: z.number().int(),
                     billable_seconds: z.number().int(),
                     non_billable_seconds: z.number().int(),
                     internal_seconds: z.number().int(),
                     tracked_seconds: z.number().int(),
                     planned_billable_seconds: z.number().int(),
                     utilization: z.union([z.number(), z.null()]),
+                    utilization_to_date: z.union([z.number(), z.null()]),
                     target: z.union([z.number(), z.null()]),
                     variance: z.union([z.number(), z.null()]),
+                    variance_to_date: z.union([z.number(), z.null()]),
                     band: z.enum(['green', 'amber', 'red', 'none']),
                     money: z
                         .object({
@@ -1696,14 +1732,17 @@ const UtilizationSummaryResource = z
         totals: z
             .object({
                 capacity_seconds: z.number().int(),
+                capacity_to_date_seconds: z.number().int(),
                 billable_seconds: z.number().int(),
                 non_billable_seconds: z.number().int(),
                 internal_seconds: z.number().int(),
                 tracked_seconds: z.number().int(),
                 planned_billable_seconds: z.number().int(),
                 utilization: z.union([z.number(), z.null()]),
+                utilization_to_date: z.union([z.number(), z.null()]),
                 target: z.union([z.number(), z.null()]),
                 variance: z.union([z.number(), z.null()]),
+                variance_to_date: z.union([z.number(), z.null()]),
                 band: z.enum(['green', 'amber', 'red', 'none']),
                 money: z
                     .object({
@@ -1758,6 +1797,8 @@ const TimesheetDayResource = z
         reviewed_at: z.union([z.string(), z.null()]),
         reviewed_by_name: z.union([z.string(), z.null()]),
         comment: z.union([z.string(), z.null()]),
+        reopen_requested_at: z.union([z.string(), z.null()]),
+        reopen_request_message: z.union([z.string(), z.null()]),
     })
     .passthrough();
 const MyTimesheetResource = z
@@ -1796,6 +1837,9 @@ const TimesheetApprovalDecisionRequest = z
         day_ids: z.array(z.string().uuid()).min(1).max(200),
         comment: z.union([z.string(), z.null()]).optional(),
     })
+    .passthrough();
+const TimesheetApprovalReturnRequest = z
+    .object({ day_ids: z.array(z.string().uuid()).min(1).max(200), comment: z.string().max(1000) })
     .passthrough();
 const TimesheetReopenRequest = z
     .object({
@@ -1837,6 +1881,7 @@ export const schemas = {
     TimesheetReviewEntryResource,
     TimesheetDatesRequest,
     TimesheetApprovalDecisionRequest,
+    TimesheetApprovalReturnRequest,
     TimesheetReopenRequest,
     NotificationListResource,
     NotificationReadRequest,
@@ -2223,6 +2268,11 @@ const endpoints0 = makeApi([
                 type: 'Query',
                 schema: z.string().optional(),
             },
+            {
+                name: 'reopen_requested',
+                type: 'Query',
+                schema: z.enum(['true', 'false']).optional(),
+            },
         ],
         response: z.object({ data: TimesheetDayResource.array() }).passthrough(),
         errors: [
@@ -2337,13 +2387,13 @@ const endpoints0 = makeApi([
         method: 'post',
         path: '/v1/organizations/:organization/timesheet-approvals/return',
         alias: 'returnTimesheetDays',
-        description: `Sends submitted or approved days back to the member, with an optional comment.`,
+        description: `Sends submitted or approved days back to the member, with a comment that says what needs fixing (required).`,
         requestFormat: 'json',
         parameters: [
             {
                 name: 'body',
                 type: 'Body',
-                schema: TimesheetApprovalDecisionRequest,
+                schema: TimesheetApprovalReturnRequest,
             },
             {
                 name: 'organization',
@@ -4607,6 +4657,11 @@ const endpoints2 = makeApi([
                 name: 'projectMember',
                 type: 'Path',
                 schema: z.string(),
+            },
+            {
+                name: 'update_existing_time_entries',
+                type: 'Query',
+                schema: z.boolean().optional(),
             },
         ],
         response: z.void(),
@@ -9094,6 +9149,45 @@ const endpoints7 = makeApi([
         path: '/v1/organizations/:organization/timesheet-approvals/reopen',
         alias: 'reopenTimesheetDays',
         description: `Reopens approved days so their member can edit and submit them again, with an optional comment.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: TimesheetApprovalDecisionRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: TimesheetDayResource.array() }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/timesheet-approvals/undo-approve',
+        alias: 'undoApproveTimesheetDays',
+        description: `Takes back an approval the current member made in the last 15 minutes: the days are submitted again.`,
         requestFormat: 'json',
         parameters: [
             {

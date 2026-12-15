@@ -35,6 +35,11 @@ import { useProjectsStore } from '@/utils/useProjects';
 import { useClientsStore } from '@/utils/useClients';
 import { useTimeEntriesInfiniteQuery } from '@/utils/useTimeEntriesInfiniteQuery';
 import { useTimeEntriesMutations } from '@/utils/useTimeEntriesMutations';
+import { useTimeEntryActions } from '@/utils/useTimeEntryActions';
+import { useLockedTimesheetDays } from '@/utils/useLockedTimesheetDays';
+import { getLocalizedDateFromTimestamp } from '@/packages/ui/src/utils/time';
+import { PlusIcon } from '@heroicons/vue/16/solid';
+import { Button } from '@/packages/ui/src/Buttons';
 
 const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isPending } =
     useTimeEntriesInfiniteQuery();
@@ -42,8 +47,14 @@ const {
     createTimeEntry: createTimeEntryMutation,
     updateTimeEntry,
     updateTimeEntries: updateTimeEntriesMutation,
-    deleteTimeEntries: deleteTimeEntriesMutation,
 } = useTimeEntriesMutations();
+// A8: start/stop, duplicate and delete (with Undo) that say what happened to the running timer
+const {
+    startTimerFrom,
+    stopTimer,
+    duplicateTimeEntry,
+    deleteTimeEntries: deleteTimeEntriesWithUndo,
+} = useTimeEntryActions();
 
 const timeEntries = computed(() => data.value?.pages.flatMap((page) => page.data) || []);
 
@@ -54,20 +65,23 @@ async function updateTimeEntries(ids: string[], changes: UpdateMultipleTimeEntri
 const loadMoreContainer = ref<HTMLDivElement | null>(null);
 const isLoadMoreVisible = useElementVisibility(loadMoreContainer);
 const currentTimeEntryStore = useCurrentTimeEntryStore();
-const { currentTimeEntry } = storeToRefs(currentTimeEntryStore);
-const { setActiveState } = currentTimeEntryStore;
+const { isActive } = storeToRefs(currentTimeEntryStore);
 
-async function startTimeEntry(timeEntry: Omit<CreateTimeEntryBody, 'member_id'>) {
-    if (currentTimeEntry.value.id) {
-        await setActiveState(false);
-    }
+async function createTimeEntry(timeEntry: Omit<CreateTimeEntryBody, 'member_id'>) {
     await createTimeEntryMutation(timeEntry);
-    useCurrentTimeEntryStore().fetchCurrentTimeEntry();
 }
 
 async function deleteTimeEntries(timeEntries: TimeEntry[]) {
-    await deleteTimeEntriesMutation(timeEntries);
+    await deleteTimeEntriesWithUndo(timeEntries);
 }
+
+// A8: submitted and approved days of the loaded entries are shown read-only
+const loadedDays = computed(() => [
+    ...new Set(timeEntries.value.map((entry) => getLocalizedDateFromTimestamp(entry.start))),
+]);
+const lockedDays = useLockedTimesheetDays(loadedDays);
+
+const timeTracker = ref<InstanceType<typeof TimeTracker> | null>(null);
 
 watch(isLoadMoreVisible, async (isVisible) => {
     if (isVisible && hasNextPage.value) {
@@ -113,7 +127,7 @@ function goToCalendarDay(date: string) {
 <template>
     <AppLayout title="Time" data-testid="time_view">
         <MainContainer class="pt-5 lg:pt-8 pb-4 lg:pb-6">
-            <TimeTracker></TimeTracker>
+            <TimeTracker ref="timeTracker"></TimeTracker>
         </MainContainer>
         <TimeEntryMassActionRow
             :selected-time-entries="selectedTimeEntries"
@@ -152,7 +166,12 @@ function goToCalendarDay(date: string) {
             :update-time-entry
             :update-time-entries
             :delete-time-entries
-            :create-time-entry="startTimeEntry"
+            :create-time-entry="createTimeEntry"
+            :continue-time-entry="startTimerFrom"
+            :stop-timer="stopTimer"
+            :duplicate-time-entry="duplicateTimeEntry"
+            :timer-running="isActive"
+            :locked-days="lockedDays"
             :create-tag
             :projects="projects"
             :tasks="tasks"
@@ -167,7 +186,15 @@ function goToCalendarDay(date: string) {
         <div v-else-if="timeEntries.length === 0" class="text-center pt-12">
             <ClockIcon class="w-8 text-icon-default inline pb-2"></ClockIcon>
             <h3 class="text-text-primary font-semibold">No time entries found</h3>
-            <p class="pb-5">Create your first time entry now!</p>
+            <p class="pb-3">Start the timer above, or</p>
+            <Button
+                variant="outline"
+                size="sm"
+                data-testid="empty_state_add_time"
+                @click="timeTracker?.openManualEntry()">
+                <PlusIcon class="h-4 w-4" aria-hidden="true" />
+                Add time
+            </Button>
         </div>
         <div ref="loadMoreContainer">
             <div

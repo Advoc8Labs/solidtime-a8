@@ -20,7 +20,7 @@ test('detailed reporting: "Does Not Contain" excludes entries with the selected 
     await expect(page.getByText(`Entry with tag ${tagB}`).first()).toBeVisible();
 
     // Open the Tags dropdown, select tagA, then switch the match mode to "Does Not Contain"
-    await page.getByRole('button', { name: 'Tags' }).click();
+    await page.getByRole('button', { name: /^Tags( \d+)?$/ }).click();
     await Promise.all([
         waitForDetailedReportingUpdate(page),
         page.getByRole('option').filter({ hasText: tagA }).click(),
@@ -46,7 +46,7 @@ test('detailed reporting: toggling between "Contains" and "Does Not Contain" fli
     await createTimeEntryWithTagViaApi(ctx, tagB, '2h');
 
     await goToReportingDetailed(page);
-    await page.getByRole('button', { name: 'Tags' }).click();
+    await page.getByRole('button', { name: /^Tags( \d+)?$/ }).click();
     await Promise.all([
         waitForDetailedReportingUpdate(page),
         page.getByRole('option').filter({ hasText: tagA }).click(),
@@ -58,7 +58,7 @@ test('detailed reporting: toggling between "Contains" and "Does Not Contain" fli
     await expect(page.getByText(`Entry with tag ${tagB}`)).toHaveCount(0);
 
     // "Does Not Contain" tagA -> flips to the tagB entry
-    await page.getByRole('button', { name: 'Tags' }).click();
+    await page.getByRole('button', { name: /^Tags( \d+)?$/ }).click();
     await Promise.all([
         waitForDetailedReportingUpdate(page),
         page.getByRole('radio', { name: 'Does Not Contain', exact: true }).click(),

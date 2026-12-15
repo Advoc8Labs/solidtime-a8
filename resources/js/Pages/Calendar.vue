@@ -43,6 +43,8 @@ import { canCreateProjects } from '@/utils/permissions';
 import { useCurrentTimeEntryStore } from '@/utils/useCurrentTimeEntry';
 import { useOrganizationQuery } from '@/utils/useOrganizationQuery';
 import { getCurrentOrganizationId } from '@/utils/useUser';
+import { useTimeEntryActions } from '@/utils/useTimeEntryActions';
+import { useLockedTimesheetDays } from '@/utils/useLockedTimesheetDays';
 
 const { organization } = useOrganizationQuery(getCurrentOrganizationId()!);
 const calendarStart = ref<Dayjs | undefined>(undefined);
@@ -134,11 +136,19 @@ const currentTimeEntries = computed(() => {
     return timeEntryResponse?.value?.data || [];
 });
 
-const {
-    createTimeEntry: createTimeEntryMutation,
-    updateTimeEntry: updateTimeEntryMutation,
-    deleteTimeEntry: deleteTimeEntryMutation,
-} = useTimeEntriesMutations();
+const { createTimeEntry: createTimeEntryMutation, updateTimeEntry: updateTimeEntryMutation } =
+    useTimeEntriesMutations();
+const { deleteTimeEntries, discardRunningTimer } = useTimeEntryActions();
+
+// A8: submitted and approved days of the visible range are read-only on the calendar
+const lockedDays = useLockedTimesheetDays(() =>
+    calendarStart.value && calendarEnd.value
+        ? [
+              calendarStart.value.format('YYYY-MM-DD'),
+              calendarEnd.value.subtract(1, 'day').format('YYYY-MM-DD'),
+          ]
+        : []
+);
 
 // Wrap mutations to match expected Promise<void> return type
 async function createTimeEntry(
@@ -151,8 +161,18 @@ async function updateTimeEntry(entry: import('@/packages/api/src').TimeEntry): P
     await updateTimeEntryMutation(entry);
 }
 
+// A8: a deleted entry can be restored from the notification; the running timer is discarded
+// (the calendar asks first)
 async function deleteTimeEntry(timeEntryId: string): Promise<void> {
-    await deleteTimeEntryMutation(timeEntryId);
+    const entry = currentTimeEntries.value.find((timeEntry) => timeEntry.id === timeEntryId);
+    if (!entry) {
+        return;
+    }
+    if (entry.end === null && useCurrentTimeEntryStore().currentTimeEntry.id === entry.id) {
+        await discardRunningTimer();
+        return;
+    }
+    await deleteTimeEntries([entry]);
 }
 
 async function createTag(name: string) {
@@ -253,6 +273,7 @@ function onRefresh() {
                     :create-project="createProject"
                     :create-tag="createTag"
                     :activity-periods="testActivityPeriods"
+                    :locked-days="lockedDays"
                     @preview-select="
                         (preview) => {
                             const event = googleEvents.find((event) => event.key === preview.key);

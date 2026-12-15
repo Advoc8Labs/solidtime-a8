@@ -22,6 +22,8 @@ import {
     ComputerDesktopIcon,
     ClipboardDocumentListIcon,
     BuildingOfficeIcon,
+    TableCellsIcon,
+    CheckBadgeIcon,
 } from '@heroicons/vue/20/solid';
 import BillableIcon from '@/packages/ui/src/Icons/BillableIcon.vue';
 import type { Organization } from '@/types/models';
@@ -63,6 +65,8 @@ export function createNavigationCommands(
         canViewInvoices: () => boolean;
         canManageBilling: () => boolean;
         canUpdateOrganization: () => boolean;
+        /** A8: approvers and whoever can approve everybody, like the sidebar's Approvals link */
+        canViewApprovals?: () => boolean;
     },
     features: {
         isInvoicingActivated: () => boolean;
@@ -84,10 +88,30 @@ export function createNavigationCommands(
             id: 'nav-time',
             label: 'Go to Time',
             icon: ClockIcon,
-            keywords: ['time', 'tracking', 'entries', 'timesheet'],
+            keywords: ['time', 'tracking', 'entries', 'timer'],
             group: 'navigation',
             action: () => navigate('time'),
             priority: GROUP_PRIORITIES.navigation + 9,
+        },
+        {
+            // A8: "timesheet" used to open the Time page
+            id: 'nav-timesheet',
+            label: 'Go to Timesheet',
+            icon: TableCellsIcon,
+            keywords: ['timesheet', 'week', 'submit', 'hours', 'grid'],
+            group: 'navigation',
+            action: () => navigate('timesheet'),
+            priority: GROUP_PRIORITIES.navigation + 9,
+        },
+        {
+            id: 'nav-approvals',
+            label: 'Go to Approvals',
+            icon: CheckBadgeIcon,
+            keywords: ['approvals', 'approve', 'review', 'timesheets', 'pending'],
+            group: 'navigation',
+            action: () => navigate('approvals'),
+            permission: () => permissions.canViewApprovals?.() ?? false,
+            priority: GROUP_PRIORITIES.navigation + 8,
         },
         {
             id: 'nav-calendar',
@@ -200,9 +224,9 @@ export function createNavigationCommands(
         },
         {
             id: 'nav-settings',
-            label: 'Go to Settings',
+            label: 'Go to Organization settings',
             icon: Cog6ToothIcon,
-            keywords: ['settings', 'organization', 'configuration'],
+            keywords: ['settings', 'organization', 'configuration', 'workspace'],
             group: 'navigation',
             action: () => navigate('organizations.show', { organizationId: currentTeamId() }),
             permission: permissions.canUpdateOrganization,

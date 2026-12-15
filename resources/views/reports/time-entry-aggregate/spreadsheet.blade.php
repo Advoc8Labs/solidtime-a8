@@ -21,7 +21,7 @@
             Duration (decimal)
         </th>
         <th style="border: 1px solid black; font-weight: bold;" data-type="{{ DataType::TYPE_STRING }}">
-            Amount ({{ Str::upper($currency) }})
+            Billable amount ({{ Str::upper($currency) }})
         </th>
     </tr>
     </thead>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
     ref,
+    computed,
     watch,
     inject,
     type ComputedRef,
@@ -15,6 +16,13 @@ import { useCssVariable } from '../utils/useCssVariable';
 import { useBreaksEnabled } from '../utils/useBreaksEnabled';
 import { getLocalizedDayJs, getLocalizedDayJsFromMinutes } from '../utils/time';
 import { LoadingSpinner, TimeEntryCreateModal, TimeEntryEditModal } from '..';
+import ConfirmActionDialog from '../TimeEntry/ConfirmActionDialog.vue';
+import {
+    DISCARD_TIMER_DESCRIPTION,
+    discardTimerTitle,
+    lockedDayHint,
+    type LockedDayStatus,
+} from '../TimeEntry/timeEntryActions';
 import BreakCreateModal from '../TimeEntry/BreakCreateModal.vue';
 import FullCalendarDayHeader from './FullCalendarDayHeader.vue';
 import CalendarToolbar from './CalendarToolbar.vue';
@@ -35,6 +43,7 @@ import {
     PlusIcon,
     StopIcon,
     XMarkIcon,
+    LockClosedIcon,
 } from '@heroicons/vue/20/solid';
 import { Coffee } from '@lucide/vue';
 import type { ActivityPeriod } from './activityTypes';
@@ -90,7 +99,23 @@ const props = defineProps<{
     createProject: (project: CreateProjectBody) => Promise<Project | undefined>;
     createClient: (client: CreateClientBody) => Promise<Client | undefined>;
     createTag: (name: string) => Promise<Tag | undefined>;
+    // A8: submitted/approved days (YYYY-MM-DD) of the visible range; their entries are read-only
+    lockedDays?: Record<string, LockedDayStatus>;
 }>();
+
+function lockedStatusOf(dayStr: string | null): LockedDayStatus | null {
+    if (!dayStr) return null;
+    return props.lockedDays?.[dayStr] ?? null;
+}
+
+function isEntryLocked(entry: TimeEntry): boolean {
+    return lockedStatusOf(getLocalizedDayJs(entry.start).format('YYYY-MM-DD')) !== null;
+}
+
+function lockedHintOf(dayStr: string): string | null {
+    const status = lockedStatusOf(dayStr);
+    return status ? lockedDayHint(status) : null;
+}
 
 const newEventStart = ref<Dayjs | null>(null);
 const newEventEnd = ref<Dayjs | null>(null);
@@ -101,6 +126,48 @@ const showCreateTimeEntryModal = ref<boolean>(false);
 const showEditTimeEntryModal = ref<boolean>(false);
 const selectedTimeEntry = ref<TimeEntry | null>(null);
 const contextMenuOpen = ref(false);
+
+// A8: the running timer is discarded only after a confirm
+const showDiscardConfirm = ref(false);
+const discardTitle = ref('');
+let resolveDiscard: ((confirmed: boolean) => void) | null = null;
+function confirmDiscard(entry: TimeEntry): Promise<boolean> {
+    resolveDiscard?.(false);
+    discardTitle.value = discardTimerTitle(
+        getLocalizedDayJs().diff(getLocalizedDayJs(entry.start), 'second')
+    );
+    showDiscardConfirm.value = true;
+    return new Promise((resolve) => {
+        resolveDiscard = resolve;
+    });
+}
+function settleDiscard(confirmed: boolean) {
+    resolveDiscard?.(confirmed);
+    resolveDiscard = null;
+}
+watch(showDiscardConfirm, (open) => {
+    if (!open) settleDiscard(false);
+});
+
+// A8: one-time hint on how to log time on the calendar
+const dragHintDismissed = useLocalStorage('a8-calendar-drag-hint-dismissed', false);
+
+/** "Add time" in the toolbar: a create modal on the selected day (today when it is in view). */
+function openAddTime() {
+    const days = viewDays.value;
+    if (days.length === 0) return;
+    const today = days.find((day) => isToday(day));
+    if (today) {
+        const now = getLocalizedDayJs().startOf('minute');
+        newEventStart.value = now.subtract(1, 'hour').utc();
+        newEventEnd.value = now.utc();
+    } else {
+        const day = days[0]!.format('YYYY-MM-DD');
+        newEventStart.value = getLocalizedDayJsFromMinutes(day, 9 * 60).utc();
+        newEventEnd.value = getLocalizedDayJsFromMinutes(day, 10 * 60).utc();
+    }
+    showCreateTimeEntryModal.value = true;
+}
 
 const rootRef = ref<HTMLElement | null>(null);
 const scrollerRef = ref<HTMLElement | null>(null);
@@ -260,6 +327,7 @@ const {
 
 const {
     contextMenuTimeEntry,
+    contextMenuCreateTime,
     handleCalendarContextMenu,
     handleContextEdit,
     handleContextDuplicate,
@@ -293,6 +361,31 @@ const {
         showCreateBreakModal.value = true;
     },
     emitRefresh: () => emit('refresh'),
+    confirmDiscard,
+    isEntryLocked,
+});
+
+/** A8: entries of locked days can't be dragged, resized or opened for editing. */
+function onEventPointerDownGuarded(e: PointerEvent, dayEvent: DayEvent) {
+    if (isEntryLocked(dayEvent.event.timeEntry)) return;
+    onEventPointerDown(e, dayEvent.event, dayEvent);
+}
+
+const contextMenuLockedHint = computed(() => {
+    if (contextMenuTimeEntry.value) {
+        const status = isEntryLocked(contextMenuTimeEntry.value)
+            ? lockedStatusOf(
+                  getLocalizedDayJs(contextMenuTimeEntry.value.start).format('YYYY-MM-DD')
+              )
+            : null;
+        return status ? lockedDayHint(status) : null;
+    }
+    if (contextMenuCreateTime.value) {
+        return lockedHintOf(
+            getLocalizedDayJs(contextMenuCreateTime.value.start.format()).format('YYYY-MM-DD')
+        );
+    }
+    return null;
 });
 
 watch(showCreateTimeEntryModal, (value) => {
@@ -332,6 +425,8 @@ watch(showEditTimeEntryModal, (value) => {
 function guardedSlotPointerDown(e: PointerEvent) {
     if (contextMenuOpen.value) return;
     if (showCreateTimeEntryModal.value || showEditTimeEntryModal.value) return;
+    // A8: no new time on a submitted or approved day
+    if (lockedStatusOf(getDayFromClientX(e.clientX))) return;
     onSlotPointerDown(e);
 }
 
@@ -516,6 +611,13 @@ function getEventDurationSeconds(dayEvent: DayEvent, dayStr: string): number {
             :can-create-project="canCreateProject"
             :organization-billable-rate="organizationBillableRate" />
 
+        <ConfirmActionDialog
+            v-model:open="showDiscardConfirm"
+            :title="discardTitle"
+            :description="DISCARD_TIMER_DESCRIPTION"
+            confirm-label="Discard"
+            @confirm="settleDiscard(true)" />
+
         <template v-if="!loading">
             <CalendarToolbar
                 :range-label="rangeLabel"
@@ -524,8 +626,23 @@ function getEventDurationSeconds(dayEvent: DayEvent, dayStr: string): number {
                 @prev="handlePrev"
                 @next="handleNext"
                 @today="handleToday"
+                @add-time="openAddTime"
                 @change-view="handleChangeView"
                 @update:settings="onSettingsUpdate" />
+
+            <div
+                v-if="!dragHintDismissed"
+                class="flex items-center justify-between gap-2 border-t border-border bg-default-background px-3 py-1.5 text-xs text-text-secondary"
+                data-testid="calendar_drag_hint">
+                <span>Drag on the calendar to log time. Right-click an entry for more.</span>
+                <button
+                    type="button"
+                    class="rounded p-0.5 text-icon-default hover:text-icon-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    aria-label="Dismiss hint"
+                    @click="dragHintDismissed = true">
+                    <XMarkIcon class="h-4 w-4" aria-hidden="true" />
+                </button>
+            </div>
 
             <ContextMenu v-model:open="contextMenuOpen">
                 <ContextMenuTrigger
@@ -560,6 +677,7 @@ function getEventDurationSeconds(dayEvent: DayEvent, dayStr: string): number {
                                     <FullCalendarDayHeader
                                         :date="day"
                                         :is-today="isToday(day)"
+                                        :locked-status="lockedStatusOf(day.format('YYYY-MM-DD'))"
                                         :total-seconds="dailyTotals[day.format('YYYY-MM-DD')] || 0"
                                         :break-seconds="
                                             dailyBreakTotals[day.format('YYYY-MM-DD')] || 0
@@ -696,14 +814,14 @@ function getEventDurationSeconds(dayEvent: DayEvent, dayStr: string): number {
                                             :selection-height="selectionHeight"
                                             :selection-end-top="selectionEndTop"
                                             :selection-end-height="selectionEndHeight"
+                                            :locked-hint="lockedHintOf(day.format('YYYY-MM-DD'))"
                                             @preview-select="emit('preview-select', $event)"
                                             @activity-pointerdown="guardedSlotPointerDown"
-                                            @event-pointerdown="
-                                                (e, dayEvent) =>
-                                                    onEventPointerDown(e, dayEvent.event, dayEvent)
-                                            "
+                                            @event-pointerdown="onEventPointerDownGuarded"
                                             @event-keydown-enter="
                                                 (dayEvent) => {
+                                                    if (isEntryLocked(dayEvent.event.timeEntry))
+                                                        return;
                                                     selectedTimeEntry = dayEvent.event.timeEntry;
                                                     showEditTimeEntryModal = true;
                                                 }
@@ -726,7 +844,17 @@ function getEventDurationSeconds(dayEvent: DayEvent, dayStr: string): number {
                 </ContextMenuTrigger>
 
                 <ContextMenuContent class="min-w-[160px]">
-                    <template v-if="contextMenuTimeEntry && contextMenuTimeEntry.end !== null">
+                    <!-- A8: a submitted or approved day can't be changed here -->
+                    <template v-if="contextMenuLockedHint">
+                        <ContextMenuItem
+                            class="space-x-3 max-w-64 whitespace-normal"
+                            disabled
+                            data-testid="calendar_locked_menu_item">
+                            <LockClosedIcon class="w-4 h-4 shrink-0 text-icon-default" />
+                            <span>{{ contextMenuLockedHint }}</span>
+                        </ContextMenuItem>
+                    </template>
+                    <template v-else-if="contextMenuTimeEntry && contextMenuTimeEntry.end !== null">
                         <ContextMenuItem class="space-x-3" @select="handleContextEdit()">
                             <PencilIcon class="w-4 h-4 text-icon-default" />
                             <span>Edit</span>

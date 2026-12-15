@@ -1104,7 +1104,7 @@ test.describe('Employee Reporting Restrictions', () => {
         await expect(mainContent.getByRole('tab', { name: 'Detailed' })).toBeVisible();
 
         // Shared tab should NOT be visible for employees
-        await expect(mainContent.getByRole('tab', { name: 'Shared' })).not.toBeVisible();
+        await expect(mainContent.getByRole('tab', { name: 'Saved reports' })).not.toBeVisible();
     });
 
     test('employee cannot see Cost column in reporting by default', async ({ ctx, employee }) => {
@@ -1124,7 +1124,7 @@ test.describe('Employee Reporting Restrictions', () => {
         });
 
         // Cost column header should NOT be visible
-        await expect(employee.page.getByText('Cost', { exact: true })).not.toBeVisible();
+        await expect(employee.page.getByText('Billable amount', { exact: true })).not.toBeVisible();
     });
 
     test('employee can see Cost column when employees_can_see_billable_rates is enabled', async ({
@@ -1154,7 +1154,7 @@ test.describe('Employee Reporting Restrictions', () => {
         });
 
         // Cost column header should be visible
-        await expect(employee.page.getByText('Cost', { exact: true })).toBeVisible();
+        await expect(employee.page.getByText('Billable amount', { exact: true })).toBeVisible();
 
         // 1h at 100.00/h billable rate = 100.00 cost (shown in row and total)
         await expect(employee.page.getByText('100,00 EUR').first()).toBeVisible();

@@ -57,6 +57,17 @@ class TimesheetDayFactory extends Factory
         ]);
     }
 
+    /**
+     * A8: the member asked to reopen the (approved) day
+     */
+    public function reopenRequested(?string $message = 'Forgot the client call'): self
+    {
+        return $this->state(fn (array $attributes): array => [
+            'reopen_requested_at' => Carbon::now(),
+            'reopen_request_message' => $message,
+        ]);
+    }
+
     public function returned(string $comment = 'Please fix', ?Member $reviewer = null): self
     {
         return $this->state(fn (array $attributes): array => [

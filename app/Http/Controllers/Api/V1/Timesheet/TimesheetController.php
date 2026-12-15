@@ -151,7 +151,8 @@ class TimesheetController extends Controller
      *
      * Asks the approver of the current member to reopen approved days, with an optional message. Dates that are not
      * approved are ignored. Goes to the organization owner when the member has no approver.
-     * The days stay approved until the approver reopens them.
+     * The days stay approved until the approver reopens them; until then they carry the request (`reopen_requested_at`,
+     * `reopen_request_message`), which the approver sees in their list.
      *
      * @throws AuthorizationException
      * @throws ValidationException
@@ -182,12 +183,15 @@ class TimesheetController extends Controller
                 'dates' => [__('Nobody else approves your timesheet. Ask an admin to set your approver.')],
             ]);
         }
+        // A8: the approver sees the open request on the days, not only in the email
+        $timesheetService->requestReopen($approved, $request->getMessage());
         if (! $recipient->is_placeholder) {
             $recipient->notify(new TimesheetReopenRequestedNotification(
                 organizationId: $organization->getKey(),
                 memberName: $member->user->name,
                 dates: $approved->map(fn (TimesheetDay $day): string => $day->date->toDateString())->values()->all(),
                 message: $request->getMessage(),
+                memberId: $member->getKey(),
             ));
         }
 

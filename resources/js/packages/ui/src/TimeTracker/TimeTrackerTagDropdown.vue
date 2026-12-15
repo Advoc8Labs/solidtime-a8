@@ -4,6 +4,8 @@ import { twMerge } from 'tailwind-merge';
 import { TagIcon } from '@heroicons/vue/20/solid';
 import { computed } from 'vue';
 import type { Tag } from '@/packages/api/src';
+import HintedTriggerButton from '@/packages/ui/src/TimeEntry/HintedTriggerButton.vue';
+import { tagButtonLabel } from '@/packages/ui/src/TimeEntry/timeEntryActions';
 
 const emit = defineEmits<{
     changed: [];
@@ -19,10 +21,13 @@ const iconColorClasses = computed(() => {
         return 'text-icon-default hover:text-icon-active focus:text-icon-active';
     }
 });
-defineProps<{
+const props = defineProps<{
     tags: Tag[];
     createTag: (name: string) => Promise<Tag | undefined>;
 }>();
+
+// A8: the icon-only button says what it does, or which tags are set
+const label = computed(() => tagButtonLabel(props.tags, model.value));
 </script>
 
 <template>
@@ -33,7 +38,8 @@ defineProps<{
         :show-no-tag-option="false"
         @changed="emit('changed')">
         <template #trigger>
-            <button
+            <HintedTriggerButton
+                :label="label"
                 data-testid="tag_dropdown"
                 :class="
                     twMerge(
@@ -42,7 +48,7 @@ defineProps<{
                     )
                 ">
                 <TagIcon class="w-5 h-5 lg:h-6 lg:w-6"></TagIcon>
-            </button>
+            </HintedTriggerButton>
         </template>
     </TagDropdown>
 </template>

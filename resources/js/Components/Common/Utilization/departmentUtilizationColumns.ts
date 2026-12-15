@@ -12,8 +12,10 @@
 //  Every figure the API returns for a person is on `UtilizationSummaryRow` (and on the totals
 //  row as `UtilizationSummaryFigures`): capacity_seconds, billable_seconds, non_billable_seconds,
 //  internal_seconds, tracked_seconds, planned_billable_seconds, utilization, target, variance,
-//  band, and money (revenue, cost, margin in cents) for people who can see costs.
-//  Mark a column `money: true` to hide it from people without the cost permission.
+//  band, and money (revenue, cost, margin in cents) for people who can see costs. A period that is
+//  not over yet also has capacity_to_date_seconds, utilization_to_date and variance_to_date.
+//  Mark a column `money: true` to hide it from people without the cost permission. `info` is the
+//  definition shown in an InfoTip next to the header; `hint` adds a hover text to a cell.
 // =============================================================================================
 
 import type {
@@ -48,7 +50,44 @@ export type DepartmentColumn = {
     banded?: boolean;
     /** The raw value: seconds for hours, cents for money, a number for percent and points */
     value: (row: DepartmentRow) => string | number | null;
+    /** A8: definition of the column, shown in an InfoTip next to the header */
+    info?: string;
+    /** A8: hover text of a cell, e.g. the full-period figure while the period is not over */
+    hint?: (row: DepartmentRow, isPartial: boolean) => string | null;
 };
+
+/** A8: the utilization figure that counts: to date while the period is not over (equal to the full figure after). */
+export function utilizationSoFar(
+    row: Pick<UtilizationSummaryFigures, 'utilization' | 'utilization_to_date'>
+): number | null {
+    return row.utilization_to_date !== undefined ? row.utilization_to_date : row.utilization;
+}
+
+/** A8: the variance that matches `utilizationSoFar` and the band. */
+export function varianceSoFar(
+    row: Pick<UtilizationSummaryFigures, 'variance' | 'variance_to_date'>
+): number | null {
+    return row.variance_to_date !== undefined ? row.variance_to_date : row.variance;
+}
+
+export const DEPARTMENT_UTILIZATION_INFO =
+    "Billable hours ÷ available hours (weekly capacity spread over working days, minus leave and holidays). Breaks and internal work don't count. While the period is not over the table shows the figure so far (against capacity to date) and colours by it; hover a cell for the full period.";
+
+/** Where a target comes from, for the hover text of the target cell. */
+export function targetSourceText(source: string | null): string | null {
+    switch (source) {
+        case 'member':
+            return 'Own target';
+        case 'job_title':
+            return 'Default for the job title';
+        case 'department':
+            return 'Default for the department';
+        case 'employment_type':
+            return 'Default for the type';
+        default:
+            return null;
+    }
+}
 
 function personField<T>(row: DepartmentRow, read: (row: UtilizationSummaryRow) => T): T | null {
     return row.kind === 'person' ? read(row) : null;
@@ -80,7 +119,12 @@ export const DEPARTMENT_UTILIZATION_COLUMNS: DepartmentColumn[] = [
         key: 'capacity',
         header: 'Capacity (h)',
         format: 'hours',
+        info: 'Working hours available after leave and holidays.',
         value: (row) => row.capacity_seconds,
+        hint: (row, isPartial) =>
+            isPartial && row.capacity_to_date_seconds !== undefined
+                ? `${hoursValue(row.capacity_to_date_seconds)} h up to today`
+                : null,
     },
     {
         key: 'billable',
@@ -92,6 +136,7 @@ export const DEPARTMENT_UTILIZATION_COLUMNS: DepartmentColumn[] = [
         key: 'non_billable',
         header: 'Non-billable (h)',
         format: 'hours',
+        info: 'Tracked time that is not billable, including internal time (internal projects or tasks, and time without a project).',
         value: (row) => row.non_billable_seconds,
     },
     {
@@ -99,26 +144,35 @@ export const DEPARTMENT_UTILIZATION_COLUMNS: DepartmentColumn[] = [
         header: 'Utilization %',
         format: 'percent',
         banded: true,
-        value: (row) => row.utilization,
+        info: DEPARTMENT_UTILIZATION_INFO,
+        value: (row) => utilizationSoFar(row),
+        hint: (row, isPartial) =>
+            isPartial ? `${formatPercent(row.utilization)} of the full period` : null,
     },
     {
         key: 'target',
         header: 'Target %',
         format: 'percent',
+        info: "The person's own target if set, else the default for their job title, department or type (Teams settings). The total is the capacity-weighted target of the people with a target.",
         value: (row) => row.target,
+        hint: (row) => (row.kind === 'person' ? targetSourceText(row.target_source) : null),
     },
     {
         key: 'variance',
         header: 'Variance (pts)',
         format: 'points',
         banded: true,
-        value: (row) => row.variance,
+        info: 'Utilization minus target, in percentage points.',
+        value: (row) => varianceSoFar(row),
+        hint: (row, isPartial) =>
+            isPartial ? `${formatVariance(row.variance)} for the full period` : null,
     },
     {
         key: 'revenue',
         header: 'Revenue',
         format: 'money',
         money: true,
+        info: 'Billable hours × the billable rate of each time entry.',
         value: (row) => row.money?.revenue ?? null,
     },
     {
@@ -126,6 +180,7 @@ export const DEPARTMENT_UTILIZATION_COLUMNS: DepartmentColumn[] = [
         header: 'Cost',
         format: 'money',
         money: true,
+        info: 'All tracked hours × cost rate.',
         value: (row) => row.money?.cost ?? null,
     },
     {

@@ -51,8 +51,8 @@ test.describe('Calendar Settings', () => {
         await openSettingsPopover(page);
 
         await expect(page.getByLabel('Snap Interval')).toContainText('15 min');
-        await expect(page.getByLabel('Start Time')).toContainText('12:00 AM');
-        await expect(page.getByLabel('End Time')).toContainText('12:00 AM (next)');
+        await expect(page.getByLabel('Start Time', { exact: true })).toContainText('12:00 AM');
+        await expect(page.getByLabel('End Time', { exact: true })).toContainText('12:00 AM (next)');
         await expect(page.getByLabel('Grid Scale')).toContainText('15 min');
     });
 
@@ -91,19 +91,19 @@ test.describe('Calendar Settings', () => {
         await openSettingsPopover(page);
 
         // Set end time to 6 PM first
-        await page.getByLabel('End Time').click();
+        await page.getByLabel('End Time', { exact: true }).click();
         await page.getByRole('option', { name: '6:00 PM' }).click();
 
         // Change start time to 8 AM (valid)
-        await page.getByLabel('Start Time').click();
+        await page.getByLabel('Start Time', { exact: true }).click();
         await page.getByRole('option', { name: '8:00 AM' }).click();
 
         // Try to set start time to 6 PM (invalid: equals end time) — should be rejected
-        await page.getByLabel('Start Time').click();
+        await page.getByLabel('Start Time', { exact: true }).click();
         await page.getByRole('option', { name: '6:00 PM' }).click();
 
         // Should be rejected — start time stays at 8 AM
-        await expect(page.getByLabel('Start Time')).toContainText('8:00 AM');
+        await expect(page.getByLabel('Start Time', { exact: true })).toContainText('8:00 AM');
 
         // Close the popover
         await page.keyboard.press('Escape');
@@ -122,19 +122,19 @@ test.describe('Calendar Settings', () => {
         await openSettingsPopover(page);
 
         // Set start time to 8 AM first
-        await page.getByLabel('Start Time').click();
+        await page.getByLabel('Start Time', { exact: true }).click();
         await page.getByRole('option', { name: '8:00 AM' }).click();
 
         // Change end time to 6 PM (valid)
-        await page.getByLabel('End Time').click();
+        await page.getByLabel('End Time', { exact: true }).click();
         await page.getByRole('option', { name: '6:00 PM' }).click();
 
         // Try to set end time to 8 AM (invalid: equals start time) — should be rejected
-        await page.getByLabel('End Time').click();
+        await page.getByLabel('End Time', { exact: true }).click();
         await page.getByRole('option', { name: '8:00 AM' }).click();
 
         // Should be rejected — end time stays at 6 PM
-        await expect(page.getByLabel('End Time')).toContainText('6:00 PM');
+        await expect(page.getByLabel('End Time', { exact: true })).toContainText('6:00 PM');
 
         // Close the popover
         await page.keyboard.press('Escape');
@@ -188,9 +188,9 @@ test.describe('Calendar Settings', () => {
         // Change every setting
         await page.getByLabel('Snap Interval').click();
         await page.getByRole('option', { name: '5 min', exact: true }).click();
-        await page.getByLabel('Start Time').click();
+        await page.getByLabel('Start Time', { exact: true }).click();
         await page.getByRole('option', { name: '6:00 AM' }).click();
-        await page.getByLabel('End Time').click();
+        await page.getByLabel('End Time', { exact: true }).click();
         await page.getByRole('option', { name: '10:00 PM' }).click();
         await page.getByLabel('Grid Scale').click();
         await page.getByRole('option', { name: '30 min' }).click();
@@ -205,8 +205,8 @@ test.describe('Calendar Settings', () => {
         // Verify all settings persisted
         await openSettingsPopover(page);
         await expect(page.getByLabel('Snap Interval')).toContainText('5 min');
-        await expect(page.getByLabel('Start Time')).toContainText('6:00 AM');
-        await expect(page.getByLabel('End Time')).toContainText('10:00 PM');
+        await expect(page.getByLabel('Start Time', { exact: true })).toContainText('6:00 AM');
+        await expect(page.getByLabel('End Time', { exact: true })).toContainText('10:00 PM');
         await expect(page.getByLabel('Grid Scale')).toContainText('30 min');
     });
 });
@@ -550,7 +550,7 @@ test.describe('Calendar Settings Effects', () => {
 
         // Set start time to 8 AM
         await openSettingsPopover(page);
-        await page.getByLabel('Start Time').click();
+        await page.getByLabel('Start Time', { exact: true }).click();
         await page.getByRole('option', { name: '8:00 AM' }).click();
         await page.keyboard.press('Escape');
 
@@ -672,7 +672,7 @@ test.describe('Calendar Settings Effects', () => {
             await page.waitForTimeout(300);
             await page.getByRole('button', { name: 'Calendar settings' }).click();
             await expect(page.getByText('Calendar Settings')).toBeVisible();
-            const startTimeBtn = page.getByLabel('Start Time');
+            const startTimeBtn = page.getByLabel('Start Time', { exact: true });
             await expect(startTimeBtn).toBeVisible();
             await startTimeBtn.click({ timeout: 3000 });
         }).toPass({ timeout: 10000 });

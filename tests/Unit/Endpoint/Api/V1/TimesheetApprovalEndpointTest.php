@@ -13,6 +13,7 @@ use App\Models\Project;
 use App\Models\TimeEntry;
 use App\Models\TimesheetDay;
 use App\Models\User;
+use App\Notifications\Timesheet\TimesheetApprovalUndoneNotification;
 use App\Notifications\Timesheet\TimesheetReviewedNotification;
 use App\Service\Timesheet\TimesheetService;
 use Illuminate\Support\Carbon;
@@ -239,6 +240,207 @@ class TimesheetApprovalEndpointTest extends ApiEndpointTestAbstract
                 && $notification->comment === 'Please move the kickoff to the Acme project'
                 && $notification->via($team->jo) === ['database', 'mail'];
         });
+    }
+
+    public function test_return_fails_without_a_comment(): void
+    {
+        // Arrange
+        $team = $this->team();
+        $submitted = TimesheetDay::factory()->forMember($team->joMember)->onDate('2026-12-14')->create();
+        Passport::actingAs($team->kat);
+
+        // Act
+        $missing = $this->postJson(route('api.v1.timesheet.approvals.return', [$team->organization->getKey()]), [
+            'day_ids' => [$submitted->getKey()],
+        ]);
+        $blank = $this->postJson(route('api.v1.timesheet.approvals.return', [$team->organization->getKey()]), [
+            'day_ids' => [$submitted->getKey()],
+            'comment' => '   ',
+        ]);
+
+        // Assert
+        $missing->assertUnprocessable();
+        $missing->assertJsonValidationErrors([
+            'comment' => 'Add a comment that says what needs fixing. The person gets it by email.',
+        ]);
+        $blank->assertUnprocessable();
+        $blank->assertJsonValidationErrors(['comment']);
+        $this->assertSame(TimesheetDayStatus::Submitted, $submitted->refresh()->status);
+        Notification::assertNothingSent();
+    }
+
+    public function test_reopen_works_without_a_comment(): void
+    {
+        // Arrange
+        $team = $this->team();
+        $approved = TimesheetDay::factory()->forMember($team->joMember)->onDate('2026-12-11')->approved($team->katMember)->create();
+        Passport::actingAs($team->kat);
+
+        // Act
+        $response = $this->postJson(route('api.v1.timesheet.approvals.reopen', [$team->organization->getKey()]), [
+            'day_ids' => [$approved->getKey()],
+        ]);
+
+        // Assert
+        $response->assertOk();
+        $response->assertJsonPath('data.0.status', 'returned');
+        $response->assertJsonPath('data.0.comment', null);
+        Notification::assertSentTo($team->jo, TimesheetReviewedNotification::class, function (TimesheetReviewedNotification $notification): bool {
+            return $notification->reopened && $notification->comment === null;
+        });
+    }
+
+    public function test_reopen_and_return_answer_the_reopen_request(): void
+    {
+        // Arrange
+        $team = $this->team();
+        $reopened = TimesheetDay::factory()->forMember($team->joMember)->onDate('2026-12-10')->approved($team->katMember)->reopenRequested()->create();
+        $returned = TimesheetDay::factory()->forMember($team->joMember)->onDate('2026-12-11')->approved($team->katMember)->reopenRequested()->create();
+        Passport::actingAs($team->kat);
+
+        // Act
+        $reopenResponse = $this->postJson(route('api.v1.timesheet.approvals.reopen', [$team->organization->getKey()]), [
+            'day_ids' => [$reopened->getKey()],
+        ]);
+        $returnResponse = $this->postJson(route('api.v1.timesheet.approvals.return', [$team->organization->getKey()]), [
+            'day_ids' => [$returned->getKey()],
+            'comment' => 'Add the client call',
+        ]);
+
+        // Assert
+        $reopenResponse->assertOk();
+        $reopenResponse->assertJsonPath('data.0.reopen_requested_at', null);
+        $reopenResponse->assertJsonPath('data.0.reopen_request_message', null);
+        $returnResponse->assertOk();
+        $this->assertNull($reopened->refresh()->reopen_requested_at);
+        $this->assertNull($reopened->reopen_request_message);
+        $this->assertNull($returned->refresh()->reopen_requested_at);
+        $this->assertNull($returned->reopen_request_message);
+    }
+
+    public function test_approve_clears_a_reopen_request(): void
+    {
+        // Arrange: an old request left on a day that went back to submitted
+        $team = $this->team();
+        $day = TimesheetDay::factory()->forMember($team->joMember)->onDate('2026-12-14')->reopenRequested()->create();
+        Passport::actingAs($team->kat);
+
+        // Act
+        $response = $this->postJson(route('api.v1.timesheet.approvals.approve', [$team->organization->getKey()]), [
+            'day_ids' => [$day->getKey()],
+            'comment' => 'ignored',
+        ]);
+
+        // Assert
+        $response->assertOk();
+        $day->refresh();
+        $this->assertSame(TimesheetDayStatus::Approved, $day->status);
+        $this->assertNull($day->comment);
+        $this->assertNull($day->reopen_requested_at);
+        $this->assertNull($day->reopen_request_message);
+    }
+
+    public function test_index_lists_open_reopen_requests_outside_the_date_range(): void
+    {
+        // Arrange
+        $team = $this->team();
+        $old = TimesheetDay::factory()->forMember($team->joMember)->onDate('2026-08-03')->approved($team->katMember)->reopenRequested('Wrong project')->create();
+        TimesheetDay::factory()->forMember($team->joMember)->onDate('2026-12-11')->approved($team->katMember)->create();
+        TimesheetDay::factory()->forMember($team->samMember)->onDate('2026-12-10')->approved($team->ownerMember)->reopenRequested()->create();
+        Passport::actingAs($team->kat);
+
+        // Act
+        $response = $this->getJson(route('api.v1.timesheet.approvals.index', [
+            $team->organization->getKey(),
+            'status' => 'approved',
+            'start' => '2026-10-21',
+            'reopen_requested' => 'true',
+        ]));
+
+        // Assert
+        $response->assertOk();
+        $response->assertJsonCount(1, 'data');
+        $response->assertJsonPath('data.0.id', $old->getKey());
+        $response->assertJsonPath('data.0.reopen_request_message', 'Wrong project');
+        $response->assertJsonPath('data.0.reopen_requested_at', '2026-12-16T12:00:00Z');
+    }
+
+    public function test_undo_approve_puts_days_back_to_submitted_and_notifies_in_the_app_only(): void
+    {
+        // Arrange
+        $team = $this->team();
+        $monday = TimesheetDay::factory()->forMember($team->joMember)->onDate('2026-12-14')->create();
+        $tuesday = TimesheetDay::factory()->forMember($team->joMember)->onDate('2026-12-15')->create();
+        Passport::actingAs($team->kat);
+        $this->postJson(route('api.v1.timesheet.approvals.approve', [$team->organization->getKey()]), [
+            'day_ids' => [$monday->getKey(), $tuesday->getKey()],
+        ])->assertOk();
+        Carbon::setTestNow(Carbon::now()->addMinutes(2));
+
+        // Act
+        $response = $this->postJson(route('api.v1.timesheet.approvals.undo-approve', [$team->organization->getKey()]), [
+            'day_ids' => [$monday->getKey(), $tuesday->getKey()],
+        ]);
+
+        // Assert
+        $response->assertOk();
+        $response->assertJsonCount(2, 'data');
+        $response->assertJsonPath('data.0.status', 'submitted');
+        $response->assertJsonPath('data.0.reviewed_by_name', null);
+        $monday->refresh();
+        $this->assertSame(TimesheetDayStatus::Submitted, $monday->status);
+        $this->assertNull($monday->reviewed_at);
+        $this->assertNull($monday->reviewed_by_member_id);
+        Notification::assertSentTo($team->jo, TimesheetApprovalUndoneNotification::class, function (TimesheetApprovalUndoneNotification $notification) use ($team): bool {
+            return $notification->dates === ['2026-12-14', '2026-12-15']
+                && $notification->title() === $team->kat->name.' undid the approval of 2 days of your timesheet'
+                && $notification->via($team->jo) === ['database'];
+        });
+        Notification::assertNotSentTo($team->jo, TimesheetReviewedNotification::class, function (TimesheetReviewedNotification $notification): bool {
+            return ! $notification->approved;
+        });
+    }
+
+    public function test_undo_approve_skips_old_approvals_and_approvals_of_someone_else(): void
+    {
+        // Arrange
+        $team = $this->team();
+        $old = TimesheetDay::factory()->forMember($team->joMember)->onDate('2026-12-10')->approved($team->katMember)->create([
+            'reviewed_at' => Carbon::now()->subMinutes(16),
+        ]);
+        $byOwner = TimesheetDay::factory()->forMember($team->joMember)->onDate('2026-12-11')->approved($team->ownerMember)->create();
+        $submitted = TimesheetDay::factory()->forMember($team->joMember)->onDate('2026-12-14')->create();
+        Passport::actingAs($team->kat);
+
+        // Act
+        $response = $this->postJson(route('api.v1.timesheet.approvals.undo-approve', [$team->organization->getKey()]), [
+            'day_ids' => [$old->getKey(), $byOwner->getKey(), $submitted->getKey()],
+        ]);
+
+        // Assert
+        $response->assertOk();
+        $response->assertJsonCount(0, 'data');
+        $this->assertSame(TimesheetDayStatus::Approved, $old->refresh()->status);
+        $this->assertSame(TimesheetDayStatus::Approved, $byOwner->refresh()->status);
+        $this->assertSame(TimesheetDayStatus::Submitted, $submitted->refresh()->status);
+        Notification::assertNothingSent();
+    }
+
+    public function test_undo_approve_fails_for_days_of_people_the_approver_does_not_approve(): void
+    {
+        // Arrange
+        $team = $this->team();
+        $samDay = TimesheetDay::factory()->forMember($team->samMember)->onDate('2026-12-11')->approved($team->katMember)->create();
+        Passport::actingAs($team->kat);
+
+        // Act
+        $response = $this->postJson(route('api.v1.timesheet.approvals.undo-approve', [$team->organization->getKey()]), [
+            'day_ids' => [$samDay->getKey()],
+        ]);
+
+        // Assert
+        $response->assertForbidden();
+        $this->assertSame(TimesheetDayStatus::Approved, $samDay->refresh()->status);
     }
 
     public function test_reopen_reopens_approved_days_and_emails_the_member(): void

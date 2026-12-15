@@ -17,20 +17,14 @@ const emit = defineEmits<{
 
 <template>
     <DialogModal closeable :show="show" @close="show = false">
-        <template #title>
-            <div class="flex justify-center">
-                <span> Confirm Ownership Transfer </span>
-            </div>
-        </template>
+        <template #title> Transfer ownership </template>
         <template #content>
-            <div class="flex items-center space-x-4">
-                <div class="col-span-6 sm:col-span-4 flex-1">
-                    <p class="py-1 text-center">
-                        You are about to transfer the ownership of this organization to
-                        {{ memberName }}.
-                    </p>
-                </div>
-            </div>
+            <!-- A8: say what the current owner loses (MemberService::changeOwnership makes them an Admin) -->
+            <p class="text-sm text-text-primary" data-testid="ownership_transfer_text">
+                {{ memberName }} becomes the owner. You become an Admin and lose owner-only rights
+                (delete organization, billing, transfer ownership). Only {{ memberName }} can
+                transfer it back.
+            </p>
         </template>
         <template #footer>
             <SecondaryButton @click="show = false"> Cancel</SecondaryButton>
@@ -39,7 +33,7 @@ const emit = defineEmits<{
                 :class="{ 'opacity-25': saving }"
                 :disabled="saving"
                 @click="emit('submit')">
-                Confirm Transfer
+                Transfer ownership
             </PrimaryButton>
         </template>
     </DialogModal>

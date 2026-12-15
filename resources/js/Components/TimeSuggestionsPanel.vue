@@ -36,11 +36,13 @@ const sections = computed(() => [
         id: 'pinned',
         title: 'Pinned',
         items: props.lists?.pinned ?? [],
-        empty: 'Hover a suggestion and pin it to keep it here.',
+        // A8: works on touch too, where nothing can be hovered
+        empty: 'Use the pin icon on a suggestion to keep it here.',
     },
     {
         id: 'scheduled',
-        title: 'Scheduled',
+        // A8: the same name as in the project picker
+        title: 'Scheduled this week',
         items: props.lists?.scheduled ?? [],
         empty: 'Nothing planned for you this week.',
     },
@@ -146,7 +148,7 @@ const collapsed = ref<Record<string, boolean>>({});
                         <button
                             v-else
                             type="button"
-                            class="mr-1 rounded p-1 text-text-secondary opacity-0 hover:text-text-primary focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100"
+                            class="mr-1 rounded p-1 text-text-secondary opacity-0 hover:text-text-primary focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
                             :disabled="pinBusy"
                             :aria-label="`Pin ${item.project_name}${item.task_name ? ' · ' + item.task_name : ''}`"
                             @click="emit('pin', item)">
@@ -177,6 +179,7 @@ const collapsed = ref<Record<string, boolean>>({});
                         <button
                             type="button"
                             class="w-full rounded px-2 py-1.5 text-left hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            aria-description="Not logged: click to log time"
                             @click="emit('pickEvent', event)">
                             <span class="block truncate text-text-primary">{{ event.title }}</span>
                             <span class="block truncate text-xs text-text-secondary">{{

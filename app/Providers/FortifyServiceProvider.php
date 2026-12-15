@@ -8,6 +8,7 @@ use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Actions\Fortify\UpdateUserPassword;
 use App\Actions\Fortify\UpdateUserProfileInformation;
+use App\Enums\RegistrationMode;
 use App\Extensions\Fortify\CustomLoginResponse;
 use App\Extensions\Fortify\CustomTwoFactorLoginResponse;
 use App\Models\User;
@@ -71,6 +72,9 @@ class FortifyServiceProvider extends ServiceProvider
             return Inertia::render('Auth/Login', [
                 'canResetPassword' => Route::has('password.request'),
                 'status' => session('status'),
+                // A8: the "Register here" link only makes sense when anyone can sign up
+                'canRegister' => RegistrationMode::fromConfig(config('app.enable_registration')) === RegistrationMode::On
+                    && app(AuthenticationContract::class)->isPasswordRegistrationAllowed(),
             ]);
         });
 

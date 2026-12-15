@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import TimesheetCell from './TimesheetCell.vue';
@@ -114,5 +114,56 @@ describe('TimesheetCell', () => {
         await input.trigger('blur');
 
         expect(wrapper.emitted('update')).toBeUndefined();
+    });
+
+    describe('A8: names and hints', () => {
+        beforeEach(() => window.sessionStorage.clear());
+
+        it('names the input after the row and day', () => {
+            const wrapper = mount(TimesheetCell, {
+                props: {
+                    cell: buildCell(0),
+                    dayIndex: 0,
+                    date: '2026-04-13',
+                    isToday: false,
+                    hasRunningEntry: false,
+                    rowLabel: 'Website',
+                },
+            });
+            expect(wrapper.get('input').attributes('aria-label')).toBe(
+                'Hours for Website on Mon 13'
+            );
+        });
+
+        it('explains how typing works on the first focus of the session only', async () => {
+            const first = mountTimesheetCell(0);
+            await first.get('input').trigger('focus');
+            await nextTick();
+            expect(document.body.textContent).toContain('New time starts at 9:00');
+            await first.get('input').trigger('blur');
+            first.unmount();
+
+            const second = mountTimesheetCell(0);
+            await second.get('input').trigger('focus');
+            await nextTick();
+            expect(document.body.textContent).not.toContain('New time starts at 9:00');
+            second.unmount();
+        });
+
+        it('makes a locked cell focusable so its reason can be read', () => {
+            const wrapper = mount(TimesheetCell, {
+                props: {
+                    cell: buildCell(3600),
+                    dayIndex: 0,
+                    date: '2026-04-13',
+                    isToday: false,
+                    hasRunningEntry: false,
+                    readonly: true,
+                    readonlyReason: 'This day is submitted.',
+                },
+            });
+            const wrapperSpan = wrapper.get('[data-testid="timesheet_cell_readonly"]');
+            expect(wrapperSpan.attributes('tabindex')).toBe('0');
+        });
     });
 });

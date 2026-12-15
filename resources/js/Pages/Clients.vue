@@ -9,7 +9,8 @@ import { useClientsQuery } from '@/utils/useClientsQuery';
 import ClientTable from '@/Components/Common/Client/ClientTable.vue';
 import ClientCreateModal from '@/Components/Common/Client/ClientCreateModal.vue';
 import PageTitle from '@/Components/Common/PageTitle.vue';
-import { canCreateClients } from '@/utils/permissions';
+import { canCreateClients, canDeleteClients, canUpdateClients } from '@/utils/permissions';
+import ViewOnlyNote from '@/Components/Common/ViewOnlyNote.vue';
 import { TabBar, TabBarItem } from '@/packages/ui/src';
 import { useTableSortState } from '@/utils/useTableSortState';
 import type { SortColumn } from '@/Components/Common/Client/ClientTable.vue';
@@ -51,7 +52,11 @@ const shownClients = computed(() => {
             >
             <ClientCreateModal v-model:show="createClient"></ClientCreateModal>
         </MainContainer>
+        <MainContainer v-if="!canCreateClients() && !canUpdateClients() && !canDeleteClients()">
+            <ViewOnlyNote />
+        </MainContainer>
         <ClientTable
+            :archived="activeTab === 'archived'"
             :clients="shownClients"
             :sort-column="tableState.sortColumn"
             :sort-direction="tableState.sortDirection"

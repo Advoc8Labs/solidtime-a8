@@ -267,6 +267,7 @@ class ProjectMemberEndpointTest extends ApiEndpointTestAbstract
         $response = $this->postJson(route('api.v1.project-members.store', [$data->organization->getKey(), $project->getKey()]), [
             'billable_rate' => $projectMemberFake->billable_rate,
             'member_id' => $member->getKey(),
+            'update_existing_time_entries' => true,
         ]);
 
         // Assert
@@ -393,6 +394,7 @@ class ProjectMemberEndpointTest extends ApiEndpointTestAbstract
         // Act
         $response = $this->putJson(route('api.v1.project-members.update', [$data->organization->getKey(), $projectMember->getKey()]), [
             'billable_rate' => $billableRate,
+            'update_existing_time_entries' => true,
         ]);
 
         // Assert
@@ -492,7 +494,7 @@ class ProjectMemberEndpointTest extends ApiEndpointTestAbstract
         Passport::actingAs($data->user);
 
         // Act
-        $response = $this->deleteJson(route('api.v1.project-members.destroy', [$data->organization->getKey(), $projectMember->getKey()]));
+        $response = $this->deleteJson(route('api.v1.project-members.destroy', [$data->organization->getKey(), $projectMember->getKey(), 'update_existing_time_entries' => true]));
 
         // Assert
         $response->assertStatus(204);

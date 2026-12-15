@@ -30,7 +30,7 @@ const emit = defineEmits<{
     <DropdownMenu>
         <DropdownMenuTrigger as-child>
             <button
-                class="focus-visible:outline-none focus-visible:bg-card-background rounded-full focus-visible:ring-2 focus-visible:ring-ring hover:bg-card-background hover:opacity-100 opacity-20 transition-opacity text-text-secondary"
+                class="focus-visible:outline-none focus-visible:bg-card-background rounded-full focus-visible:ring-2 focus-visible:ring-ring hover:bg-card-background hover:opacity-100 focus-visible:opacity-100 opacity-40 [@media(hover:none)]:opacity-100 transition-opacity text-text-secondary"
                 aria-label="Time entry actions">
                 <svg
                     class="h-8 w-8 p-1 rounded-full"
@@ -66,8 +66,8 @@ const emit = defineEmits<{
                 <ClockIcon class="w-5" />
                 <span>{{
                     props.timeTrackerMode === 'simple'
-                        ? 'Switch to project mode'
-                        : 'Switch to simple mode'
+                        ? 'Show project picker'
+                        : 'Hide project picker'
                 }}</span>
             </DropdownMenuItem>
             <DropdownMenuItem

@@ -16,9 +16,13 @@ function downloadCurrentExport() {
 
 <template>
     <Modal closeable max-width="lg" :show="showExportModal" @close="showExportModal = false">
+        <!-- A8: the whole button closes (keyboard too) and has a name -->
         <button
-            class="text-text-tertiary w-6 mx-auto absolute focus-visible:outline-none focus-visible:ring-2 rounded-full focus-visible:ring-ring transition focus-visible:text-text-primary hover:text-text-primary top-2 right-2">
-            <XMarkIcon @click="showExportModal = false"></XMarkIcon>
+            type="button"
+            aria-label="Close"
+            class="text-text-tertiary w-6 mx-auto absolute focus-visible:outline-none focus-visible:ring-2 rounded-full focus-visible:ring-ring transition focus-visible:text-text-primary hover:text-text-primary top-2 right-2"
+            @click="showExportModal = false">
+            <XMarkIcon aria-hidden="true"></XMarkIcon>
         </button>
         <div class="text-center text-text-primary py-6">
             <div class="flex items-center font-semibold text-lg justify-center space-x-2 pb-2">

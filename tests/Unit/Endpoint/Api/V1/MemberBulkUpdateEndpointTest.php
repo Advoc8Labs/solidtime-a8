@@ -249,6 +249,7 @@ class MemberBulkUpdateEndpointTest extends ApiEndpointTestAbstract
                 ['id' => $member->getKey(), 'billable_rate' => 9000],
                 ['id' => $unchanged->getKey(), 'billable_rate' => 7000],
             ],
+            'update_existing_time_entries' => true,
         ]);
 
         // Assert

@@ -2,12 +2,8 @@
 import { TrashIcon, PencilSquareIcon } from '@heroicons/vue/20/solid';
 import { canDeleteTags, canUpdateTags } from '@/utils/permissions';
 import type { Tag } from '@/packages/api/src';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from '@/packages/ui/src';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/packages/ui/src';
+import MoreActionsTrigger from '@/Components/Common/MoreActionsTrigger.vue';
 
 const emit = defineEmits<{
     edit: [];
@@ -19,25 +15,9 @@ const props = defineProps<{
 </script>
 
 <template>
-    <DropdownMenu>
-        <DropdownMenuTrigger as-child>
-            <button
-                class="focus-visible:outline-none focus-visible:bg-card-background rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:opacity-100 hover:bg-card-background group-hover:opacity-100 opacity-20 transition-opacity text-text-secondary"
-                :aria-label="'Actions for Tag ' + props.tag.name">
-                <svg
-                    class="h-8 w-8 p-1 rounded-full"
-                    viewBox="0 0 24 24"
-                    xmlns="http://www.w3.org/2000/svg">
-                    <path
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width="1.5"
-                        d="M12 5.92A.96.96 0 1 0 12 4a.96.96 0 0 0 0 1.92m0 7.04a.96.96 0 1 0 0-1.92a.96.96 0 0 0 0 1.92M12 20a.96.96 0 1 0 0-1.92a.96.96 0 0 0 0 1.92" />
-                </svg>
-            </button>
-        </DropdownMenuTrigger>
+    <!-- A8: no "…" when none of its items is allowed -->
+    <DropdownMenu v-if="canUpdateTags() || canDeleteTags()">
+        <MoreActionsTrigger :label="'Actions for Tag ' + props.tag.name" />
         <DropdownMenuContent class="min-w-[150px]" align="end">
             <DropdownMenuItem
                 v-if="canUpdateTags()"

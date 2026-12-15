@@ -10,6 +10,7 @@ import {
     peopleBehindPace,
     personSummary,
     teamSummary,
+    toneLabel,
     utilizationTone,
 } from './utilizationCard';
 
@@ -181,5 +182,14 @@ describe('barPercent', () => {
         expect(barPercent(50, 200)).toBe(25);
         expect(barPercent(150, 80)).toBe(100);
         expect(barPercent(null)).toBe(0);
+    });
+});
+
+describe('toneLabel', () => {
+    it('names each tone in words', () => {
+        expect(toneLabel('good')).toBe('On track');
+        expect(toneLabel('close')).toBe('Slightly behind');
+        expect(toneLabel('behind')).toBe('Behind');
+        expect(toneLabel('none')).toBeNull();
     });
 });

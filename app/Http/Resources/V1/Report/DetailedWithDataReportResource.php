@@ -66,7 +66,7 @@ class DetailedWithDataReportResource extends BaseResource
     /**
      * Transform the resource into an array.
      *
-     * @return array<string, string|bool|int|null|Data|array<string, string|bool|int|null|array<int, string>>>
+     * @return array<string, string|bool|int|null|Data|array<string, string|bool|int|null|array<int, string>|array<string, string|bool|int|null>>>
      */
     public function toArray(Request $request): array
     {
@@ -104,6 +104,24 @@ class DetailedWithDataReportResource extends BaseResource
                 'start' => $this->formatDateTime($this->resource->properties->start),
                 /** End date of the report */
                 'end' => $this->formatDateTime($this->resource->properties->end),
+                /** A8: Timezone the report was created in, so the public page can show its date range as the creator saw it */
+                'timezone' => $this->resource->properties->timezone,
+                /**
+                 * A8: Summary of the saved filters, so the public page can say what the report includes.
+                 * Counts only, no ids or names.
+                 */
+                'filters' => [
+                    'billable' => $this->resource->properties->billable,
+                    'time_entry_type' => $this->resource->properties->timeEntryType?->value,
+                    'tag_match_type' => $this->resource->properties->tagMatchType?->value,
+                    'rounding_type' => $this->resource->properties->roundingType?->value,
+                    'rounding_minutes' => $this->resource->properties->roundingMinutes,
+                    'member_count' => $this->resource->properties->memberIds?->count() ?? 0,
+                    'project_count' => $this->resource->properties->projectIds?->count() ?? 0,
+                    'client_count' => $this->resource->properties->clientIds?->count() ?? 0,
+                    'task_count' => $this->resource->properties->taskIds?->count() ?? 0,
+                    'tag_count' => $this->resource->properties->tagIds?->count() ?? 0,
+                ],
             ],
             /** @var array{
              *        grouped_type: string|null,

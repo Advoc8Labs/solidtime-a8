@@ -28,6 +28,7 @@ import MemberMakePlaceholderModal from '@/Components/Common/Member/MemberMakePla
 import MemberDeleteModal from '@/Components/Common/Member/MemberDeleteModal.vue';
 import UpgradeLockedBadge from '@/packages/ui/src/UpgradeLockedBadge.vue';
 import { capitalizeFirstLetter } from '../../../utils/format';
+import Hint from '@/packages/ui/src/tooltip/Hint.vue';
 import { formatCents } from '../../../packages/ui/src/utils/money';
 import {
     ContextMenu,
@@ -114,10 +115,13 @@ const { locked: billableRatesLocked } = useBillableRatesLock();
                         <CheckCircleIcon class="w-4 text-icon-default"></CheckCircleIcon>
                         <span>Active</span>
                     </template>
-                    <template v-else>
-                        <UserCircleIcon class="w-4 text-icon-default"></UserCircleIcon>
-                        <span>Inactive</span>
-                    </template>
+                    <!-- A8: explain what inactive means. -->
+                    <Hint v-else text="Inactive: can't sign in; time entries kept." focusable>
+                        <span class="flex items-center space-x-1.5">
+                            <UserCircleIcon class="w-4 text-icon-default"></UserCircleIcon>
+                            <span>Inactive</span>
+                        </span>
+                    </Hint>
                 </div>
                 <div
                     class="relative whitespace-nowrap flex items-center pl-3 text-right text-sm font-medium sm:pr-0 pr-4 sm:pr-6 lg:pr-8 3xl:pr-12">

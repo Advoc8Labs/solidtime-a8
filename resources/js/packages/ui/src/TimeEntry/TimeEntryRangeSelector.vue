@@ -33,6 +33,7 @@ const organization = inject<ComputedRef<Organization>>('organization');
                 <button
                     ref="triggerElement"
                     data-testid="time_entry_range_selector"
+                    :aria-label="`Time range ${formatStartEnd(start, end, organization?.time_format)}`"
                     :class="
                         twMerge(
                             'text-text-secondary px-1 bg-transparent text-center hover:bg-card-background rounded-lg border border-transparent hover:border-card-border focus-visible:outline-none focus:outline-none focus-visible:ring-2 focus-visible:text-text-primary focus-visible:ring-ring focus-visible:bg-tertiary',

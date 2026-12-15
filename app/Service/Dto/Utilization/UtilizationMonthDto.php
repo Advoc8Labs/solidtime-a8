@@ -24,6 +24,9 @@ readonly class UtilizationMonthDto
      * @param  int|null  $contractCapUsedSeconds  Used part of the contract cap, null without a cap
      * @param  list<string>  $flags  under_target, over_capacity, off_plan, bench, cap_near, cap_over
      * @param  UtilizationMoneyDto|null  $money  Null if money was not requested
+     * @param  int  $capacityToDateSeconds  A8: capacity of the days up to and including today: the capacity in past months, 0 in future months
+     * @param  int|null  $utilizationToDate  A8: actual billable ÷ capacity to date in percent: the utilization in past months, null in future months or without capacity to date
+     * @param  int|null  $varianceToDate  A8: utilization to date − target, null without target or utilization to date
      */
     public function __construct(
         public int $capacitySeconds,
@@ -40,5 +43,8 @@ readonly class UtilizationMonthDto
         public ?int $contractCapUsedSeconds,
         public array $flags,
         public ?UtilizationMoneyDto $money,
+        public int $capacityToDateSeconds,
+        public ?int $utilizationToDate,
+        public ?int $varianceToDate,
     ) {}
 }

@@ -73,7 +73,7 @@ window.addEventListener('dashboard:refresh', () => {
 </script>
 
 <template>
-    <DashboardCard title="Recent Time Entries" :icon="CheckCircleIcon">
+    <DashboardCard title="Recent time entries" :icon="CheckCircleIcon">
         <div v-if="isLoading" class="flex justify-center items-center h-40">
             <LoadingSpinner />
         </div>

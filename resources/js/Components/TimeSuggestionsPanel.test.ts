@@ -122,6 +122,12 @@ describe('time suggestions panel', () => {
         expect(wrapper.emitted('pick')).toEqual([[{ projectId: 'p1', taskId: 't1' }]]);
     });
 
+    it('says how to pin when nothing is pinned, and names the scheduled section', () => {
+        const wrapper = render({ lists: { ...lists, pinned: [] } });
+        expect(wrapper.text()).toContain('Use the pin icon on a suggestion to keep it here.');
+        expect(wrapper.text()).toContain('Scheduled this week');
+    });
+
     it('pins and unpins', async () => {
         const wrapper = render();
         await wrapper.get('[aria-label="Pin App"]').trigger('click');

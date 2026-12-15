@@ -24,6 +24,11 @@ use Illuminate\Support\Facades\DB;
  */
 class TimesheetService
 {
+    /**
+     * A8: how long after approving an approver can still undo the approval (back to submitted, without an email)
+     */
+    public const int UNDO_APPROVAL_MINUTES = 15;
+
     public function __construct(
         private readonly TimezoneService $timezoneService,
     ) {}
@@ -162,6 +167,7 @@ class TimesheetService
                 $day->reviewed_at = null;
                 $day->reviewed_by_member_id = null;
                 $day->comment = null;
+                $this->clearReopenRequest($day);
                 $day->save();
                 $submitted->push($day);
             }
@@ -225,11 +231,74 @@ class TimesheetService
             $day->reviewed_at = Carbon::now();
             $day->reviewed_by_member_id = $reviewer->getKey();
             $day->comment = null;
+            $this->clearReopenRequest($day);
             $day->save();
             $approved->push($day);
         }
 
         return $approved;
+    }
+
+    /**
+     * A8: takes back an approval the reviewer just made: the days go back to submitted, as they were before.
+     * Only days the reviewer approved in the last UNDO_APPROVAL_MINUTES minutes; others are skipped
+     * (an older approval is reopened instead, which hands the day back to its member).
+     *
+     * @param  Collection<int, TimesheetDay>  $days
+     * @return Collection<int, TimesheetDay> The days that are submitted again
+     */
+    public function undoApproval(Member $reviewer, Collection $days): Collection
+    {
+        $since = Carbon::now()->subMinutes(self::UNDO_APPROVAL_MINUTES);
+        $undone = new Collection;
+        foreach ($days as $day) {
+            if ($day->status !== TimesheetDayStatus::Approved
+                || $day->reviewed_by_member_id !== $reviewer->getKey()
+                || $day->reviewed_at === null
+                || $day->reviewed_at->lt($since)) {
+                continue;
+            }
+            $day->status = TimesheetDayStatus::Submitted;
+            $day->reviewed_at = null;
+            $day->reviewed_by_member_id = null;
+            $day->comment = null;
+            $this->clearReopenRequest($day);
+            $day->save();
+            $undone->push($day);
+        }
+
+        return $undone;
+    }
+
+    /**
+     * A8: remembers on approved days that their member asked to reopen them, with the member's message.
+     * A new request replaces an older one. The days stay approved.
+     *
+     * @param  Collection<int, TimesheetDay>  $days  Approved days of one member
+     * @return Collection<int, TimesheetDay>
+     */
+    public function requestReopen(Collection $days, ?string $message): Collection
+    {
+        $now = Carbon::now();
+        foreach ($days as $day) {
+            if ($day->status !== TimesheetDayStatus::Approved) {
+                continue;
+            }
+            $day->reopen_requested_at = $now;
+            $day->reopen_request_message = $message;
+            $day->save();
+        }
+
+        return $days;
+    }
+
+    /**
+     * A8: a reopen request is answered once the day is reopened, returned, submitted or approved again
+     */
+    private function clearReopenRequest(TimesheetDay $day): void
+    {
+        $day->reopen_requested_at = null;
+        $day->reopen_request_message = null;
     }
 
     /**
@@ -249,6 +318,7 @@ class TimesheetService
             $day->reviewed_at = Carbon::now();
             $day->reviewed_by_member_id = $reviewer->getKey();
             $day->comment = $comment;
+            $this->clearReopenRequest($day);
             $day->save();
             $returned->push($day);
         }

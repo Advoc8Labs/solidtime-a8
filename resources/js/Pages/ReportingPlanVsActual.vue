@@ -7,6 +7,8 @@ import MainContainer from '@/packages/ui/src/MainContainer.vue';
 import PageTitle from '@/Components/Common/PageTitle.vue';
 import ReportingTabNavbar from '@/Components/Common/Reporting/ReportingTabNavbar.vue';
 import StatCard from '@/Components/Common/StatCard.vue';
+import ReportingKpiCard from '@/Components/Common/Reporting/ReportingKpiCard.vue';
+import InfoTip from '@/packages/ui/src/tooltip/InfoTip.vue';
 import {
     Select,
     SelectContent,
@@ -38,6 +40,12 @@ import { canViewPlanVsActual, canViewResourcingCosts } from '@/utils/permissions
 import type { PlanVsActualFigures } from '@/packages/api/src';
 
 const ALL = 'all';
+
+// A8: definitions shown in InfoTips (checked against PlanVsActualService / PlanVersionService)
+const COMPARE_INFO =
+    'Latest approved: the newest saved version of the plan (the approval or a later saved change). Baseline: the version saved at approval. Live: the plan as it is now, including unsaved edits. Projects without that version use the live plan.';
+const VARIANCE_INFO = 'Tracked − planned; % of planned.';
+const currencyCode = getOrganizationCurrencyString();
 const canSeeReport = canViewPlanVsActual();
 const canSeeCosts = canViewResourcingCosts();
 
@@ -131,6 +139,10 @@ function projectUrl(projectId: string): string | null {
                     class="hidden sm:flex"></ReportingTabNavbar>
             </div>
         </MainContainer>
+        <!-- A8: the tabs on small screens -->
+        <MainContainer class="sm:hidden py-2 border-b border-default-background-separator">
+            <ReportingTabNavbar active="plan-vs-actual"></ReportingTabNavbar>
+        </MainContainer>
 
         <MainContainer v-if="!canSeeReport" class="py-10">
             <p class="text-sm text-text-secondary">
@@ -140,16 +152,19 @@ function projectUrl(projectId: string): string | null {
 
         <MainContainer v-else class="py-4 space-y-4">
             <div class="flex flex-wrap items-center gap-3 text-sm">
-                <Select v-model="filters.compare">
-                    <SelectTrigger size="sm" class="w-44" aria-label="Compare with">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="latest">Latest approved plan</SelectItem>
-                        <SelectItem value="baseline">Baseline</SelectItem>
-                        <SelectItem value="live">Live plan</SelectItem>
-                    </SelectContent>
-                </Select>
+                <div class="flex items-center gap-1">
+                    <Select v-model="filters.compare">
+                        <SelectTrigger size="sm" class="w-44" aria-label="Compare with">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="latest">Latest approved plan</SelectItem>
+                            <SelectItem value="baseline">Baseline</SelectItem>
+                            <SelectItem value="live">Live plan</SelectItem>
+                        </SelectContent>
+                    </Select>
+                    <InfoTip label="Compare with" :text="COMPARE_INFO" />
+                </div>
                 <label class="flex items-center gap-2 text-text-secondary">
                     From
                     <input
@@ -228,14 +243,14 @@ function projectUrl(projectId: string): string | null {
                         formatHours(report.totals.actual_seconds)
                     }}</span>
                 </StatCard>
-                <StatCard title="Variance">
+                <ReportingKpiCard title="Variance" :info="VARIANCE_INFO">
                     <span class="tabular-nums" :class="varianceClass(report.totals)">{{
                         formatVariancePercent(report.totals.variance_percent)
                     }}</span>
                     <span class="block text-xs font-normal pt-0.5 text-text-tertiary">{{
                         formatHours(report.totals.variance_seconds, true)
                     }}</span>
-                </StatCard>
+                </ReportingKpiCard>
                 <StatCard title="Flagged projects">
                     <span class="tabular-nums">{{ flaggedCount }}</span>
                     <span class="block text-xs font-normal pt-0.5 text-text-tertiary"
@@ -286,12 +301,22 @@ function projectUrl(projectId: string): string | null {
                             </th>
                             <th class="px-3 py-2 text-right font-medium">Planned</th>
                             <th class="px-3 py-2 text-right font-medium">Tracked</th>
-                            <th class="px-3 py-2 text-right font-medium">Variance</th>
+                            <th class="px-3 py-2 text-right font-medium">
+                                <span class="inline-flex items-center gap-1">
+                                    Variance
+                                    <InfoTip label="Variance" :text="VARIANCE_INFO" />
+                                </span>
+                            </th>
                             <th class="px-3 py-2 text-right font-medium">Variance %</th>
                             <th class="px-3 py-2 text-left font-medium">Status</th>
                             <template v-if="showMoney">
-                                <th class="px-3 py-2 text-right font-medium">Planned $</th>
-                                <th class="px-3 py-2 text-right font-medium">Actual $</th>
+                                <!-- A8: say which money this is, in the organization currency -->
+                                <th class="px-3 py-2 text-right font-medium">
+                                    Planned billable ({{ currencyCode }})
+                                </th>
+                                <th class="px-3 py-2 text-right font-medium">
+                                    Actual billable ({{ currencyCode }})
+                                </th>
                                 <th class="px-3 py-2 text-right font-medium">Cost</th>
                                 <th class="px-3 py-2 text-right font-medium">Margin</th>
                             </template>

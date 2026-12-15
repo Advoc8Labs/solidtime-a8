@@ -15,9 +15,9 @@ const QUERY_KEY = 'projectShortcuts';
 
 /**
  * The groups at the top of every project picker, in this order:
- * - Scheduled on this week: the member's resourcing plan lines, with the hours left
+ * - Scheduled this week: the member's resourcing plan lines, with the hours left
  * - Pinned: the projects the member pinned, in the order they were pinned
- * - Recently tracked: projects tracked in the last 30 days that are in neither group above
+ * - Recent: projects tracked in the last 30 days that are in neither group above
  *
  * A project can be both scheduled and pinned, it then shows in both groups.
  */
@@ -32,7 +32,7 @@ export function buildProjectShortcutGroups(
 
     const groups: ProjectShortcutGroup[] = [];
     if (scheduled.length > 0) {
-        groups.push({ id: 'scheduled', name: 'Scheduled on this week', items: scheduled });
+        groups.push({ id: 'scheduled', name: 'Scheduled this week', items: scheduled });
     }
     if (pinned.length > 0) {
         groups.push({
@@ -44,7 +44,8 @@ export function buildProjectShortcutGroups(
     if (recent.length > 0) {
         groups.push({
             id: 'recent',
-            name: 'Recently tracked',
+            // A8: one name for recent items everywhere
+            name: 'Recent',
             items: recent.map((projectId) => ({ projectId })),
         });
     }

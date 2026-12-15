@@ -8,6 +8,7 @@ import {
 } from '@/utils/permissions';
 import { computed } from 'vue';
 import { TabBar, TabBarItem } from '@/packages/ui/src';
+import { reportingFilterQuery } from '@/Components/Common/Reporting/reportingUrlFilters';
 
 const props = defineProps<{
     active: 'reporting' | 'detailed' | 'shared' | 'utilization' | 'departments' | 'plan-vs-actual';
@@ -24,7 +25,8 @@ const tabs = computed(() => {
     if (showSharedReports.value) {
         items.push({
             value: 'shared',
-            label: 'Shared',
+            // A8: the tab lists saved reports (public or not); the route stays reporting.shared
+            label: 'Saved reports',
             href: route('reporting.shared'),
         });
     }
@@ -54,10 +56,19 @@ function hrefForTab(value: string) {
     return tabs.value.find((tab) => tab.value === value)?.href;
 }
 
+// A8: Overview and Detailed share their filters through the URL
+const FILTER_TABS = ['reporting', 'detailed'];
+
 function onTabChange(value: string | number) {
     const href = hrefForTab(String(value));
     if (href) {
-        router.visit(href);
+        const carriesFilters =
+            FILTER_TABS.includes(props.active) &&
+            FILTER_TABS.includes(String(value)) &&
+            typeof window !== 'undefined';
+        router.visit(
+            carriesFilters ? `${href}${reportingFilterQuery(window.location.search, true)}` : href
+        );
     }
 }
 

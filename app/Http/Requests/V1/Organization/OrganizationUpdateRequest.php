@@ -10,6 +10,7 @@ use App\Enums\IntervalFormat;
 use App\Enums\NumberFormat;
 use App\Enums\TimeFormat;
 use App\Http\Requests\V1\BaseFormRequest;
+use App\Http\Requests\V1\Concerns\UpdatesExistingTimeEntries;
 use App\Models\Organization;
 use App\Rules\CurrencyRule;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -20,6 +21,8 @@ use Illuminate\Validation\Rule;
  */
 class OrganizationUpdateRequest extends BaseFormRequest
 {
+    use UpdatesExistingTimeEntries;
+
     /**
      * Get the validation rules that apply to the request.
      *
@@ -43,6 +46,11 @@ class OrganizationUpdateRequest extends BaseFormRequest
                 ],
                 $this->moneyRules()
             ),
+            // A8: also set the new billable rate on the existing billable time entries that use it, including entries of approved
+            // timesheets. Default false: existing time entries keep their billable rate and only new time entries use the new rate.
+            'update_existing_time_entries' => [
+                'boolean',
+            ],
             'employees_can_see_billable_rates' => [
                 'boolean',
             ],

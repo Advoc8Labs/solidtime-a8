@@ -171,6 +171,9 @@ import UpgradeLockedBadge from './UpgradeLockedBadge.vue';
 import UpgradeLockedValue from './UpgradeLockedValue.vue';
 import UpgradeModal from './UpgradeModal.vue';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip/index';
+import Hint from './tooltip/Hint.vue';
+import InfoTip from './tooltip/InfoTip.vue';
+import IconButton from './Buttons/IconButton.vue';
 
 export {
     Accordion,
@@ -313,6 +316,9 @@ export {
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
+    Hint,
+    InfoTip,
+    IconButton,
     UpgradeBadge,
     UpgradeLockedBadge,
     UpgradeLockedValue,

@@ -181,3 +181,17 @@ export function barPercent(value: number | null, ...others: (number | null)[]): 
     const max = Math.max(100, value, ...others.map((other) => other ?? 0));
     return Math.max(0, Math.min(100, Math.round((value / max) * 100)));
 }
+
+/** A8: the tone in words, so the colour is not the only signal. Null without target. */
+export function toneLabel(tone: UtilizationTone): string | null {
+    switch (tone) {
+        case 'good':
+            return 'On track';
+        case 'close':
+            return 'Slightly behind';
+        case 'behind':
+            return 'Behind';
+        default:
+            return null;
+    }
+}

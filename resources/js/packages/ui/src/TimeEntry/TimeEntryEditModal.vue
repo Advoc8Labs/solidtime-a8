@@ -278,7 +278,7 @@ const typeProxy = computed({
                                 <SelectValue class="flex items-center gap-2">
                                     <BillableIcon class="h-4 text-icon-default" />
                                     <span>{{
-                                        editableTimeEntry.billable ? 'Billable' : 'Non-Billable'
+                                        editableTimeEntry.billable ? 'Billable' : 'Non-billable'
                                     }}</span>
                                 </SelectValue>
                             </SelectTrigger>
@@ -286,7 +286,7 @@ const typeProxy = computed({
                                 <SelectItem value="true" :disabled="billableOptionLocked"
                                     >Billable</SelectItem
                                 >
-                                <SelectItem value="false">Non Billable</SelectItem>
+                                <SelectItem value="false">Non-billable</SelectItem>
                                 <p
                                     v-if="billableNotCounted"
                                     class="px-2 py-1.5 text-xs text-text-secondary max-w-64">

@@ -17,14 +17,17 @@ const H = 3600;
 function figures(overrides: Partial<UtilizationSummaryFigures> = {}): UtilizationSummaryFigures {
     return {
         capacity_seconds: 160 * H,
+        capacity_to_date_seconds: 160 * H,
         billable_seconds: 120 * H,
         non_billable_seconds: 30 * H,
         internal_seconds: 10 * H,
         tracked_seconds: 150 * H,
         planned_billable_seconds: 128 * H,
         utilization: 75,
+        utilization_to_date: 75,
         target: 80,
         variance: -5,
+        variance_to_date: -5,
         band: 'amber',
         ...overrides,
     };
@@ -85,6 +88,36 @@ describe('cellText', () => {
         expect(cellText(column('department'), totals, money)).toBe('–');
         expect(cellText(column('target'), totals, money)).toBe('–');
         expect(cellText(column('revenue'), totals, money)).toBe('–');
+    });
+
+    it('shows utilization and variance so far in a partial period, with the full period as a hint', () => {
+        const partial: DepartmentRow = {
+            ...person({
+                capacity_seconds: 184 * H,
+                capacity_to_date_seconds: 96 * H,
+                billable_seconds: 60 * H,
+                utilization: 33,
+                utilization_to_date: 63,
+                variance: -47,
+                variance_to_date: -17,
+            }),
+            kind: 'person',
+        };
+        expect(cellText(column('utilization'), partial, money)).toBe('63%');
+        expect(cellText(column('variance'), partial, money)).toBe('−17 pts');
+        expect(column('utilization').hint?.(partial, true)).toBe('33% of the full period');
+        expect(column('variance').hint?.(partial, true)).toBe('−47 pts for the full period');
+        expect(column('capacity').hint?.(partial, true)).toBe('96 h up to today');
+        expect(column('utilization').hint?.(row, false)).toBeNull();
+        expect(column('target').hint?.(row, false)).toBe('Default for the department');
+    });
+
+    it('explains the columns', () => {
+        expect(column('capacity').info).toBe('Working hours available after leave and holidays.');
+        expect(column('variance').info).toBe('Utilization minus target, in percentage points.');
+        expect(column('non_billable').info).toContain('including internal time');
+        expect(column('target').info).toBeTruthy();
+        expect(column('utilization').info).toContain('capacity to date');
     });
 
     it('formats money through the given formatter', () => {

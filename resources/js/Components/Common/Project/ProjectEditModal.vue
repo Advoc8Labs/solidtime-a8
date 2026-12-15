@@ -73,8 +73,11 @@ const currentClientName = computed(() => {
     return 'No Client';
 });
 
-async function submitBillableRate() {
-    await updateProject(props.originalProject.id, project.value);
+async function submitBillableRate(updateExistingTimeEntries: boolean) {
+    await updateProject(props.originalProject.id, {
+        ...project.value,
+        update_existing_time_entries: updateExistingTimeEntries,
+    });
     show.value = false;
     showBillableRateModal.value = false;
 }

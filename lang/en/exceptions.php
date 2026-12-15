@@ -41,6 +41,11 @@ return [
         UserIsAlreadyMemberOfOrganizationApiException::KEY => 'User is already a member of the organization',
         UserIsAlreadyMemberOfProjectApiException::KEY => 'User is already a member of the project',
         EntityStillInUseApiException::KEY => 'The :modelToDelete is still used by a :modelInUse and can not be deleted.',
+        // A8: say why and what to do instead
+        EntityStillInUseApiException::KEY.'_project_time_entry' => 'This project has time entries, so it can\'t be deleted. Archive it instead.',
+        EntityStillInUseApiException::KEY.'_project_task' => 'This project has tasks, so it can\'t be deleted. Archive it instead, or delete its tasks first.',
+        EntityStillInUseApiException::KEY.'_client_project' => 'This client has projects, so it can\'t be deleted. Archive it instead.',
+        EntityStillInUseApiException::KEY.'_tag_time_entry' => 'This tag is used on time entries, so it can\'t be deleted. Remove it from those entries first, or rename it.',
         CanNotRemoveOwnerFromOrganization::KEY => 'Can not remove owner from organization',
         CanNotDeleteUserWhoIsOwnerOfOrganizationWithMultipleMembers::KEY => 'Can not delete user who is owner of organization with multiple members. Please delete the organization first.',
         OnlyOwnerCanChangeOwnership::KEY => 'Only owner can change ownership',
@@ -59,7 +64,8 @@ return [
         InvitationForTheEmailAlreadyExistsApiException::KEY => 'The email has already been invited to the organization. Please wait for the user to accept the invitation or resend the invitation email.',
         OverlappingTimeEntryApiException::KEY => 'Overlapping time entries are not allowed.',
         UserResendEmailVerificationNoPendingEmailApiException::KEY => 'Resend email not possible, no pending email.',
-        TimesheetDayLockedApiException::KEY => 'This day is submitted or approved in the timesheet. Withdraw it, or ask the approver to return it, before changing its time.',
+        // A8: names the Timesheet actions that unlock the day
+        TimesheetDayLockedApiException::KEY => 'This day is submitted or approved on the Timesheet. Withdraw it there, or use Ask to reopen if it is approved, before changing its time.',
         TimesheetDayHasRunningTimeEntryApiException::KEY => 'Stop the running timer before submitting the day it started on.',
     ],
     'unknown_error_in_admin_panel' => 'An unknown error occurred. Please check the logs.',

@@ -87,3 +87,24 @@ test('timezone mismatch modal stays open when the update fails', async ({ page, 
     const user = await getCurrentUserViaApi(ctx);
     expect(user.timezone).toBe(MISMATCHED_TIMEZONE);
 });
+
+test('timezone mismatch modal is not shown again after "Don\'t ask again"', async ({
+    page,
+    ctx,
+}) => {
+    await openPageWithTimezoneMismatch(page, ctx);
+    await expect(
+        mismatchModal(page).getByText('Your timezone sets how times are shown')
+    ).toBeVisible();
+
+    await mismatchModal(page).getByLabel("Don't ask again").check();
+    await mismatchModal(page).getByRole('button', { name: 'Cancel' }).click();
+    await expect(mismatchModal(page)).toBeHidden();
+
+    // A new tab has a fresh session, so only the remembered choice keeps the modal closed.
+    const newTab = await page.context().newPage();
+    await newTab.goto(PLAYWRIGHT_BASE_URL + '/dashboard');
+    await expect(newTab.getByTestId('dashboard_view')).toBeVisible();
+    await expect(mismatchModal(newTab)).toBeHidden();
+    await newTab.close();
+});

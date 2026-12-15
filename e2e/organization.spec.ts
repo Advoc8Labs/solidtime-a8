@@ -96,13 +96,16 @@ test('test that organization billable rate can be updated with all existing time
         .getByRole('button', { name: 'Save' })
         .click();
 
+    // Re-pricing the existing time entries is opt-in
+    await page.getByLabel('Also re-price existing billable time entries').check();
     await Promise.all([
-        page.getByRole('button', { name: 'Yes, update existing time entries' }).click(),
+        page.getByRole('button', { name: 'Save and re-price entries' }).click(),
         page.waitForRequest(
             async (request) =>
                 request.url().includes('/organizations/') &&
                 request.method() === 'PUT' &&
-                request.postDataJSON().billable_rate === newBillableRate * 100
+                request.postDataJSON().billable_rate === newBillableRate * 100 &&
+                request.postDataJSON().update_existing_time_entries === true
         ),
         page.waitForResponse(
             async (response) =>
@@ -278,9 +281,7 @@ test('test that format settings are reflected in the dashboard', async ({ page }
 test('test that organization time entry settings can be toggled', async ({ page }) => {
     await goToOrganizationSettings(page);
 
-    const preventOverlappingCheckbox = page.getByLabel(
-        'Prevent overlapping time entries (new entries only)'
-    );
+    const preventOverlappingCheckbox = page.getByLabel('Prevent overlapping time entries');
     const manageTasksCheckbox = page.getByLabel('Allow Employees to manage tasks');
 
     // Get current states and toggle both
@@ -596,7 +597,7 @@ test.describe('Admin Organization Settings Access', () => {
             admin.page.getByRole('heading', { name: 'Format Settings', level: 3 })
         ).toBeVisible();
         await expect(
-            admin.page.getByRole('heading', { name: 'Organization Settings', level: 3 })
+            admin.page.getByRole('heading', { name: 'Time tracking', level: 3 })
         ).toBeVisible();
 
         // Save buttons should be visible (admin can update)
@@ -637,7 +638,7 @@ test.describe('Employee Organization Settings Restrictions', () => {
             employee.page.getByRole('heading', { name: 'Format Settings', level: 3 })
         ).not.toBeVisible();
         await expect(
-            employee.page.getByRole('heading', { name: 'Organization Settings', level: 3 })
+            employee.page.getByRole('heading', { name: 'Time tracking', level: 3 })
         ).not.toBeVisible();
 
         // Save button should not be visible (employee cannot update)

@@ -7,7 +7,8 @@ import { ref } from 'vue';
 import TagTable from '@/Components/Common/Tag/TagTable.vue';
 import TagCreateModal from '@/packages/ui/src/Tag/TagCreateModal.vue';
 import PageTitle from '@/Components/Common/PageTitle.vue';
-import { canCreateTags } from '@/utils/permissions';
+import { canCreateTags, canDeleteTags, canUpdateTags } from '@/utils/permissions';
+import ViewOnlyNote from '@/Components/Common/ViewOnlyNote.vue';
 import { useTagsStore } from '@/utils/useTags';
 import { useTableSortState } from '@/utils/useTableSortState';
 import type { SortColumn } from '@/Components/Common/Tag/TagTable.vue';
@@ -40,6 +41,9 @@ async function createTag(tag: string) {
             <TagCreateModal
                 v-model:show="showCreateTagModal"
                 :create-tag="createTag"></TagCreateModal>
+        </MainContainer>
+        <MainContainer v-if="!canCreateTags() && !canUpdateTags() && !canDeleteTags()">
+            <ViewOnlyNote />
         </MainContainer>
         <TagTable
             :create-tag="createTag"

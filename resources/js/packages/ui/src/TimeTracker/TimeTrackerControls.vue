@@ -12,10 +12,11 @@ import type {
     TimeEntry,
     Client,
 } from '@/packages/api/src';
-import { nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import type { Dayjs } from 'dayjs';
 import { Coffee, Play } from '@lucide/vue';
 import type { TimeTrackerMode } from '@/packages/ui/src/TimeTracker/types';
+import Hint from '@/packages/ui/src/tooltip/Hint.vue';
 
 const currentTimeEntry = defineModel<TimeEntry>('currentTimeEntry', {
     required: true,
@@ -61,7 +62,17 @@ const emit = defineEmits<{
     createTimeEntry: [];
     startBreak: [];
     resumeAfterBreak: [];
+    /** A8: a change the tracker can't apply, for the host to show */
+    invalid: [message: string];
 }>();
+
+// A8: the round button says what it does
+const startStopLabel = computed(() => {
+    if (props.isOnBreak) {
+        return 'End break';
+    }
+    return props.isActive ? 'Stop timer' : 'Start timer (Enter)';
+});
 
 const entryInput = ref<InstanceType<typeof TimeTrackerEntryInput> | null>(null);
 
@@ -119,17 +130,18 @@ watch(
                     @start-timer="emit('startTimer')"
                     @update-time-entry="emit('updateTimeEntry')"></TimeTrackerEntryInput>
                 <div class="@2xl:hidden pr-3 shrink-0 flex items-center space-x-2">
-                    <button
-                        v-if="breaksEnabled && !isOnBreak && isActive"
-                        type="button"
-                        title="Take a break"
-                        aria-label="Take a break"
-                        class="flex items-center justify-center w-8 h-8 rounded-full bg-quaternary text-text-tertiary hover:text-amber-500 focus:ring-2 focus:ring-border-tertiary transition"
-                        @click="emit('startBreak')">
-                        <Coffee class="w-4 h-4" />
-                    </button>
+                    <Hint v-if="breaksEnabled && !isOnBreak && isActive" text="Take a break">
+                        <button
+                            type="button"
+                            aria-label="Take a break"
+                            class="flex items-center justify-center w-8 h-8 rounded-full bg-quaternary text-text-tertiary hover:text-amber-500 focus:ring-2 focus:ring-border-tertiary transition"
+                            @click="emit('startBreak')">
+                            <Coffee class="w-4 h-4" />
+                        </button>
+                    </Hint>
                     <TimeTrackerStartStop
                         :active="isActive"
+                        :label="startStopLabel"
                         :variant="isOnBreak ? 'break' : 'primary'"
                         @changed="onToggleButtonPress"></TimeTrackerStartStop>
                 </div>
@@ -172,22 +184,24 @@ watch(
                         @update-timer="emit('updateTimeEntry')"
                         @start-timer="emit('startTimer')"
                         @create-time-entry="emit('createTimeEntry')"
+                        @invalid="(message: string) => emit('invalid', message)"
                         @keydown.enter="onRangeEnter"></TimeTrackerRangeSelector>
                 </div>
             </div>
         </div>
         <div class="pl-4 @2xl:pl-6 pr-3 hidden @2xl:flex items-center space-x-3">
-            <button
-                v-if="breaksEnabled && !isOnBreak && isActive"
-                type="button"
-                title="Take a break"
-                aria-label="Take a break"
-                class="flex items-center justify-center w-9 h-9 rounded-full bg-quaternary text-text-tertiary hover:text-amber-500 focus:ring-2 focus:ring-border-tertiary transition"
-                @click="emit('startBreak')">
-                <Coffee class="w-5 h-5" />
-            </button>
+            <Hint v-if="breaksEnabled && !isOnBreak && isActive" text="Take a break">
+                <button
+                    type="button"
+                    aria-label="Take a break"
+                    class="flex items-center justify-center w-9 h-9 rounded-full bg-quaternary text-text-tertiary hover:text-amber-500 focus:ring-2 focus:ring-border-tertiary transition"
+                    @click="emit('startBreak')">
+                    <Coffee class="w-5 h-5" />
+                </button>
+            </Hint>
             <TimeTrackerStartStop
                 :active="isActive"
+                :label="startStopLabel"
                 :variant="isOnBreak ? 'break' : 'primary'"
                 size="large"
                 @changed="onToggleButtonPress"></TimeTrackerStartStop>

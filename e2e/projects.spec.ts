@@ -45,7 +45,8 @@ test('test that creating and deleting a new project via the modal works', async 
     const deleteButton = page.locator("[aria-label='Delete Project " + newProjectName + "']");
 
     await Promise.all([
-        deleteButton.click(),
+        // Deleting asks for confirmation first
+        deleteButton.click().then(() => page.getByTestId('confirm_delete').click()),
         page.waitForResponse(
             async (response) =>
                 response.url().includes('/projects') &&
@@ -171,7 +172,7 @@ test('test that updating billable rate works with existing time entries', async 
     await page.getByRole('button', { name: 'Update Project' }).click();
 
     await Promise.all([
-        page.locator('button').filter({ hasText: 'Yes, update existing time' }).click(),
+        page.getByTestId('save_billable_rate').click(),
         page.waitForRequest(
             async (request) =>
                 request.url().includes('/projects/') &&
@@ -200,15 +201,16 @@ test('test that creating a project with default billable rate works', async ({ p
     await page.getByRole('button', { name: 'Create Project' }).click();
     await page.getByLabel('Project Name').fill(newProjectName);
 
-    // Set billable default to Billable (leaves rate type as Default Rate)
+    // Set billable default to Billable (leaves rate type as No project rate)
     await page.getByRole('dialog').locator('#billable').click();
     await page.getByRole('option', { name: 'Billable', exact: true }).click();
 
-    // Verify rate type is "Default Rate" and the rate input is disabled
+    // Verify rate type is "No project rate": each person's own rate applies, there is no rate input
     await expect(page.getByRole('dialog').locator('#billableRateType')).toContainText(
-        'Default Rate'
+        'No project rate'
     );
-    await expect(page.getByPlaceholder('Billable Rate')).toBeDisabled();
+    await expect(page.getByTestId('no_project_rate')).toBeVisible();
+    await expect(page.getByPlaceholder('Billable Rate')).toBeHidden();
 
     await Promise.all([
         page.getByRole('button', { name: 'Create Project' }).click(),
@@ -326,17 +328,18 @@ test('test that switching from custom rate to default rate clears billable rate'
         'Custom Rate'
     );
 
-    // Switch to Default Rate
+    // Switch to No project rate
     await page.getByRole('dialog').locator('#billableRateType').click();
-    await page.getByRole('option', { name: 'Default Rate' }).click();
+    await page.getByRole('option', { name: 'No project rate' }).click();
 
-    // Rate input should now be disabled
-    await expect(page.getByPlaceholder('Billable Rate')).toBeDisabled();
+    // The rate input is replaced by the explanation
+    await expect(page.getByTestId('no_project_rate')).toBeVisible();
+    await expect(page.getByPlaceholder('Billable Rate')).toBeHidden();
 
     // Submit — billable_rate changes from 15000 to null, so confirmation dialog appears
     await page.getByRole('button', { name: 'Update Project' }).click();
     await Promise.all([
-        page.locator('button').filter({ hasText: 'Yes, update existing time' }).click(),
+        page.getByTestId('save_billable_rate').click(),
         page.waitForResponse(
             async (response) =>
                 response.url().includes('/projects/') &&
@@ -413,12 +416,12 @@ test('test that editing an existing billable project with default rate loads cor
     await page.getByRole('row').first().getByRole('button').click();
     await page.getByRole('menuitem').getByText('Edit').first().click();
 
-    // Verify it loaded as Billable with Default Rate
+    // Verify it loaded as Billable with No project rate
     await expect(page.getByRole('dialog').locator('#billable')).toContainText('Billable');
     await expect(page.getByRole('dialog').locator('#billableRateType')).toContainText(
-        'Default Rate'
+        'No project rate'
     );
-    await expect(page.getByPlaceholder('Billable Rate')).toBeDisabled();
+    await expect(page.getByTestId('no_project_rate')).toBeVisible();
 });
 
 // Sorting tests
@@ -477,6 +480,8 @@ test('test that sorting projects by all columns works', async ({ page, ctx }) =>
     await clearTableState(page, 'project-table-state');
     await page.reload();
     await expect(page.getByTestId('project_table')).toBeVisible();
+    // A8: the list opens on active projects; show all, BBB is archived
+    await removeStatusFilter(page);
     await expect(page.getByText('AAA Project')).toBeVisible();
     await expect(page.getByText('BBB Project')).toBeVisible();
     await expect(page.getByText('CCC Project')).toBeVisible();
@@ -782,7 +787,7 @@ test('test that custom billable rate is displayed correctly on project detail pa
     await page.getByRole('button', { name: 'Update Project' }).click();
 
     await Promise.all([
-        page.locator('button').filter({ hasText: 'Yes, update existing time' }).click(),
+        page.getByTestId('save_billable_rate').click(),
         page.waitForResponse(
             async (response) =>
                 response.url().includes('/projects/') &&
@@ -1009,6 +1014,8 @@ test('test that project context menu archive archives the project', async ({ pag
     const projectName = 'CtxArchiveProject ' + Math.floor(1 + Math.random() * 10000);
     await createProjectViaApi(ctx, { name: projectName });
     await goToProjectsOverview(page);
+    // A8: the list opens on active projects; show all so the archived project stays in view
+    await removeStatusFilter(page);
 
     const row = page.getByRole('row').filter({ hasText: projectName }).first();
     await expect(row).toBeVisible();
@@ -1023,7 +1030,7 @@ test('test that project context menu archive archives the project', async ({ pag
         ),
         page.getByRole('menuitem', { name: 'Archive' }).click(),
     ]);
-    // After archiving, the project stays visible (default filter is 'all') but status changes to 'Archived'
+    // With every status shown, the project stays visible and its status changes to 'Archived'
     await expect(row).toContainText('Archived');
 });
 
@@ -1043,7 +1050,10 @@ test('test that project context menu delete deletes the project', async ({ page,
                 response.request().method() === 'DELETE' &&
                 response.status() === 204
         ),
-        page.getByRole('menuitem', { name: 'Delete' }).click(),
+        page
+            .getByRole('menuitem', { name: 'Delete' })
+            .click()
+            .then(() => page.getByTestId('confirm_delete').click()),
     ]);
     await expect(page.getByTestId('project_table')).not.toContainText(projectName);
 });
@@ -1081,13 +1091,12 @@ test.describe('Employee Projects Restrictions', () => {
         await employee.page.goto(PLAYWRIGHT_BASE_URL + '/projects');
         await expect(employee.page.getByText(projectName)).toBeVisible({ timeout: 10000 });
 
-        // Click the actions dropdown trigger to open the menu
-        const actionsButton = employee.page.locator(
-            `[aria-label='Actions for Project ${projectName}']`
-        );
-        await actionsButton.click();
+        // A8: with none of its items allowed, the actions menu is not offered at all
+        await expect(
+            employee.page.locator(`[aria-label='Actions for Project ${projectName}']`)
+        ).toHaveCount(0);
 
-        // The dropdown menu items (Edit, Archive, Delete) should NOT be visible
+        // And none of its items (Edit, Archive, Delete) are reachable
         await expect(
             employee.page.locator(`[aria-label='Edit Project ${projectName}']`)
         ).not.toBeVisible();

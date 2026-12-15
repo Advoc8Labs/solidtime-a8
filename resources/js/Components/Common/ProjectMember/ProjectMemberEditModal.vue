@@ -40,8 +40,11 @@ async function submit() {
     };
 }
 
-async function submitBillableRate() {
-    await updateProjectMember(props.projectMember.id, projectMemberBody.value);
+async function submitBillableRate(updateExistingTimeEntries: boolean) {
+    await updateProjectMember(props.projectMember.id, {
+        ...projectMemberBody.value,
+        update_existing_time_entries: updateExistingTimeEntries,
+    });
     show.value = false;
     showBillableRateModal.value = false;
 }
@@ -75,7 +78,6 @@ useFocus(projectNameInput, { initialValue: true });
                 v-model:show="showBillableRateModal"
                 :member-name="props.name"
                 :new-billable-rate="projectMemberBody.billable_rate"
-                @close="showBillableRateModal = false"
                 @submit="submitBillableRate"></ProjectMemberBillableRateModal>
             <div class="grid grid-cols-3 items-center space-x-4">
                 <div class="col-span-3 sm:col-span-2 space-x-2 flex items-center">
@@ -83,7 +85,7 @@ useFocus(projectNameInput, { initialValue: true });
                     <span>{{ props.name }}</span>
                 </div>
                 <Field class="col-span-3 sm:col-span-1 flex-1">
-                    <FieldLabel for="billable_rate">Billable Rate</FieldLabel>
+                    <FieldLabel for="billable_rate">Project rate</FieldLabel>
                     <BillableRateInput
                         v-model="projectMemberBody.billable_rate"
                         :currency="getOrganizationCurrencyString()"

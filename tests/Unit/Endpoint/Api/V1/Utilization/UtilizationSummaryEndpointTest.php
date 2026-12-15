@@ -223,6 +223,36 @@ class UtilizationSummaryEndpointTest extends ApiEndpointTestAbstract
         $future->assertJsonPath('data.people.0.band', 'none');
     }
 
+    public function test_partial_month_has_utilization_to_date_and_the_band_uses_it(): void
+    {
+        // Arrange: 1 h per working day; 12 working days up to wednesday 2026-12-16, 23 in the month
+        $data = $this->createUserWithRole(Role::Manager);
+        $project = Project::factory()->forOrganization($data->organization)->billable()->create();
+        $member = $this->person($data->organization, 'Sam Carter');
+        $this->track($member, $project, '2026-12-02 09:00:00', 9 * self::HOUR, true);
+        Passport::actingAs($data->user);
+
+        // Act
+        $current = $this->getJson($this->url($data->organization, ['period' => '2026-12', 'department' => 'Creative']));
+        $past = $this->getJson($this->url($data->organization, ['period' => '2026-11', 'department' => 'Creative']));
+
+        // Assert
+        $this->assertResponseCode($current, 200);
+        $current->assertJsonPath('data.is_partial', true);
+        $current->assertJsonPath('data.people.0.capacity_seconds', 23 * self::HOUR);
+        $current->assertJsonPath('data.people.0.capacity_to_date_seconds', 12 * self::HOUR);
+        $current->assertJsonPath('data.people.0.utilization', 39);
+        $current->assertJsonPath('data.people.0.utilization_to_date', 75);
+        $current->assertJsonPath('data.people.0.variance_to_date', -5);
+        // 75% is 5 points under the target of 80%: amber, although the full month (39%) would be red
+        $current->assertJsonPath('data.people.0.band', 'amber');
+        $current->assertJsonPath('data.totals.capacity_to_date_seconds', 12 * self::HOUR);
+        $current->assertJsonPath('data.totals.utilization_to_date', 75);
+        $this->assertResponseCode($past, 200);
+        $past->assertJsonPath('data.people.0.capacity_to_date_seconds', self::NOVEMBER_CAPACITY);
+        $past->assertJsonPath('data.people.0.utilization_to_date', $past->json('data.people.0.utilization'));
+    }
+
     public function test_summary_uses_the_amber_points_of_the_organization(): void
     {
         // Arrange

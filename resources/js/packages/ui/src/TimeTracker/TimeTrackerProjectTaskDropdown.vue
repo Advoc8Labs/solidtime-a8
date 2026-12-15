@@ -20,7 +20,7 @@ import { projectShortcutsKey } from '@/packages/ui/src/Project/projectShortcuts'
 import PinIcon from '@/packages/ui/src/Project/PinIcon.vue';
 
 const NO_PROJECT_ID = '';
-// Rows of the shortcut groups ("Scheduled on this week", "Pinned", "Recently tracked") repeat projects of
+// Rows of the shortcut groups ("Scheduled this week", "Pinned", "Recent") repeat projects of
 // the normal list, so they get their own IDs ("shortcut:<group>:<project ID>") to keep highlighting and
 // keyboard navigation unique. The groups come from the app via projectShortcutsKey.
 const SHORTCUT_GROUP_PREFIX = 'shortcut-group:';

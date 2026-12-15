@@ -122,7 +122,8 @@ test('test that creating and deleting a new task in a new project works', async 
     const deleteButton = page.locator("[aria-label='Delete Project " + newProjectName + "']");
 
     await Promise.all([
-        deleteButton.click(),
+        // Deleting asks for confirmation first
+        deleteButton.click().then(() => page.getByTestId('confirm_delete').click()),
         page.waitForResponse(
             async (response) =>
                 response.url().includes('/projects') &&
