@@ -109,19 +109,6 @@ class DetailedWithDataReportResource extends BaseResource
                 /**
                  * A8: Summary of the saved filters, so the public page can say what the report includes.
                  * Counts only, no ids or names.
-                 *
-                 * @var array{
-                 *     billable: bool|null,
-                 *     time_entry_type: string|null,
-                 *     tag_match_type: string|null,
-                 *     rounding_type: string|null,
-                 *     rounding_minutes: int|null,
-                 *     member_count: int,
-                 *     project_count: int,
-                 *     client_count: int,
-                 *     task_count: int,
-                 *     tag_count: int
-                 * } $filters
                  */
                 'filters' => [
                     'billable' => $this->resource->properties->billable,
