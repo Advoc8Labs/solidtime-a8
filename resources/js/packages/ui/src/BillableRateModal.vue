@@ -1,58 +1,69 @@
 <script setup lang="ts">
+/**
+ * A8: confirms a billable rate change. New time always uses the new rate; existing billable time entries are
+ * re-priced only if the user ticks the option (default off). Emits submit with that choice.
+ */
+import { ref, watch } from 'vue';
 import PrimaryButton from './Buttons/PrimaryButton.vue';
 import DialogModal from './DialogModal.vue';
 import SecondaryButton from './Buttons/SecondaryButton.vue';
-import { ArrowTopRightOnSquareIcon } from '@heroicons/vue/24/solid';
+import BillableRateRepriceOption from './BillableRateRepriceOption.vue';
 
 const show = defineModel('show', { default: false });
 const saving = defineModel('saving', { default: false });
 
 const emit = defineEmits<{
-    submit: [];
+    submit: [updateExistingTimeEntries: boolean];
+    cancel: [];
 }>();
 
-defineProps<{
-    title: string;
-}>();
+withDefaults(
+    defineProps<{
+        title?: string;
+    }>(),
+    { title: 'Change billable rate' }
+);
+
+const reprice = ref(false);
+watch(show, (isShown) => {
+    if (isShown) {
+        reprice.value = false;
+    }
+});
+
+function cancel() {
+    show.value = false;
+    emit('cancel');
+}
 </script>
 
 <template>
-    <DialogModal closeable :show="show" @close="show = false">
+    <DialogModal closeable :show="show" @close="cancel">
         <template #title>
-            <div class="flex justify-center">
-                <span> {{ title }} </span>
-            </div>
+            {{ title }}
         </template>
         <template #content>
-            <div class="flex items-center space-x-4">
-                <div class="col-span-6 sm:col-span-4 flex-1">
+            <div class="space-y-4">
+                <div class="space-y-1 text-sm text-text-primary">
                     <slot></slot>
-                    <div class="space-x-3 pt-5 pb-2 flex justify-center">
-                        <PrimaryButton
-                            :class="{ 'opacity-25': saving }"
-                            :disabled="saving"
-                            @click="emit('submit')">
-                            Yes, update existing time entries
-                        </PrimaryButton>
-                    </div>
-                    <p class="text-center pt-3 pb-1">
-                        Learn more about the
-                        <a
-                            target="_blank"
-                            href="https://docs.solidtime.io/user-guide/billable-rates"
-                            class="text-blue-400 hover:text-blue-500 transition"
-                            >billable rate logic
-                            <ArrowTopRightOnSquareIcon
-                                class="w-4 -mt-0.5 inline-block"></ArrowTopRightOnSquareIcon
-                        ></a>
+                    <p class="text-text-secondary">
+                        New time uses the new rate. Existing time entries keep the rate they were
+                        tracked with.
                     </p>
                 </div>
+                <BillableRateRepriceOption v-model="reprice" />
             </div>
         </template>
         <template #footer>
-            <SecondaryButton @click="show = false"> Cancel </SecondaryButton>
+            <SecondaryButton @click="cancel"> Cancel </SecondaryButton>
+            <PrimaryButton
+                class="ms-3"
+                :class="{ 'opacity-25': saving }"
+                :disabled="saving"
+                data-testid="save_billable_rate"
+                @click="emit('submit', reprice)">
+                {{ reprice ? 'Save and re-price entries' : 'Save rate' }}
+            </PrimaryButton>
         </template>
     </DialogModal>
 </template>
-
-<style scoped></style>

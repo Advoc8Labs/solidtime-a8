@@ -14,7 +14,9 @@ import {
     TooltipProvider,
     TooltipTrigger,
 } from '@/packages/ui/src/tooltip';
-import MemberBillableRateModal from '@/Components/Common/Member/MemberBillableRateModal.vue';
+import BillableRateRepriceOption from '@/packages/ui/src/BillableRateRepriceOption.vue';
+import { usePage } from '@inertiajs/vue3';
+import type { Role } from '@/types/jetstream';
 import MemberRoleSelect from '@/Components/Common/Member/MemberRoleSelect.vue';
 import MemberOwnershipTransferConfirmModal from '@/Components/Common/Member/MemberOwnershipTransferConfirmModal.vue';
 import { getOrganizationCurrencyString } from '@/utils/money';
@@ -23,6 +25,7 @@ import { useOrganizationQuery } from '@/utils/useOrganizationQuery';
 import { getCurrentOrganizationId } from '@/utils/useUser';
 import { useBillableRatesLock } from '@/packages/ui/src/utils/useBillableRatesLock';
 import MemberResourcingFields from '@/Components/Common/Resourcing/MemberResourcingFields.vue';
+import { departmentSuggestions } from '@/Components/Common/Member/memberDepartments';
 import MemberLeaveSection from '@/Components/Common/Resourcing/MemberLeaveSection.vue';
 import {
     isAvailabilityWindowValid,
@@ -61,6 +64,7 @@ const showCostRate = canViewResourcingCosts();
 const NO_APPROVER = 'none';
 const approverId = ref<string>(props.member.timesheet_approver_member_id ?? NO_APPROVER);
 const { members } = useMembersQuery({ enabled: () => show.value });
+const departmentOptions = computed(() => departmentSuggestions(members.value));
 const approverOptions = computed(() =>
     members.value
         .filter((m) => m.id !== props.member.id && !m.is_placeholder)
@@ -69,6 +73,11 @@ const approverOptions = computed(() =>
 watch(show, (isShown) => {
     // The modal stays mounted, start from the latest member data every time it opens
     if (isShown) {
+        // @ts-expect-error - The role value is always valid
+        memberBody.value = { role: props.member.role, billable_rate: props.member.billable_rate };
+        billableRateSelect.value =
+            props.member.billable_rate !== null ? 'custom-rate' : 'default-rate';
+        repriceExistingTimeEntries.value = false;
         resourcingForm.value = memberResourcingFormData(props.member);
         approverId.value = props.member.timesheet_approver_member_id ?? NO_APPROVER;
         utilizationForm.value = memberUtilizationFormData(props.member);
@@ -81,45 +90,46 @@ const resourcingValid = computed(() =>
     )
 );
 
-async function submitBillableRate() {
-    if (memberBody.value.role === 'owner' && props.member.role !== 'owner') {
+// A8: a changed rate applies to new time; re-pricing existing entries is a choice made right here, so
+// nothing in the form is lost to a second dialog (the old flow closed this modal first)
+const billableRateChanged = computed(
+    () => (memberBody.value.billable_rate ?? null) !== (props.member.billable_rate ?? null)
+);
+const repriceExistingTimeEntries = ref(false);
+
+async function submit() {
+    saving.value = true;
+    try {
+        await updateMember(props.member.id, {
+            ...memberBody.value,
+            ...(billableRateChanged.value
+                ? { update_existing_time_entries: repriceExistingTimeEntries.value }
+                : {}),
+            ...memberResourcingBody(resourcingForm.value, showCostRate),
+            timesheet_approver_member_id:
+                approverId.value === NO_APPROVER ? null : approverId.value,
+            ...memberUtilizationBody(utilizationForm.value),
+        });
         show.value = false;
-        showOwnershipTransferConfirmModal.value = true;
-    } else {
-        await submit();
+        showOwnershipTransferConfirmModal.value = false;
+    } finally {
+        saving.value = false;
     }
 }
 
-async function submit() {
-    await updateMember(props.member.id, {
-        ...memberBody.value,
-        ...memberResourcingBody(resourcingForm.value, showCostRate),
-        timesheet_approver_member_id: approverId.value === NO_APPROVER ? null : approverId.value,
-        ...memberUtilizationBody(utilizationForm.value),
-    });
-    show.value = false;
-    showBillableRateModal.value = false;
-    showOwnershipTransferConfirmModal.value = false;
-}
-
-const showBillableRateModal = ref(false);
 const showOwnershipTransferConfirmModal = ref(false);
 
 function saveWithChecks() {
-    if (!resourcingValid.value) {
+    if (!resourcingValid.value || saving.value) {
         return;
     }
-    if (memberBody.value.billable_rate !== props.member.billable_rate) {
-        // make sure that the alert modal is not immediately submitted when user presses enter
+    if (memberBody.value.role === 'owner' && props.member.role !== 'owner') {
+        // A8: confirm on top of this modal, so Cancel keeps the edits
         setTimeout(() => {
-            showBillableRateModal.value = true;
+            showOwnershipTransferConfirmModal.value = true;
         }, 0);
-        show.value = false;
-    } else if (memberBody.value.role === 'owner' && props.member.role !== 'owner') {
-        show.value = false;
-        showOwnershipTransferConfirmModal.value = true;
     } else {
-        submitBillableRate();
+        submit();
     }
 }
 
@@ -158,38 +168,19 @@ const displayedRate = computed({
     },
 });
 
-const roleDescriptionTexts = {
-    'owner':
-        'The owner has full access of the organization. The owner is the only role that can: delete the organization, transfer the ownership to another user and access to the billing settings',
-    'admin':
-        'The admin has full access to the organization, except for the stuff that only the owner can do.',
-    'manager':
-        'The manager has full access to projects, clients, tags, time entries, and reports, but can not manage the organization or the users.',
-    'employee':
-        'An employee is a user that is only using the application to track time, but has no administrative rights.',
-    'placeholder':
-        'Placeholder users can not do anything in the organization. They are not billed and can be used to remove users from the organization without deleting their time entries.',
-};
+// A8: one source for role descriptions, the same ones the invite modal shows (PermissionStore)
+const page = usePage<{ availableRoles?: Role[] }>();
+const roleDescription = computed(
+    () =>
+        (page.props.availableRoles ?? []).find((role) => role.key === memberBody.value.role)
+            ?.description ?? ''
+);
 
-const roleDescription = computed(() => {
-    if (memberBody.value.role && memberBody.value.role in roleDescriptionTexts) {
-        return roleDescriptionTexts[memberBody.value.role];
-    }
-    return '';
-});
+// A8: the server can have the reminder emails switched off
+const remindersPaused = computed(() => organization.value?.timesheet_reminders_scheduled === false);
 </script>
 
 <template>
-    <MemberBillableRateModal
-        v-model:saving="saving"
-        v-model:show="showBillableRateModal"
-        :member-name="member.name"
-        :new-billable-rate="memberBody.billable_rate"
-        @submit="submitBillableRate"></MemberBillableRateModal>
-    <MemberOwnershipTransferConfirmModal
-        v-model:show="showOwnershipTransferConfirmModal"
-        :member-name="member.name"
-        @submit="submit"></MemberOwnershipTransferConfirmModal>
     <DialogModal closeable :show="show" @close="show = false" @submit="saveWithChecks()">
         <template #title>
             <div class="flex space-x-2">
@@ -202,7 +193,11 @@ const roleDescription = computed(() => {
                 <div class="pb-5">
                     <Field>
                         <FieldLabel for="role">Role</FieldLabel>
-                        <MemberRoleSelect v-model="memberBody.role" name="role"></MemberRoleSelect>
+                        <MemberRoleSelect
+                            id="role"
+                            v-model="memberBody.role"
+                            :current-role="member.role"
+                            name="role"></MemberRoleSelect>
                         <FieldDescription v-if="roleDescription">{{
                             roleDescription
                         }}</FieldDescription>
@@ -229,8 +224,14 @@ const roleDescription = computed(() => {
                         </Select>
                         <FieldDescription>
                             Gets this member's submitted timesheets to approve. Owners and admins
-                            can review every timesheet. With an approver set, the member gets a
-                            reminder to submit on Friday afternoon and Monday morning.
+                            can review every timesheet.
+                            <template v-if="remindersPaused">
+                                Reminders are paused for this workspace.
+                            </template>
+                            <template v-else>
+                                With an approver set, the member gets a reminder to submit on Friday
+                                afternoon and Monday morning.
+                            </template>
                         </FieldDescription>
                     </Field>
                 </div>
@@ -279,12 +280,25 @@ const roleDescription = computed(() => {
                                 @keydown.enter="saveWithChecks()" />
                         </div>
                     </Field>
+                    <div
+                        v-if="billableRateChanged && !billableRatesLocked"
+                        class="mt-4 space-y-3 rounded-lg border border-card-border bg-secondary/40 p-3"
+                        data-testid="member_rate_change_notice">
+                        <p class="text-sm text-text-secondary">
+                            New time uses the new rate. Existing time entries keep the rate they
+                            were tracked with.
+                        </p>
+                        <BillableRateRepriceOption
+                            id="member_reprice_existing_time_entries"
+                            v-model="repriceExistingTimeEntries" />
+                    </div>
                 </div>
                 <div class="pt-5 pb-5">
                     <h3 class="text-sm font-semibold text-text-primary mb-3">Resourcing</h3>
                     <MemberResourcingFields
                         v-model="resourcingForm"
-                        :show-cost-rate="showCostRate"></MemberResourcingFields>
+                        :show-cost-rate="showCostRate"
+                        :department-options="departmentOptions"></MemberResourcingFields>
                 </div>
                 <div class="pt-5 pb-5">
                     <h3 class="text-sm font-semibold text-text-primary mb-3">Utilization</h3>
@@ -312,10 +326,19 @@ const roleDescription = computed(() => {
                 :class="{ 'opacity-25': saving }"
                 :disabled="saving || !resourcingValid"
                 @click="saveWithChecks()">
-                Update Member
+                {{
+                    billableRateChanged && repriceExistingTimeEntries
+                        ? 'Update and re-price entries'
+                        : 'Update Member'
+                }}
             </PrimaryButton>
         </template>
     </DialogModal>
+    <MemberOwnershipTransferConfirmModal
+        v-model:show="showOwnershipTransferConfirmModal"
+        v-model:saving="saving"
+        :member-name="member.name"
+        @submit="submit"></MemberOwnershipTransferConfirmModal>
 </template>
 
 <style scoped></style>

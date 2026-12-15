@@ -185,3 +185,8 @@ export function canUseTimeSuggestions() {
 export function canViewPlanVsActual() {
     return currentUserHasPermission('plan-vs-actual:view');
 }
+
+// A8: only the owner can hand the organization to another member
+export function canTransferOwnership() {
+    return currentUserHasPermission('members:change-ownership');
+}

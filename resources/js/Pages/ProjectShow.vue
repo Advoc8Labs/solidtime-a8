@@ -169,7 +169,8 @@ const billableRatesLocked = computed(() => !canUseBillableRates());
                         v-if="
                             project?.is_billable && !project?.billable_rate && !billableRatesLocked
                         ">
-                        Default Rate
+                        <!-- A8: each person's own rate applies -->
+                        No project rate
                     </Badge>
                     <Badge v-if="!project?.is_billable"> Non-Billable </Badge>
                     <Badge>{{ project?.is_public ? 'Public' : 'Private' }}</Badge>

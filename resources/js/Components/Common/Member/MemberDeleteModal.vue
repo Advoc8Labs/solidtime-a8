@@ -9,6 +9,7 @@ import SecondaryButton from '@/packages/ui/src/Buttons/SecondaryButton.vue';
 import Checkbox from '@/packages/ui/src/Input/Checkbox.vue';
 import { useNotificationsStore } from '@/utils/notification';
 import { getCurrentOrganizationId } from '@/utils/useUser';
+import { isBillingActivated } from '@/utils/billing';
 import { Field, FieldLabel, FieldError } from '@/packages/ui/src/field';
 
 const props = defineProps<{
@@ -83,11 +84,12 @@ const close = () => {
                     <li>Their organization membership</li>
                 </ul>
                 <p class="pt-4">
-                    <strong>Note:</strong> Deleting time entries will affect all reports and
-                    statistics. If you want to keep the time entries but remove the member from your
-                    organization, you can convert them to a placeholder user instead. Placeholder
-                    users are not charged and their time entries remain intact for reporting
-                    purposes.
+                    <strong>Note:</strong> Deleting time entries changes all reports and statistics.
+                    To keep the time entries, deactivate the member instead: inactive members can't
+                    sign in and their time entries stay in reports.
+                    <template v-if="isBillingActivated()">
+                        Inactive members aren't billed.</template
+                    >
                 </p>
             </div>
 

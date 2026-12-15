@@ -2,13 +2,11 @@
 import { Field, FieldDescription, FieldLabel } from '../field';
 import BillableRateInput from '@/packages/ui/src/Input/BillableRateInput.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '..';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-} from '@/packages/ui/src/tooltip';
-import { computed, onMounted, ref, watch } from 'vue';
+import InfoTip from '@/packages/ui/src/tooltip/InfoTip.vue';
+import { computed, inject, onMounted, ref, watch, type ComputedRef } from 'vue';
+import type { Organization } from '@/packages/api/src';
+import { formatCents } from '../utils/money';
+import { noProjectRateExplanation } from './projectRate';
 import BillableIcon from '@/packages/ui/src/Icons/BillableIcon.vue';
 import { useBillableRatesLock } from '../utils/useBillableRatesLock';
 
@@ -81,6 +79,23 @@ const billableDescription = computed(() => {
     return 'New time entries for this project will be marked billable by default.';
 });
 
+// A8: without a project rate each person's own rate applies (BillableRateService: project member, project,
+// member, organization), not "the organization rate"
+const organization = inject<ComputedRef<Organization> | undefined>('organization', undefined);
+const noProjectRateText = computed(() =>
+    noProjectRateExplanation(
+        props.organizationBillableRate !== null
+            ? formatCents(
+                  props.organizationBillableRate,
+                  props.currency,
+                  organization?.value?.currency_format,
+                  organization?.value?.currency_symbol,
+                  organization?.value?.number_format
+              )
+            : null
+    )
+);
+
 const emit = defineEmits(['submit']);
 </script>
 
@@ -111,24 +126,17 @@ const emit = defineEmits(['submit']);
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                    <SelectItem value="default-rate">Default Rate</SelectItem>
+                    <SelectItem value="default-rate">No project rate</SelectItem>
                     <SelectItem value="custom-rate">Custom Rate</SelectItem>
                 </SelectContent>
             </Select>
-            <TooltipProvider v-if="rateType === 'default-rate'">
-                <Tooltip>
-                    <TooltipTrigger as-child>
-                        <div>
-                            <BillableRateInput
-                                v-model="displayedRate"
-                                :currency="currency"
-                                disabled
-                                name="billableRate" />
-                        </div>
-                    </TooltipTrigger>
-                    <TooltipContent> Uses the default rate of the organization </TooltipContent>
-                </Tooltip>
-            </TooltipProvider>
+            <div
+                v-if="rateType === 'default-rate'"
+                class="flex h-9 items-center gap-1.5 rounded-md border border-input-border px-3 text-sm text-text-secondary"
+                data-testid="no_project_rate">
+                Each person's own rate
+                <InfoTip label="No project rate" :text="noProjectRateText" />
+            </div>
             <BillableRateInput
                 v-else
                 v-model="displayedRate"
