@@ -167,6 +167,7 @@ class MemberEndpointTest extends ApiEndpointTestAbstract
         // Act
         $response = $this->putJson(route('api.v1.members.update', [$data->organization->getKey(), $data->member]), [
             'billable_rate' => 10001,
+            'update_existing_time_entries' => true,
         ]);
 
         // Assert

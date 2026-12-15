@@ -74,6 +74,9 @@ class MemberController extends Controller
      * Setting the cost rate requires the resourcing:view-costs permission, the request is rejected otherwise.
      * The cost rate is only part of the response with that permission.
      *
+     * A8: a changed billable rate applies to new time entries. Existing billable time entries that use the rate keep their
+     * billable rate unless update_existing_time_entries is true.
+     *
      * @throws AuthorizationException
      * @throws OrganizationNeedsAtLeastOneOwner
      * @throws OnlyOwnerCanChangeOwnership
@@ -102,7 +105,8 @@ class MemberController extends Controller
         $this->fillResourcingFields($member, $request);
         $member->save();
 
-        if ($oldBillableRate !== $member->billable_rate) {
+        // A8: a changed rate applies to new time entries; existing ones are re-priced only on request
+        if ($oldBillableRate !== $member->billable_rate && $request->getUpdateExistingTimeEntries()) {
             $billableRateService->updateTimeEntriesBillableRateForMember($member);
         }
 
@@ -115,8 +119,8 @@ class MemberController extends Controller
      * A8: sets employment_type, department, weekly_capacity, utilization_target, billable_rate, cost_rate and
      * timesheet_approver_member_id of up to 500 members at once. Each item names a member and only the fields to change; all
      * items are saved or none. Needs members:bulk-update; setting a cost rate also needs resourcing:view-costs.
-     * A billable rate is ignored if the organization cannot use billable rates; a changed billable rate also updates
-     * the billable rate of the member's time entries. Returns the updated members.
+     * A billable rate is ignored if the organization cannot use billable rates; a changed billable rate applies to new time
+     * entries, and also to the member's existing time entries if update_existing_time_entries is true. Returns the updated members.
      *
      * @throws AuthorizationException
      *
@@ -139,7 +143,7 @@ class MemberController extends Controller
             ->orderBy('id')
             ->get();
 
-        $settingsService->applyMany($members, $changes);
+        $settingsService->applyMany($members, $changes, $request->getUpdateExistingTimeEntries());
 
         return new MemberCollection($members, $canViewCosts);
     }

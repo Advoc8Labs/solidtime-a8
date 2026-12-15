@@ -372,6 +372,7 @@ const MemberUpdateRequest = z
     .object({
         role: Role,
         billable_rate: z.union([z.number(), z.null()]),
+        update_existing_time_entries: z.boolean(),
         employment_type: EmploymentType,
         job_title: z.union([z.string(), z.null()]),
         department: z.union([z.string(), z.null()]),
@@ -513,6 +514,7 @@ const OrganizationUpdateRequest = z
         name: z.string().max(255),
         currency: z.string(),
         billable_rate: z.union([z.number(), z.null()]),
+        update_existing_time_entries: z.boolean(),
         employees_can_see_billable_rates: z.boolean(),
         employees_can_manage_tasks: z.boolean(),
         prevent_overlapping_time_entries: z.boolean(),
@@ -566,6 +568,7 @@ const ProjectUpdateRequest = z
         is_internal: z.boolean().optional(),
         client_id: z.union([z.string(), z.null()]).optional(),
         billable_rate: z.union([z.number(), z.null()]).optional(),
+        update_existing_time_entries: z.boolean().optional(),
         estimated_time: z.union([z.number(), z.null()]).optional(),
     })
     .passthrough();
@@ -578,10 +581,17 @@ const ProjectMemberResource = z
     })
     .passthrough();
 const ProjectMemberStoreRequest = z
-    .object({ member_id: z.string(), billable_rate: z.union([z.number(), z.null()]).optional() })
+    .object({
+        member_id: z.string(),
+        billable_rate: z.union([z.number(), z.null()]).optional(),
+        update_existing_time_entries: z.boolean().optional(),
+    })
     .passthrough();
 const ProjectMemberUpdateRequest = z
-    .object({ billable_rate: z.union([z.number(), z.null()]) })
+    .object({
+        billable_rate: z.union([z.number(), z.null()]),
+        update_existing_time_entries: z.boolean(),
+    })
     .partial()
     .passthrough();
 const PlanStatus = z.enum(['none', 'estimate', 'approved']);
@@ -1550,6 +1560,7 @@ const MemberBulkUpdateRequest = z
             )
             .min(1)
             .max(500),
+        update_existing_time_entries: z.boolean().optional(),
     })
     .passthrough();
 const PlanVsActualResource = z
@@ -4607,6 +4618,11 @@ const endpoints2 = makeApi([
                 name: 'projectMember',
                 type: 'Path',
                 schema: z.string(),
+            },
+            {
+                name: 'update_existing_time_entries',
+                type: 'Query',
+                schema: z.boolean().optional(),
             },
         ],
         response: z.void(),

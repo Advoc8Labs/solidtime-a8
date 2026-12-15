@@ -6,6 +6,7 @@ namespace App\Http\Requests\V1\Member;
 
 use App\Enums\EmploymentType;
 use App\Http\Requests\V1\BaseFormRequest;
+use App\Http\Requests\V1\Concerns\UpdatesExistingTimeEntries;
 use App\Models\Member;
 use App\Models\Organization;
 use App\Service\MemberSettingsService;
@@ -25,6 +26,8 @@ use Korridor\LaravelModelValidationRules\Rules\ExistsEloquent;
  */
 class MemberBulkUpdateRequest extends BaseFormRequest
 {
+    use UpdatesExistingTimeEntries;
+
     /** Most members in one request */
     public const int MAX_MEMBERS = 500;
 
@@ -42,6 +45,11 @@ class MemberBulkUpdateRequest extends BaseFormRequest
                 'array',
                 'min:1',
                 'max:'.self::MAX_MEMBERS,
+            ],
+            // A8: also set the new billable rate on the existing billable time entries that use it, including entries of approved
+            // timesheets. Default false: existing time entries keep their billable rate and only new time entries use the new rate.
+            'update_existing_time_entries' => [
+                'boolean',
             ],
             // ID of the member (membership), once per request
             'members.*.id' => [

@@ -592,6 +592,7 @@ class OrganizationEndpointTest extends ApiEndpointTestAbstract
         $response = $this->putJson(route('api.v1.organizations.update', [$data->organization->getKey()]), [
             'name' => $organizationFake->name,
             'billable_rate' => $organizationFake->billable_rate,
+            'update_existing_time_entries' => true,
         ]);
 
         // Assert

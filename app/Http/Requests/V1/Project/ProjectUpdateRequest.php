@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\V1\Project;
 
 use App\Http\Requests\V1\BaseFormRequest;
+use App\Http\Requests\V1\Concerns\UpdatesExistingTimeEntries;
 use App\Models\Client;
 use App\Models\Organization;
 use App\Models\Project;
@@ -21,6 +22,8 @@ use Korridor\LaravelModelValidationRules\Rules\UniqueEloquent;
  */
 class ProjectUpdateRequest extends BaseFormRequest
 {
+    use UpdatesExistingTimeEntries;
+
     /**
      * Get the validation rules that apply to the request.
      *
@@ -78,6 +81,11 @@ class ProjectUpdateRequest extends BaseFormRequest
             ],
                 $this->moneyRules()
             ),
+            // A8: also set the new billable rate on the existing billable time entries that use it, including entries of approved
+            // timesheets. Default false: existing time entries keep their billable rate and only new time entries use the new rate.
+            'update_existing_time_entries' => [
+                'boolean',
+            ],
             // Estimated time in seconds
             'estimated_time' => [
                 'nullable',

@@ -1591,6 +1591,7 @@ class ProjectEndpointTest extends ApiEndpointTestAbstract
             'client_id' => null,
             'is_billable' => $projectFake->is_billable,
             'billable_rate' => 10003,
+            'update_existing_time_entries' => true,
         ]);
 
         // Assert
