@@ -31,6 +31,14 @@ async function fillBillableRate(page: Page, rate: number) {
     await expect(input).toHaveAttribute('aria-valuenow', rate.toString());
 }
 
+// The billable rate select of the member edit modal (the department field is a combobox too).
+function billableRateCombobox(page: Page) {
+    return page
+        .getByRole('dialog')
+        .getByRole('combobox')
+        .filter({ hasText: /Default Rate|Custom Rate/ });
+}
+
 async function openInviteMemberModal(page: Page) {
     await Promise.all([
         page.getByRole('button', { name: 'Invite Member' }).click(),
@@ -98,20 +106,22 @@ test('test that organization billable rate can be updated with all existing time
     await page.getByRole('row').first().getByRole('button').click();
     await page.getByRole('menuitem').getByText('Edit').click();
     await expect(page.getByRole('heading', { name: 'Update Member' })).toBeVisible();
-    const billableRateSelect = page.getByRole('dialog').getByRole('combobox').last();
+    const billableRateSelect = billableRateCombobox(page);
     await billableRateSelect.click();
     await page.getByRole('option', { name: 'Custom Rate' }).click();
     await expect(billableRateSelect).toContainText('Custom Rate');
     await fillBillableRate(page, newBillableRate);
-    await page.getByRole('button', { name: 'Update Member' }).click();
-    await expect(page.getByRole('heading', { name: 'Update Member Billable Rate' })).toBeVisible();
+    // The rate change is explained in the modal; re-pricing existing entries is opt-in.
+    await expect(page.getByTestId('member_rate_change_notice')).toBeVisible();
+    await page.getByLabel('Also re-price existing billable time entries').check();
 
     await Promise.all([
         page.waitForRequest(
             (request) =>
                 request.url().includes('/members/') &&
                 request.method() === 'PUT' &&
-                request.postDataJSON().billable_rate === newBillableRate * 100
+                request.postDataJSON().billable_rate === newBillableRate * 100 &&
+                request.postDataJSON().update_existing_time_entries === true
         ),
         page.waitForResponse(
             async (response) =>
@@ -120,7 +130,7 @@ test('test that organization billable rate can be updated with all existing time
                 response.status() === 200 &&
                 (await response.json()).data.billable_rate === newBillableRate * 100
         ),
-        page.getByRole('button', { name: 'Yes, update existing time' }).click(),
+        page.getByRole('button', { name: 'Update and re-price entries' }).click(),
     ]);
 });
 
@@ -148,7 +158,7 @@ test('test that switching member billable rate from custom back to default rate 
     await expect(page.getByRole('heading', { name: 'Update Member' })).toBeVisible();
 
     // Verify it starts on Custom Rate
-    const billableCombobox = page.getByRole('dialog').getByRole('combobox').last();
+    const billableCombobox = billableRateCombobox(page);
     await expect(billableCombobox).toContainText('Custom Rate');
 
     // Switch to Default Rate
@@ -159,23 +169,22 @@ test('test that switching member billable rate from custom back to default rate 
     // Verify the billable rate input is disabled
     await expect(page.getByPlaceholder('Billable Rate')).toBeDisabled();
 
-    // Submit — billable_rate changes from 25000 to null, so confirmation dialog appears
-    await page.getByRole('button', { name: 'Update Member' }).click();
-    await expect(page.getByRole('heading', { name: 'Update Member Billable Rate' })).toBeVisible();
-    await expect(page.getByText('the default rate of the organization')).toBeVisible();
+    // billable_rate changes from 25000 to null, so the modal explains the rate change inline
+    await expect(page.getByTestId('member_rate_change_notice')).toBeVisible();
 
-    // Confirm the update
+    // Save without re-pricing the existing time entries (the default)
     await Promise.all([
-        page.getByRole('button', { name: 'Yes, update existing time' }).click(),
+        page.getByRole('button', { name: 'Update Member' }).click(),
         page.waitForRequest(
             (request) =>
                 request.url().includes('/members/') &&
                 request.method() === 'PUT' &&
-                request.postDataJSON().billable_rate === null
+                request.postDataJSON().billable_rate === null &&
+                request.postDataJSON().update_existing_time_entries === false
         ),
     ]);
 
-    // Verify both dialogs are closed
+    // Verify the dialog is closed
     await expect(page.getByRole('dialog')).not.toBeVisible();
 });
 
@@ -194,7 +203,7 @@ test('test that default rate shows disabled input with organization billable rat
     await expect(page.getByRole('heading', { name: 'Update Member' })).toBeVisible();
 
     // Verify it's on Default Rate
-    const billableCombobox = page.getByRole('dialog').getByRole('combobox').last();
+    const billableCombobox = billableRateCombobox(page);
     await expect(billableCombobox).toContainText('Default Rate');
 
     // Verify the input is disabled and shows the org rate (formatted with currency)
@@ -207,7 +216,7 @@ test('test that default rate shows disabled input with organization billable rat
     await expect(page.getByRole('dialog')).not.toBeVisible();
 });
 
-test('test that cancelling the billable rate confirmation dialog does not update the member', async ({
+test('test that cancelling the edit modal after a billable rate change does not update the member', async ({
     page,
     ctx,
 }) => {
@@ -230,9 +239,8 @@ test('test that cancelling the billable rate confirmation dialog does not update
     // Change the billable rate
     await fillBillableRate(page, 200);
 
-    // Click Update Member — confirmation dialog should appear
-    await page.getByRole('button', { name: 'Update Member' }).click();
-    await expect(page.getByRole('heading', { name: 'Update Member Billable Rate' })).toBeVisible();
+    // The rate change is explained inline, without a second dialog
+    await expect(page.getByTestId('member_rate_change_notice')).toBeVisible();
 
     // Set up listener to verify no PUT request is sent after cancel
     let putRequestSent = false;
@@ -242,13 +250,11 @@ test('test that cancelling the billable rate confirmation dialog does not update
         }
     });
 
-    // Click Cancel on the confirmation dialog
+    // Click Cancel in the edit modal
     await page.getByRole('button', { name: 'Cancel' }).click();
 
-    // Verify confirmation dialog is closed
-    await expect(
-        page.getByRole('heading', { name: 'Update Member Billable Rate' })
-    ).not.toBeVisible();
+    // Verify the edit modal is closed
+    await expect(page.getByRole('dialog')).not.toBeVisible();
 
     // Verify no API call was made
     expect(putRequestSent).toBe(false);
@@ -533,20 +539,17 @@ test('test that member context menu edit updates the member billable rate', asyn
     await expect(page.getByRole('heading', { name: 'Update Member' })).toBeVisible();
 
     // Change billable rate from default to custom
-    const billableRateSelect = page.getByRole('dialog').getByRole('combobox').last();
+    const billableRateSelect = billableRateCombobox(page);
     await billableRateSelect.click();
     await page.getByRole('option', { name: 'Custom Rate' }).click();
 
     // Set a custom billable rate
     await fillBillableRate(page, 150);
 
-    // Click Update Member — confirmation dialog should appear
-    await page.getByRole('button', { name: 'Update Member' }).click();
-    await expect(page.getByRole('heading', { name: 'Update Member Billable Rate' })).toBeVisible();
-
-    // Confirm the billable rate change
+    // The rate change is explained inline; save it for new time only
+    await expect(page.getByTestId('member_rate_change_notice')).toBeVisible();
     await Promise.all([
-        page.getByRole('button', { name: 'Yes, update existing time entries' }).click(),
+        page.getByRole('button', { name: 'Update Member' }).click(),
         page.waitForResponse(
             (response) =>
                 response.url().includes('/members/') &&
@@ -614,7 +617,7 @@ test('test that member context menu deactivate deactivates the member', async ({
     await expect(page.getByRole('menu')).toBeVisible();
     await page.getByRole('menuitem', { name: 'Deactivate' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Deactivate User' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Deactivate member' })).toBeVisible();
 
     // Confirm deactivation
     await Promise.all([

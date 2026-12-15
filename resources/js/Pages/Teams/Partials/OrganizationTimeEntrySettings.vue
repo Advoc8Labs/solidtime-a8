@@ -2,7 +2,7 @@
 import FormSection from '@/Components/FormSection.vue';
 import PrimaryButton from '@/packages/ui/src/Buttons/PrimaryButton.vue';
 import { onMounted, ref } from 'vue';
-import { Field, FieldLabel } from '@/packages/ui/src/field';
+import { Field, FieldContent, FieldDescription, FieldLabel } from '@/packages/ui/src/field';
 import { Checkbox } from '@/packages/ui/src';
 import type { UpdateOrganizationBody } from '@/packages/api/src';
 import { useOrganizationStore } from '@/utils/useOrganization';
@@ -49,10 +49,10 @@ async function submit() {
 
 <template>
     <FormSection>
-        <template #title>Organization Settings</template>
+        <!-- A8: plain section name and one helper line per toggle. -->
+        <template #title>Time tracking</template>
         <template #description>
-            Configure various settings for your organization, including time entry and task
-            management permissions.
+            Rules for how members track time and manage tasks in this organization.
         </template>
 
         <template #form>
@@ -61,21 +61,38 @@ async function submit() {
                     <Checkbox
                         id="preventOverlappingTimeEntries"
                         v-model:checked="form.prevent_overlapping_time_entries" />
-                    <FieldLabel for="preventOverlappingTimeEntries"
-                        >Prevent overlapping time entries (new entries only)</FieldLabel
-                    >
+                    <FieldContent>
+                        <FieldLabel for="preventOverlappingTimeEntries"
+                            >Prevent overlapping time entries</FieldLabel
+                        >
+                        <FieldDescription>
+                            Blocks saving an entry that overlaps another of the same person's
+                            entries. Overlaps that already exist are left as they are.
+                        </FieldDescription>
+                    </FieldContent>
                 </Field>
                 <Field orientation="horizontal">
                     <Checkbox
                         id="employeesCanManageTasks"
                         v-model:checked="form.employees_can_manage_tasks" />
-                    <FieldLabel for="employeesCanManageTasks"
-                        >Allow Employees to manage tasks</FieldLabel
-                    >
+                    <FieldContent>
+                        <FieldLabel for="employeesCanManageTasks"
+                            >Allow Employees to manage tasks</FieldLabel
+                        >
+                        <FieldDescription>
+                            Employees can create, edit and delete tasks on the projects they can
+                            see. Managers and admins always can.
+                        </FieldDescription>
+                    </FieldContent>
                 </Field>
                 <Field orientation="horizontal">
                     <Checkbox id="breaksEnabled" v-model:checked="form.breaks_enabled" />
-                    <FieldLabel for="breaksEnabled">Allow tracking breaks</FieldLabel>
+                    <FieldContent>
+                        <FieldLabel for="breaksEnabled">Allow tracking breaks</FieldLabel>
+                        <FieldDescription>
+                            Members can log breaks as their own entries, separate from work time.
+                        </FieldDescription>
+                    </FieldContent>
                 </Field>
             </div>
         </template>

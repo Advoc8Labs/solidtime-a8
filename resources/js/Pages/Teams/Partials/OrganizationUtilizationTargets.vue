@@ -196,6 +196,12 @@ async function removeDefault(targetDefault: UtilizationTargetDefault) {
                             }}) to owners and admins: last week's utilization against target, people
                             under target, the bench and contract caps.
                         </FieldDescription>
+                        <!-- A8: the server's scheduler flag can turn the digest off for everyone. -->
+                        <FieldDescription
+                            v-if="organization?.utilization_digest_scheduled === false"
+                            data-testid="utilization_digest_paused">
+                            The weekly digest email is paused.
+                        </FieldDescription>
                     </FieldContent>
                 </Field>
 

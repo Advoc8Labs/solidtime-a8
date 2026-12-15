@@ -19,6 +19,8 @@ import {
     XMarkIcon,
     DocumentTextIcon,
     TableCellsIcon,
+    UserIcon,
+    QuestionMarkCircleIcon,
 } from '@heroicons/vue/20/solid';
 import { CalendarRange, PanelLeft } from '@lucide/vue';
 import NavigationSidebarItem from '@/Components/NavigationSidebarItem.vue';
@@ -58,7 +60,8 @@ import { useOrganizationQuery } from '@/utils/useOrganizationQuery';
 import { getCurrentOrganizationId } from '@/utils/useUser';
 import LoadingSpinner from '@/packages/ui/src/LoadingSpinner.vue';
 import { twMerge } from 'tailwind-merge';
-import { Button } from '@/packages/ui/src/Buttons';
+import IconButton from '@/packages/ui/src/Buttons/IconButton.vue';
+import { commandPaletteShortcutLabel } from '@/utils/platformShortcut';
 import { openFeedback } from '@/utils/feedback';
 import { CommandPaletteProvider } from '@/Components/CommandPalette';
 import { useCommandPalette } from '@/utils/useCommandPalette';
@@ -76,22 +79,40 @@ defineProps({
 
 const showSidebarMenu = ref(false);
 const sidebarVisible = ref(false);
+// A8: the mobile drawer behaves like a dialog: focus moves into it, Escape closes it, focus goes back
+const sidebarElement = ref<HTMLElement | null>(null);
 
 function openSidebar() {
     showSidebarMenu.value = true;
     nextTick(() => {
         requestAnimationFrame(() => {
             sidebarVisible.value = true;
+            sidebarElement.value
+                ?.querySelector<HTMLElement>('[data-sidebar-close]')
+                ?.focus({ preventScroll: true });
         });
     });
 }
 
 function closeSidebar() {
+    if (!showSidebarMenu.value) {
+        return;
+    }
     sidebarVisible.value = false;
     setTimeout(() => {
         showSidebarMenu.value = false;
+        document.querySelector<HTMLElement>('[data-sidebar-open]')?.focus({ preventScroll: true });
     }, 200);
 }
+
+function onSidebarKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape' && showSidebarMenu.value) {
+        event.stopPropagation();
+        closeSidebar();
+    }
+}
+
+const commandPaletteShortcut = commandPaletteShortcutLabel();
 
 const isUnloading = ref(false);
 
@@ -174,6 +195,11 @@ onUnmounted(() => {
         timerSyncInterval = null;
     }
 });
+// A8: sidebar links without a named route (Billing) are current by path
+function isCurrentPath(path: string) {
+    return typeof window !== 'undefined' && window.location.pathname.startsWith(path);
+}
+
 const page = usePage<{
     has_services_extension?: boolean;
     auth: {
@@ -194,13 +220,18 @@ const page = usePage<{
         </Teleport>
 
         <div
+            ref="sidebarElement"
             :class="[
                 sidebarVisible
                     ? 'max-lg:translate-x-0 max-lg:shadow-xl'
                     : 'max-lg:-translate-x-full',
             ]"
             class="flex-shrink-0 h-screen fixed w-[280px] px-2.5 py-4 hidden lg:flex flex-col justify-between bg-background border-r border-default-background-separator max-lg:z-50 max-lg:transition-transform max-lg:duration-200 max-lg:ease-in-out lg:w-[230px] lg:border-r-0"
-            :style="showSidebarMenu ? { display: 'flex' } : undefined">
+            :style="showSidebarMenu ? { display: 'flex' } : undefined"
+            :role="showSidebarMenu ? 'dialog' : undefined"
+            :aria-modal="showSidebarMenu ? 'true' : undefined"
+            :aria-label="showSidebarMenu ? 'Menu' : undefined"
+            @keydown="onSidebarKeydown">
             <div class="flex flex-col h-full">
                 <a
                     href="/time"
@@ -218,22 +249,29 @@ const page = usePage<{
                         <OrganizationSwitcher></OrganizationSwitcher>
                     </div>
                     <NotificationBell />
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        class="h-7 w-7 flex-shrink-0"
-                        data-testid="command_palette_button"
-                        @click="openPalette">
-                        <MagnifyingGlassIcon class="h-4 w-4 text-icon-default" />
-                    </Button>
-                    <Button
-                        variant="ghost"
-                        size="icon"
+                    <IconButton
+                        label="Close menu"
                         class="h-7 w-7 flex-shrink-0 lg:hidden"
+                        data-sidebar-close
                         @click="closeSidebar">
                         <XMarkIcon class="h-4 w-4 text-icon-default" />
-                    </Button>
+                    </IconButton>
                 </div>
+                <!-- A8: a visible search field instead of an unlabeled magnifier -->
+                <button
+                    type="button"
+                    class="mt-2 mb-2 flex w-full items-center gap-2 rounded-md border border-border-secondary bg-card-background/50 px-2 py-1.5 text-sm text-text-tertiary transition hover:text-text-secondary hover:border-border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    data-testid="command_palette_button"
+                    aria-label="Search and commands"
+                    aria-keyshortcuts="Control+K Meta+K"
+                    @click="openPalette">
+                    <MagnifyingGlassIcon class="h-4 w-4 shrink-0 text-icon-default" />
+                    <span class="flex-1 text-left">Search…</span>
+                    <kbd
+                        class="rounded border border-border-secondary px-1 font-sans text-[11px] leading-4 text-text-tertiary"
+                        >{{ commandPaletteShortcut }}</kbd
+                    >
+                </button>
                 <div class="border-b border-default-background-separator">
                     <CurrentSidebarTimer></CurrentSidebarTimer>
                 </div>
@@ -376,6 +414,7 @@ const page = usePage<{
                                 v-if="canManageBilling() && isBillingActivated()"
                                 title="Billing"
                                 :icon="CreditCardIcon"
+                                :current="isCurrentPath('/billing')"
                                 href="/billing"></NavigationSidebarItem>
                             <NavigationSidebarItem
                                 v-if="canUpdateOrganization()"
@@ -385,7 +424,7 @@ const page = usePage<{
                                 :href="route('import')"></NavigationSidebarItem>
                             <NavigationSidebarItem
                                 v-if="canUpdateOrganization()"
-                                title="Settings"
+                                title="Organization settings"
                                 :icon="Cog6ToothIcon"
                                 :href="
                                     route(
@@ -403,26 +442,28 @@ const page = usePage<{
                     </nav>
                 </div>
                 <div class="justify-self-end">
-                    <UpdateSidebarNotification></UpdateSidebarNotification>
+                    <UpdateSidebarNotification
+                        :breaks-enabled="organization?.breaks_enabled"></UpdateSidebarNotification>
                     <SidebarPlanStatus v-if="isBillingActivated() && canManageBilling()" />
                     <ul
                         class="border-t border-default-background-separator pt-3 gap-1 flex justify-between items-center">
                         <UserSettingsIcon></UserSettingsIcon>
 
+                        <!-- A8: a person icon, so it isn't mistaken for the organization settings cog -->
                         <NavigationSidebarItem
                             class="flex-1"
-                            title="Profile Settings"
-                            :icon="Cog6ToothIcon"
+                            title="Profile settings"
+                            :icon="UserIcon"
+                            :current="route().current('profile.show')"
                             :href="route('profile.show')"></NavigationSidebarItem>
 
-                        <Button
+                        <IconButton
                             v-if="page.props.has_services_extension"
-                            variant="outline"
-                            size="xs"
-                            class="rounded-full ml-2 flex h-6 w-6 items-center text-xs text-icon-default justify-center"
+                            label="Send feedback"
+                            class="ml-2 h-6 w-6 rounded-full"
                             @click="openFeedback">
-                            ?
-                        </Button>
+                            <QuestionMarkCircleIcon class="h-4 w-4 text-icon-default" />
+                        </IconButton>
                     </ul>
                 </div>
             </div>
@@ -432,24 +473,25 @@ const page = usePage<{
                 class="h-screen overflow-y-auto flex flex-col bg-default-background border-l border-default-background-separator">
                 <div
                     class="lg:hidden w-full px-3 py-1 border-b border-b-default-background-separator text-text-secondary flex justify-between items-center">
-                    <Button
-                        variant="ghost"
-                        size="icon"
+                    <IconButton
+                        data-sidebar-open
+                        label="Open menu"
                         class="h-7 w-7 shrink-0"
+                        :aria-expanded="showSidebarMenu"
                         @click="openSidebar">
                         <PanelLeft class="h-4 w-4 text-icon-default" />
-                    </Button>
+                    </IconButton>
                     <div class="flex items-center gap-1">
                         <OrganizationSwitcher></OrganizationSwitcher>
                         <NotificationBell />
-                        <Button
-                            variant="ghost"
-                            size="icon"
+                        <IconButton
+                            label="Search and commands"
+                            :shortcut="commandPaletteShortcut"
                             class="h-7 w-7 shrink-0"
                             data-testid="command_palette_button_mobile"
                             @click="openPalette">
                             <MagnifyingGlassIcon class="h-4 w-4 text-icon-default" />
-                        </Button>
+                        </IconButton>
                     </div>
                 </div>
 

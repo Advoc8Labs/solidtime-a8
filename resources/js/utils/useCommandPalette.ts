@@ -26,6 +26,7 @@ import { useClientsQuery } from '@/utils/useClientsQuery';
 import { useTasksQuery } from '@/utils/useTasksQuery';
 import { useTagsQuery } from '@/utils/useTagsQuery';
 import { useMembersQuery } from '@/utils/useMembersQuery';
+import { useTimesheetSummaryQuery } from '@/utils/timesheet/useTimesheetApproval';
 import {
     createNavigationCommands,
     createTimerCommands,
@@ -112,6 +113,10 @@ export function useCommandPalette() {
     const { tags } = useTagsQuery();
     // A8: only fetch members for roles that can see them (Employees got a 403 on every page)
     const { members } = useMembersQuery({ enabled: () => canViewMembers() });
+    // A8: same rule as the sidebar's Approvals link (AppLayout)
+    const { data: timesheetSummary } = useTimesheetSummaryQuery();
+    const canViewApprovals = () =>
+        !!timesheetSummary.value?.is_approver || !!timesheetSummary.value?.can_approve_all;
 
     const page = usePage<{
         auth: {
@@ -262,6 +267,7 @@ export function useCommandPalette() {
                 canViewInvoices,
                 canManageBilling,
                 canUpdateOrganization,
+                canViewApprovals,
             },
             {
                 isInvoicingActivated,

@@ -13,6 +13,8 @@ import { useProjectsQuery } from '@/utils/useProjectsQuery';
 import TableRow from '@/Components/TableRow.vue';
 import ClientEditModal from '@/Components/Common/Client/ClientEditModal.vue';
 import { canUpdateClients, canDeleteClients } from '@/utils/permissions';
+import DeleteConfirmModal from '@/Components/Common/DeleteConfirmModal.vue';
+import { Link } from '@inertiajs/vue3';
 import {
     ContextMenu,
     ContextMenuContent,
@@ -31,6 +33,14 @@ function deleteClient() {
     useClientsStore().deleteClient(props.client.id);
 }
 
+// A8: ask first, and don't offer a delete the server refuses
+const showDeleteConfirm = ref(false);
+function requestDelete() {
+    if (deleteBlockedReason.value === null) {
+        showDeleteConfirm.value = true;
+    }
+}
+
 const projectCount = computed(() => {
     return projects.value.filter((projects) => projects.client_id === props.client.id).length;
 });
@@ -43,11 +53,20 @@ function archiveClient() {
 }
 
 const showEditModal = ref(false);
+
+const deleteBlockedReason = computed(() =>
+    projectCount.value > 0 ? 'Has projects. Archive it instead.' : null
+);
 </script>
 
 <template>
+    <DeleteConfirmModal
+        v-model:show="showDeleteConfirm"
+        :title="`Delete ${client.name}?`"
+        message="The client is deleted for everyone. This can't be undone."
+        @confirm="deleteClient" />
     <ContextMenu>
-        <ContextMenuTrigger as-child>
+        <ContextMenuTrigger as-child :disabled="!canUpdateClients() && !canDeleteClients()">
             <TableRow>
                 <ClientEditModal v-model:show="showEditModal" :client="client"></ClientEditModal>
                 <div
@@ -58,7 +77,15 @@ const showEditModal = ref(false);
                 </div>
                 <div
                     class="whitespace-nowrap flex items-center px-3 py-4 text-sm text-text-primary">
-                    <span> {{ projectCount }} Projects </span>
+                    <!-- A8: opens the projects page filtered to this client -->
+                    <Link
+                        v-if="projectCount > 0"
+                        :href="route('projects') + '?client=' + client.id"
+                        class="hover:underline focus-visible:underline focus-visible:outline-none"
+                        @click.stop>
+                        {{ projectCount }} Projects
+                    </Link>
+                    <span v-else class="text-text-tertiary"> 0 Projects </span>
                 </div>
                 <div
                     class="whitespace-nowrap px-3 py-4 text-sm text-text-primary flex space-x-1.5 items-center">
@@ -75,9 +102,10 @@ const showEditModal = ref(false);
                     class="relative whitespace-nowrap flex items-center pl-3 text-right text-sm font-medium sm:pr-0 pr-4 sm:pr-6 lg:pr-8 3xl:pr-12">
                     <ClientMoreOptionsDropdown
                         :client="client"
+                        :delete-blocked-reason="deleteBlockedReason"
                         @edit="showEditModal = true"
                         @archive="archiveClient"
-                        @delete="deleteClient"></ClientMoreOptionsDropdown>
+                        @delete="requestDelete"></ClientMoreOptionsDropdown>
                 </div>
             </TableRow>
         </ContextMenuTrigger>
@@ -97,7 +125,8 @@ const showEditModal = ref(false);
             <ContextMenuItem
                 v-if="canDeleteClients()"
                 class="space-x-3 text-destructive"
-                @select="deleteClient()">
+                :disabled="deleteBlockedReason !== null"
+                @select="requestDelete()">
                 <TrashIcon class="w-4 h-4 text-icon-default" />
                 <span>Delete</span>
             </ContextMenuItem>

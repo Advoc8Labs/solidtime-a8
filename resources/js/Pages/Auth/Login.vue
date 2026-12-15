@@ -11,10 +11,13 @@ withDefaults(
     defineProps<{
         canResetPassword?: boolean;
         status?: string;
+        /** A8: false when registration is off or invite-only */
+        canRegister?: boolean;
     }>(),
     {
         canResetPassword: false,
         status: '',
+        canRegister: false,
     }
 );
 
@@ -50,10 +53,17 @@ const page = usePage<{
 
         <template #actions>
             <Link
+                v-if="canRegister"
                 class="py-8 text-text-secondary text-sm font-medium opacity-90 hover:opacity-100 transition"
                 :href="route('register')">
                 No account yet? <span class="text-text-primary">Register here!</span>
             </Link>
+            <p
+                v-else
+                class="py-8 text-text-secondary text-sm font-medium"
+                data-testid="login_invite_hint">
+                Joining A8? Use the invite link in your email.
+            </p>
         </template>
 
         <Banner card />

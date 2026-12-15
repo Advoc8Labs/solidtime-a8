@@ -5,6 +5,7 @@ import TagMoreOptionsDropdown from '@/Components/Common/Tag/TagMoreOptionsDropdo
 import TagEditModal from '@/Components/Common/Tag/TagEditModal.vue';
 import TableRow from '@/Components/TableRow.vue';
 import { canDeleteTags, canUpdateTags } from '@/utils/permissions';
+import DeleteConfirmModal from '@/Components/Common/DeleteConfirmModal.vue';
 import { ref } from 'vue';
 import { PencilSquareIcon, TrashIcon } from '@heroicons/vue/20/solid';
 import {
@@ -24,11 +25,19 @@ const showTagEditModal = ref(false);
 function deleteTag() {
     useTagsStore().deleteTag(props.tag.id);
 }
+
+// A8: ask first (a tag in use is refused by the server with a message that says what to do)
+const showDeleteConfirm = ref(false);
 </script>
 
 <template>
+    <DeleteConfirmModal
+        v-model:show="showDeleteConfirm"
+        :title="`Delete tag ${tag.name}?`"
+        message="The tag is deleted for everyone. Tags used on time entries can't be deleted."
+        @confirm="deleteTag" />
     <ContextMenu>
-        <ContextMenuTrigger as-child>
+        <ContextMenuTrigger as-child :disabled="!canUpdateTags() && !canDeleteTags()">
             <TableRow>
                 <div
                     class="whitespace-nowrap flex items-center space-x-5 3xl:pl-12 py-4 pr-3 text-sm font-medium text-text-primary pl-4 sm:pl-6 lg:pl-8 3xl:pl-12">
@@ -42,7 +51,7 @@ function deleteTag() {
                         v-if="canDeleteTags() || canUpdateTags()"
                         :tag="tag"
                         @edit="showTagEditModal = true"
-                        @delete="deleteTag"></TagMoreOptionsDropdown>
+                        @delete="showDeleteConfirm = true"></TagMoreOptionsDropdown>
                 </div>
                 <TagEditModal v-model:show="showTagEditModal" :tag="tag"></TagEditModal>
             </TableRow>
@@ -59,7 +68,7 @@ function deleteTag() {
             <ContextMenuItem
                 v-if="canDeleteTags()"
                 class="space-x-3 text-destructive"
-                @select="deleteTag()">
+                @select="showDeleteConfirm = true">
                 <TrashIcon class="w-4 h-4 text-icon-default" />
                 <span>Delete</span>
             </ContextMenuItem>

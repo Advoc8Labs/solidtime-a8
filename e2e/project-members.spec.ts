@@ -30,16 +30,19 @@ test('test that updating project member billable rate works for existing time en
         .getByRole('button')
         .click();
     await page.getByRole('menuitem', { name: 'Edit Project Member' }).click();
-    await page.getByLabel('Billable Rate').fill(newBillableRate.toString());
+    await page.getByLabel('Project rate').fill(newBillableRate.toString());
     await page.getByRole('button', { name: 'Update Project Member' }).click();
 
+    // Re-pricing the existing time entries is opt-in
+    await page.getByLabel('Also re-price existing billable time entries').check();
     await Promise.all([
-        page.getByRole('button', { name: 'Yes, update existing time' }).click(),
+        page.getByRole('button', { name: 'Save and re-price entries' }).click(),
         page.waitForRequest(
             async (request) =>
                 request.url().includes('/project-members/') &&
                 request.method() === 'PUT' &&
-                request.postDataJSON().billable_rate === newBillableRate * 100
+                request.postDataJSON().billable_rate === newBillableRate * 100 &&
+                request.postDataJSON().update_existing_time_entries === true
         ),
         page.waitForResponse(
             async (response) =>
@@ -79,7 +82,7 @@ test('test that project member edit modal can be cancelled without sending API r
     await expect(page.getByRole('dialog').getByText('John Doe')).toBeVisible();
 
     // Enter a new billable rate
-    await page.getByLabel('Billable Rate').fill('999');
+    await page.getByLabel('Project rate').fill('999');
 
     // Set up listener to verify no PUT request is sent
     let putRequestSent = false;
@@ -150,7 +153,7 @@ test('test that billable rate confirmation modal can be cancelled without sendin
     await page.getByRole('menuitem', { name: 'Edit Project Member' }).click();
 
     // Change the billable rate
-    await page.getByLabel('Billable Rate').fill(newBillableRate.toString());
+    await page.getByLabel('Project rate').fill(newBillableRate.toString());
 
     // Set up listener to verify no PUT request is sent
     let putRequestSent = false;
@@ -164,13 +167,13 @@ test('test that billable rate confirmation modal can be cancelled without sendin
     await page.getByRole('button', { name: 'Update Project Member' }).click();
 
     // Verify the confirmation modal is shown
-    await expect(page.getByText('update all existing time entries')).toBeVisible();
+    await expect(page.getByText('Existing time entries keep the rate')).toBeVisible();
 
     // Click Cancel to close the confirmation modal without updating
     await page.getByRole('button', { name: 'Cancel' }).click();
 
     // Verify the confirmation modal is closed but edit modal is still open
-    await expect(page.getByText('update all existing time entries')).not.toBeVisible();
+    await expect(page.getByText('Existing time entries keep the rate')).not.toBeVisible();
     await expect(page.getByRole('heading', { name: 'Edit Project Member' })).toBeVisible();
 
     // Close the edit modal
@@ -202,12 +205,12 @@ test('test that clearing billable rate reverts to project default', async ({ pag
         .getByRole('button')
         .click();
     await page.getByRole('menuitem', { name: 'Edit Project Member' }).click();
-    await page.getByLabel('Billable Rate').fill(customRate.toString());
+    await page.getByLabel('Project rate').fill(customRate.toString());
     await page.getByRole('button', { name: 'Update Project Member' }).click();
 
     // Confirm the billable rate update
     await Promise.all([
-        page.getByRole('button', { name: 'Yes, update existing time' }).click(),
+        page.getByRole('button', { name: 'Save rate' }).click(),
         page.waitForResponse(
             (response) =>
                 response.url().includes('/project-members/') &&
@@ -231,12 +234,12 @@ test('test that clearing billable rate reverts to project default', async ({ pag
     await page.getByRole('menuitem', { name: 'Edit Project Member' }).click();
 
     // Set billable rate to 0 to revert to project default
-    await page.getByLabel('Billable Rate').fill('0');
+    await page.getByLabel('Project rate').fill('0');
     await page.getByRole('button', { name: 'Update Project Member' }).click();
 
     // Confirm the billable rate update
     await Promise.all([
-        page.getByRole('button', { name: 'Yes, update existing time' }).click(),
+        page.getByRole('button', { name: 'Save rate' }).click(),
         page.waitForResponse(
             (response) =>
                 response.url().includes('/project-members/') &&

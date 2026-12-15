@@ -32,7 +32,8 @@ test('test that creating and deleting a new tag via the modal works', async ({ p
     const deleteButton = page.locator("[aria-label='Delete Tag " + newTagName + "']");
 
     await Promise.all([
-        deleteButton.click(),
+        // Deleting asks for confirmation first
+        deleteButton.click().then(() => page.getByTestId('confirm_delete').click()),
         page.waitForResponse(
             async (response) =>
                 response.url().includes('/tags') &&
@@ -138,7 +139,10 @@ test('test that tag context menu delete deletes the tag', async ({ page, ctx }) 
                 response.request().method() === 'DELETE' &&
                 response.status() === 204
         ),
-        page.getByRole('menuitem', { name: 'Delete' }).click(),
+        page
+            .getByRole('menuitem', { name: 'Delete' })
+            .click()
+            .then(() => page.getByTestId('confirm_delete').click()),
     ]);
     await expect(page.getByTestId('tag_table')).not.toContainText(tagName);
 });

@@ -171,7 +171,12 @@ async function submit() {
             <Field v-if="form.timezone !== undefined" class="col-span-6 sm:col-span-4">
                 <FieldLabel for="organizationTimezone">Organization Timezone</FieldLabel>
                 <TimezoneCombobox id="organizationTimezone" v-model="form.timezone" />
-                <FieldDescription>
+                <!-- A8: say when the scheduled emails are paused on this server. -->
+                <FieldDescription v-if="organization?.utilization_digest_scheduled === false">
+                    Used for organization-wide schedules. The weekly digest email is paused. Members
+                    still see their own times in their own timezone.
+                </FieldDescription>
+                <FieldDescription v-else>
                     Used for organization-wide schedules, like the weekly utilization email on
                     Mondays at 08:00. Members still see their own times in their own timezone.
                 </FieldDescription>
