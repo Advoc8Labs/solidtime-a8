@@ -327,13 +327,12 @@ test.describe('Employee Clients Restrictions', () => {
         await employee.page.goto(PLAYWRIGHT_BASE_URL + '/clients');
         await expect(employee.page.getByText(clientName)).toBeVisible({ timeout: 10000 });
 
-        // Click the actions dropdown trigger to open the menu
-        const actionsButton = employee.page.locator(
-            `[aria-label='Actions for Client ${clientName}']`
-        );
-        await actionsButton.click();
+        // A8: with none of its items allowed, the actions menu is not offered at all
+        await expect(
+            employee.page.locator(`[aria-label='Actions for Client ${clientName}']`)
+        ).toHaveCount(0);
 
-        // The dropdown menu items (Edit, Archive, Delete) should NOT be visible
+        // And none of its items (Edit, Archive, Delete) are reachable
         await expect(
             employee.page.locator(`[aria-label='Edit Client ${clientName}']`)
         ).not.toBeVisible();

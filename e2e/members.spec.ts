@@ -278,26 +278,11 @@ test('test that changing role of placeholder member is rejected', async ({ page,
     await expect(page.getByRole('dialog')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Update Member' })).toBeVisible();
 
-    // Change role to Employee
-    const roleSelect = page.getByRole('dialog').getByRole('combobox').first();
-    await roleSelect.click();
-    await expect(page.getByRole('option', { name: 'Employee' })).toBeVisible();
-    await page.getByRole('option', { name: 'Employee' }).click();
-    await expect(roleSelect).toContainText('Employee');
-
-    // Submit the change - the API should reject it with 400
-    await Promise.all([
-        page.getByRole('button', { name: 'Update Member' }).click(),
-        page.waitForResponse(
-            (response) =>
-                response.url().includes('/members/') &&
-                response.request().method() === 'PUT' &&
-                response.status() === 400
-        ),
-    ]);
-
-    // Verify error notification is shown
-    await expect(page.getByText('Failed to update member')).toBeVisible();
+    // A8: the API rejects a role change for a placeholder, so the role select is locked
+    // (the rejection itself is covered by the PHPUnit member endpoint tests)
+    const roleSelect = page.getByRole('dialog').getByTestId('member_role_select');
+    await expect(roleSelect).toBeDisabled();
+    await expect(roleSelect).toContainText('Placeholder');
 });
 
 test('test that changing member role updates the role in the member table', async ({
