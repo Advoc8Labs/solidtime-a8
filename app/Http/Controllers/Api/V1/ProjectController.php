@@ -117,6 +117,9 @@ class ProjectController extends Controller
     /**
      * Update project
      *
+     * A8: a changed billable rate applies to new time entries. Existing billable time entries that use the rate keep their
+     * billable rate unless update_existing_time_entries is true.
+     *
      * @throws AuthorizationException
      *
      * @operationId updateProject
@@ -154,7 +157,8 @@ class ProjectController extends Controller
         }
         $project->save();
 
-        if ($oldBillableRate !== $project->billable_rate) {
+        // A8: a changed rate applies to new time entries; existing ones are re-priced only on request
+        if ($oldBillableRate !== $project->billable_rate && $request->getUpdateExistingTimeEntries()) {
             $billableRateService->updateTimeEntriesBillableRateForProject($project);
         }
         if ($clientIdChanged) {

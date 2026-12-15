@@ -10,8 +10,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * A8: sets the resourcing and utilization settings of members, one or many at once (the bulk-edit table and the bulk
- * REST endpoint). Changing a billable rate also updates the billable rate of the member's time entries, like the
- * member update endpoint does.
+ * REST endpoint). A changed billable rate applies to new time entries; with $updateExistingTimeEntries it also updates
+ * the billable rate of the member's existing time entries (the REST endpoints default to false, the admin panel keeps
+ * re-pricing).
  *
  * Changes are keyed by field: employment_type, department, weekly_capacity (seconds), utilization_target (percent),
  * billable_rate (cents), cost_rate (cents), timesheet_approver_member_id. A missing key leaves the field as it is.
@@ -48,9 +49,10 @@ class MemberSettingsService
      * Applies the changes to one member and saves it.
      *
      * @param  MemberSettings  $changes
+     * @param  bool  $updateExistingTimeEntries  Whether a changed billable rate also re-prices existing time entries
      * @return bool Whether something changed
      */
-    public function apply(Member $member, array $changes): bool
+    public function apply(Member $member, array $changes, bool $updateExistingTimeEntries = true): bool
     {
         $oldBillableRate = $member->billable_rate;
 
@@ -84,7 +86,7 @@ class MemberSettingsService
         }
         $member->save();
 
-        if ($oldBillableRate !== $member->billable_rate) {
+        if ($oldBillableRate !== $member->billable_rate && $updateExistingTimeEntries) {
             $this->billableRateService->updateTimeEntriesBillableRateForMember($member);
         }
 
@@ -96,15 +98,16 @@ class MemberSettingsService
      *
      * @param  array<string, MemberSettings>  $changesByMemberId
      * @param  iterable<Member>  $members  The members of the keys
+     * @param  bool  $updateExistingTimeEntries  Whether a changed billable rate also re-prices existing time entries
      * @return int Number of members that changed
      */
-    public function applyMany(iterable $members, array $changesByMemberId): int
+    public function applyMany(iterable $members, array $changesByMemberId, bool $updateExistingTimeEntries = true): int
     {
-        return DB::transaction(function () use ($members, $changesByMemberId): int {
+        return DB::transaction(function () use ($members, $changesByMemberId, $updateExistingTimeEntries): int {
             $changed = 0;
             foreach ($members as $member) {
                 $changes = $changesByMemberId[$member->getKey()] ?? null;
-                if ($changes !== null && $this->apply($member, $changes)) {
+                if ($changes !== null && $this->apply($member, $changes, $updateExistingTimeEntries)) {
                     $changed++;
                 }
             }

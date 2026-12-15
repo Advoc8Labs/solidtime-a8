@@ -557,6 +557,25 @@ class OrganizationEndpointTest extends ApiEndpointTestAbstract
         $response->assertJsonPath('data.utilization_digest_enabled', false);
     }
 
+    public function test_show_endpoint_returns_whether_the_server_sends_the_scheduled_emails(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Employee);
+        Passport::actingAs($data->user);
+        config([
+            'scheduling.tasks.timesheet_send_reminders' => false,
+            'scheduling.tasks.utilization_send_digest' => true,
+        ]);
+
+        // Act
+        $response = $this->getJson(route('api.v1.organizations.show', [$data->organization->getKey()]));
+
+        // Assert
+        $response->assertStatus(200);
+        $response->assertJsonPath('data.timesheet_reminders_scheduled', false);
+        $response->assertJsonPath('data.utilization_digest_scheduled', true);
+    }
+
     public function test_show_endpoint_returns_breaks_enabled_setting_for_members_with_role_employee(): void
     {
         // Arrange
@@ -592,6 +611,7 @@ class OrganizationEndpointTest extends ApiEndpointTestAbstract
         $response = $this->putJson(route('api.v1.organizations.update', [$data->organization->getKey()]), [
             'name' => $organizationFake->name,
             'billable_rate' => $organizationFake->billable_rate,
+            'update_existing_time_entries' => true,
         ]);
 
         // Assert

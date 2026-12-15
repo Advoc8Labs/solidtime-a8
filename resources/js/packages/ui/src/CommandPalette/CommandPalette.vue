@@ -26,10 +26,13 @@ const props = withDefaults(
         groups: CommandPaletteGroup[];
         entityResults?: EntitySearchResult[];
         placeholder?: string;
+        /** A8: the shortcut that opens the palette, shown in the footer ("⌘K" or "Ctrl+K") */
+        shortcutHint?: string | null;
     }>(),
     {
         entityResults: () => [],
         placeholder: 'Type a command or search...',
+        shortcutHint: null,
     }
 );
 
@@ -136,6 +139,19 @@ watch(open, (isOpen) => {
                                 </CommandGroup>
                             </template>
                         </CommandList>
+                        <div
+                            v-if="shortcutHint"
+                            class="flex items-center justify-between gap-3 border-t border-border-tertiary px-3 py-2 text-xs text-text-tertiary"
+                            data-testid="command_palette_footer">
+                            <span>Enter to select · Esc to close</span>
+                            <span>
+                                <kbd
+                                    class="rounded border border-border-tertiary px-1 py-0.5 font-sans"
+                                    >{{ shortcutHint }}</kbd
+                                >
+                                opens this anywhere
+                            </span>
+                        </div>
                     </CommandRoot>
                 </DialogContent>
             </div>

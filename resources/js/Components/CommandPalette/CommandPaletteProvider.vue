@@ -12,6 +12,7 @@ import { isAllowedToPerformPremiumAction } from '@/utils/billing';
 import { useOrganizationQuery } from '@/utils/useOrganizationQuery';
 import { getCurrentOrganizationId } from '@/utils/useUser';
 import { canCreateProjects } from '@/utils/permissions';
+import { commandPaletteShortcutLabel } from '@/utils/platformShortcut';
 import type {
     CreateClientBody,
     CreateProjectBody,
@@ -157,6 +158,9 @@ async function handleTagsSelect() {
 }
 
 const firstProjectId = computed(() => projects.value[0]?.id ?? '');
+
+// A8: the footer reminds of the shortcut, in the platform's notation
+const shortcutHint = commandPaletteShortcutLabel();
 </script>
 
 <template>
@@ -165,7 +169,8 @@ const firstProjectId = computed(() => projects.value[0]?.id ?? '');
         v-model:open="isOpen"
         v-model:search-term="searchTerm"
         :groups="groups"
-        :entity-results="entityResults" />
+        :entity-results="entityResults"
+        :shortcut-hint="shortcutHint" />
 
     <!-- Project Create Modal -->
     <ProjectCreateModal

@@ -38,7 +38,8 @@ test('test that creating and deleting a new client via the modal works', async (
     const deleteButton = page.locator("[aria-label='Delete Client " + newClientName + "']");
 
     await Promise.all([
-        deleteButton.click(),
+        // Deleting asks for confirmation first
+        deleteButton.click().then(() => page.getByTestId('confirm_delete').click()),
         page.waitForResponse(
             async (response) =>
                 response.url().includes('/clients') &&
@@ -120,7 +121,8 @@ test('test that deleting a client via actions menu works', async ({ page, ctx })
     const deleteButton = page.locator("[aria-label='Delete Client " + clientName + "']");
 
     await Promise.all([
-        deleteButton.click(),
+        // Deleting asks for confirmation first
+        deleteButton.click().then(() => page.getByTestId('confirm_delete').click()),
         page.waitForResponse(
             (response) =>
                 response.url().includes('/clients') &&
@@ -201,7 +203,10 @@ test('test that client context menu delete deletes the client', async ({ page, c
                 response.request().method() === 'DELETE' &&
                 response.status() === 204
         ),
-        page.getByRole('menuitem', { name: 'Delete' }).click(),
+        page
+            .getByRole('menuitem', { name: 'Delete' })
+            .click()
+            .then(() => page.getByTestId('confirm_delete').click()),
     ]);
     await expect(page.getByTestId('client_table')).not.toContainText(clientName);
 });

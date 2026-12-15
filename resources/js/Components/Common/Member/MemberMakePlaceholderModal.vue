@@ -7,6 +7,7 @@ import PrimaryButton from '@/packages/ui/src/Buttons/PrimaryButton.vue';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import { getCurrentOrganizationId } from '@/utils/useUser';
 import { useNotificationsStore } from '@/utils/notification';
+import { isBillingActivated } from '@/utils/billing';
 
 const { handleApiRequestNotifications } = useNotificationsStore();
 const queryClient = useQueryClient();
@@ -37,8 +38,8 @@ async function submit() {
     saving.value = true;
     await handleApiRequestNotifications(
         () => turnToPlaceholderMutation.mutateAsync(),
-        'Deactivating the member was successful!',
-        'There was an error deactivating the user.',
+        'Member deactivated.',
+        'Could not deactivate the member.',
         () => {
             show.value = false;
             queryClient.invalidateQueries({ queryKey: ['members'] });
@@ -51,16 +52,22 @@ async function submit() {
     <DialogModal closeable :show="show" @close="show = false">
         <template #title>
             <div class="flex space-x-2">
-                <span> Deactivate User </span>
+                <span>Deactivate member</span>
             </div>
         </template>
 
         <template #content>
-            <p>
-                Deactivating the user <strong>{{ member.name }} </strong> will remove the user's
-                access to the organization. You will not be billed for inactive users and all time
-                entries will be preserved.
-            </p>
+            <!-- A8: one wording for deactivation; billing is only mentioned where billing exists. -->
+            <div class="space-y-2">
+                <p>
+                    <strong>{{ member.name }}</strong> becomes inactive and can't sign in to this
+                    organization. Their time entries are kept and stay in reports.
+                    <template v-if="isBillingActivated()">
+                        Inactive members aren't billed.</template
+                    >
+                </p>
+                <p class="text-text-secondary">To restore access, use Invite on their row.</p>
+            </div>
         </template>
         <template #footer>
             <SecondaryButton @click="show = false"> Cancel</SecondaryButton>

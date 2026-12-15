@@ -37,6 +37,12 @@ class EntityStillInUseApiException extends ApiException
     #[Override]
     public function getTranslatedMessage(): string
     {
+        // A8: a specific message that says what to do instead, if there is one (e.g. "Archive it instead")
+        $specificKey = 'exceptions.api.'.$this->getKey().'_'.$this->modelToDelete.'_'.$this->modelInUse;
+        if (__($specificKey) !== $specificKey) {
+            return __($specificKey);
+        }
+
         return __('exceptions.api.'.$this->getKey(), [
             'modelToDelete' => __('validation.entities.'.$this->modelToDelete),
             'modelInUse' => __('validation.entities.'.$this->modelInUse),

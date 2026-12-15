@@ -6,12 +6,13 @@ import { Search } from '@lucide/vue';
 import SecondaryButton from '@/packages/ui/src/Buttons/SecondaryButton.vue';
 import ProjectTable from '@/Components/Common/Project/ProjectTable.vue';
 import TextInput from '@/packages/ui/src/Input/TextInput.vue';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useProjectsQuery } from '@/utils/useProjectsQuery';
 import { useProjectsStore } from '@/utils/useProjects';
 import ProjectCreateModal from '@/packages/ui/src/Project/ProjectCreateModal.vue';
 import PageTitle from '@/Components/Common/PageTitle.vue';
-import { canCreateProjects } from '@/utils/permissions';
+import { canCreateProjects, canDeleteProjects, canUpdateProjects } from '@/utils/permissions';
+import ViewOnlyNote from '@/Components/Common/ViewOnlyNote.vue';
 import { useClientsQuery } from '@/utils/useClientsQuery';
 import { useClientsStore } from '@/utils/useClients';
 import type { CreateClientBody, Client, CreateProjectBody, Project } from '@/packages/api/src';
@@ -51,7 +52,8 @@ const { tableState, handleSort } = useTableSortState<SortColumn, ProjectTableSta
         sortDirection: 'asc',
         filters: {
             clientIds: [],
-            status: 'all',
+            // A8: archived projects are hidden until asked for
+            status: 'active',
             visibility: 'all',
         },
     },
@@ -66,6 +68,19 @@ const { tableState, handleSort } = useTableSortState<SortColumn, ProjectTableSta
 
 // Not persisted, so a reload never starts silently filtered
 const search = ref('');
+
+// A8: /projects?client=<id> (the "N Projects" link on the clients page) shows that client's projects
+onMounted(() => {
+    const clientId = new URLSearchParams(window.location.search).get('client');
+    if (clientId) {
+        tableState.value.filters.clientIds = [clientId];
+        tableState.value.filters.status = 'all';
+    }
+});
+
+const isViewOnly = computed(
+    () => !canCreateProjects() && !canUpdateProjects() && !canDeleteProjects()
+);
 
 // Filter projects based on current filters
 const filteredProjects = computed(() => {
@@ -170,6 +185,9 @@ const showBillableRate = computed(() => {
                 :organization-billable-rate="organization?.billable_rate ?? null"
                 :clients="clients"
                 @submit="createProject"></ProjectCreateModal>
+        </MainContainer>
+        <MainContainer v-if="isViewOnly">
+            <ViewOnlyNote />
         </MainContainer>
         <MainContainer>
             <div class="flex items-center gap-2 py-1">

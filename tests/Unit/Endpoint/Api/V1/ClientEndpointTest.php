@@ -484,7 +484,7 @@ class ClientEndpointTest extends ApiEndpointTestAbstract
 
         // Assert
         $response->assertStatus(400);
-        $response->assertJsonPath('message', 'The client is still used by a project and can not be deleted.');
+        $response->assertJsonPath('message', "This client has projects, so it can't be deleted. Archive it instead.");
         $this->assertDatabaseHas(Client::class, [
             'id' => $client->getKey(),
         ]);

@@ -21,6 +21,8 @@ export type { SortDirection } from '@/utils/useSortableTable';
 
 const props = defineProps<{
     clients: Client[];
+    /** A8: the Archived tab, which gets its own empty state */
+    archived?: boolean;
     sortColumn: SortColumn;
     sortDirection: SortDirection;
 }>();
@@ -102,7 +104,13 @@ const paginatedClients = computed(() => {
                     :sort-direction="props.sortDirection"
                     :desc-first-columns="descFirstColumns"
                     @sort="handleSort"></ClientTableHeading>
-                <div v-if="sortedClients.length === 0" class="col-span-3 py-24 text-center">
+                <div
+                    v-if="sortedClients.length === 0 && archived"
+                    class="col-span-3 py-24 text-center">
+                    <UserCircleIcon class="w-8 text-icon-default inline pb-2"></UserCircleIcon>
+                    <h3 class="text-text-primary font-semibold">No archived clients</h3>
+                </div>
+                <div v-else-if="sortedClients.length === 0" class="col-span-3 py-24 text-center">
                     <UserCircleIcon class="w-8 text-icon-default inline pb-2"></UserCircleIcon>
                     <h3 class="text-text-primary font-semibold">No clients found</h3>
                     <p v-if="canCreateClients()" class="pb-5">Create your first client now!</p>

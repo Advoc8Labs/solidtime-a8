@@ -6,6 +6,14 @@ import { onMounted, ref } from 'vue';
 import { getUserTimezone } from './utils/settings';
 import { getDayJsInstance } from './utils/time';
 import { useSessionStorage } from '@vueuse/core';
+import Checkbox from './Input/Checkbox.vue';
+import { Field, FieldLabel } from './field';
+import {
+    TIMEZONE_HELPER_TEXT,
+    dismissTimezoneMismatch,
+    isTimezoneMismatchDismissed,
+    timezoneMismatchDismissKey,
+} from './timezoneMismatch';
 
 const show = defineModel<boolean>('show', { default: false });
 
@@ -14,8 +22,10 @@ const emit = defineEmits<{
     cancel: [];
 }>();
 
-defineProps<{
+const props = defineProps<{
     saving?: boolean;
+    // A8: scopes "Don't ask again" to the signed-in user
+    userId?: string | null;
 }>();
 
 const timezone = ref('');
@@ -23,6 +33,11 @@ const userTimezone = ref('');
 const shouldShow = ref(false);
 
 const hideTimezoneMismatchModal = useSessionStorage<boolean>('hide-timezone-mismatch-modal', false);
+const dontAskAgain = ref(false);
+
+function dismissKey(): string {
+    return timezoneMismatchDismissKey(props.userId, userTimezone.value, timezone.value);
+}
 
 /**
  * Check if timezone mismatch exists and should be shown
@@ -35,7 +50,8 @@ function checkTimezoneMismatch(): boolean {
 
     const hasMismatch =
         now.tz(timezone.value).format() !== now.tz(userTimezone.value).format() &&
-        !hideTimezoneMismatchModal.value;
+        !hideTimezoneMismatchModal.value &&
+        !isTimezoneMismatchDismissed(window.localStorage, dismissKey());
 
     shouldShow.value = hasMismatch;
     return hasMismatch;
@@ -55,6 +71,9 @@ function submit() {
 function cancel() {
     show.value = false;
     hideTimezoneMismatchModal.value = true;
+    if (dontAskAgain.value) {
+        dismissTimezoneMismatch(window.localStorage, dismissKey());
+    }
     emit('cancel');
 }
 
@@ -90,6 +109,14 @@ defineExpose({
                         <strong>{{ userTimezone }}</strong> to <strong>{{ timezone }}</strong
                         >.
                     </p>
+                    <p class="text-text-secondary text-sm">{{ TIMEZONE_HELPER_TEXT }}</p>
+                    <Field orientation="horizontal">
+                        <Checkbox
+                            id="timezoneMismatchDontAskAgain"
+                            v-model:checked="dontAskAgain"
+                            data-testid="timezone_mismatch_dont_ask_again" />
+                        <FieldLabel for="timezoneMismatchDontAskAgain">Don't ask again</FieldLabel>
+                    </Field>
                 </div>
             </div>
         </template>

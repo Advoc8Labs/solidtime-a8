@@ -25,6 +25,8 @@ import UpgradeBadge from '@/packages/ui/src/UpgradeBadge.vue';
 import { formatHumanReadableDuration } from '../../../packages/ui/src/utils/time';
 import { isAllowedToPerformPremiumAction } from '@/utils/billing';
 import { canUpdateProjects, canDeleteProjects } from '@/utils/permissions';
+import DeleteConfirmModal from '@/Components/Common/DeleteConfirmModal.vue';
+import { projectDeleteBlockedReason } from '@/Components/Common/Project/projectDelete';
 import type { Organization } from '@/packages/api/src';
 import {
     ContextMenu,
@@ -54,6 +56,17 @@ function deleteProject() {
     useProjectsStore().deleteProject(props.project.id);
 }
 
+// A8: ask first, and don't offer a delete the server refuses (time entries or tasks)
+const deleteBlockedReason = computed(() =>
+    projectDeleteBlockedReason(props.project, projectTasksCount.value)
+);
+const showDeleteConfirm = ref(false);
+function requestDelete() {
+    if (deleteBlockedReason.value === null) {
+        showDeleteConfirm.value = true;
+    }
+}
+
 function archiveProject() {
     useProjectsStore().updateProject(props.project.id, {
         ...props.project,
@@ -74,7 +87,8 @@ const billableRateInfo = computed(() => {
                 organization?.value?.number_format
             );
         } else {
-            return 'Default Rate';
+            // A8: each person's own rate applies (see the project's billable rate setting)
+            return 'No project rate';
         }
     }
     return null;
@@ -89,8 +103,13 @@ const { locked: billableRatesLocked } = useBillableRatesLock();
     <ProjectEditModal
         v-model:show="showEditProjectModal"
         :original-project="project"></ProjectEditModal>
+    <DeleteConfirmModal
+        v-model:show="showDeleteConfirm"
+        :title="`Delete ${project.name}?`"
+        message="The project and its settings are deleted for everyone. This can't be undone."
+        @confirm="deleteProject" />
     <ContextMenu>
-        <ContextMenuTrigger as-child>
+        <ContextMenuTrigger as-child :disabled="!canUpdateProjects() && !canDeleteProjects()">
             <TableRow :href="route('projects.show', { project: project.id })">
                 <div
                     class="whitespace-nowrap min-w-0 flex items-center space-x-5 py-4 pr-3 text-sm font-medium text-text-primary pl-2 sm:pl-4 lg:pl-6">
@@ -174,9 +193,10 @@ const { locked: billableRatesLocked } = useBillableRatesLock();
                     class="relative whitespace-nowrap flex items-center pl-3 text-right text-sm font-medium pr-2 sm:pr-4 lg:pr-6">
                     <ProjectMoreOptionsDropdown
                         :project="project"
+                        :delete-blocked-reason="deleteBlockedReason"
                         @edit="showEditProjectModal = true"
                         @archive="archiveProject"
-                        @delete="deleteProject"></ProjectMoreOptionsDropdown>
+                        @delete="requestDelete"></ProjectMoreOptionsDropdown>
                 </div>
             </TableRow>
         </ContextMenuTrigger>
@@ -199,7 +219,8 @@ const { locked: billableRatesLocked } = useBillableRatesLock();
             <ContextMenuItem
                 v-if="canDeleteProjects()"
                 class="space-x-3 text-destructive"
-                @select="deleteProject()">
+                :disabled="deleteBlockedReason !== null"
+                @select="requestDelete()">
                 <TrashIcon class="w-4 h-4 text-icon-default" />
                 <span>Delete</span>
             </ContextMenuItem>

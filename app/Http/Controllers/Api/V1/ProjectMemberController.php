@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Exceptions\Api\InactiveUserCanNotBeUsedApiException;
 use App\Exceptions\Api\UserIsAlreadyMemberOfProjectApiException;
+use App\Http\Requests\V1\ProjectMember\ProjectMemberDestroyRequest;
 use App\Http\Requests\V1\ProjectMember\ProjectMemberIndexRequest;
 use App\Http\Requests\V1\ProjectMember\ProjectMemberStoreRequest;
 use App\Http\Requests\V1\ProjectMember\ProjectMemberUpdateRequest;
@@ -56,6 +57,9 @@ class ProjectMemberController extends Controller
     /**
      * Add project member to project
      *
+     * A8: a project rate applies to the member's new time entries on the project. Their existing billable time entries on the
+     * project keep their billable rate unless update_existing_time_entries is true.
+     *
      * @throws AuthorizationException|InactiveUserCanNotBeUsedApiException|UserIsAlreadyMemberOfProjectApiException
      *
      * @operationId createProjectMember
@@ -79,7 +83,8 @@ class ProjectMemberController extends Controller
         $projectMember->project()->associate($project);
         $projectMember->save();
 
-        if ($projectMember->billable_rate !== null) {
+        // A8: the rate applies to new time entries; existing ones are re-priced only on request
+        if ($projectMember->billable_rate !== null && $request->getUpdateExistingTimeEntries()) {
             $billableRateService->updateTimeEntriesBillableRateForProjectMember($projectMember);
         }
 
@@ -88,6 +93,9 @@ class ProjectMemberController extends Controller
 
     /**
      * Update project member
+     *
+     * A8: a changed billable rate applies to new time entries. Existing billable time entries that use the rate keep their
+     * billable rate unless update_existing_time_entries is true.
      *
      * @throws AuthorizationException
      *
@@ -102,7 +110,8 @@ class ProjectMemberController extends Controller
         }
         $projectMember->save();
 
-        if ($oldBillableRate !== $projectMember->billable_rate) {
+        // A8: a changed rate applies to new time entries; existing ones are re-priced only on request
+        if ($oldBillableRate !== $projectMember->billable_rate && $request->getUpdateExistingTimeEntries()) {
             $billableRateService->updateTimeEntriesBillableRateForProjectMember($projectMember);
         }
 
@@ -112,11 +121,15 @@ class ProjectMemberController extends Controller
     /**
      * Delete project member
      *
+     * A8: if the project member had a project rate, their new time entries on the project use the rate that applies now
+     * (project, member or organization rate). Existing time entries keep their billable rate unless the query parameter
+     * update_existing_time_entries is true.
+     *
      * @throws AuthorizationException
      *
      * @operationId deleteProjectMember
      */
-    public function destroy(Organization $organization, ProjectMember $projectMember, BillableRateService $billableRateService): JsonResponse
+    public function destroy(Organization $organization, ProjectMember $projectMember, ProjectMemberDestroyRequest $request, BillableRateService $billableRateService): JsonResponse
     {
         $this->checkPermission($organization, 'project-members:delete', projectMember: $projectMember);
 
@@ -126,7 +139,8 @@ class ProjectMemberController extends Controller
 
         $projectMember->delete();
 
-        if ($hadBillableRate) {
+        // A8: like a rate change, the fallback rate applies to new time entries; existing ones are re-priced only on request
+        if ($hadBillableRate && $request->getUpdateExistingTimeEntries()) {
             $billableRateService->updateTimeEntriesBillableRateForMember($member);
             $billableRateService->updateTimeEntriesBillableRateForProject($project);
             $billableRateService->updateTimeEntriesBillableRateForOrganization($organization);

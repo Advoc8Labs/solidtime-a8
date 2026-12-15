@@ -100,7 +100,7 @@ class PermissionStore
                 'invoice-settings:view',
                 'invoice-settings:update',
             ],
-            'description' => 'Owner users can perform any action. There is only one owner per organization.',
+            'description' => 'Full access. Only the owner can delete the organization, manage billing and transfer ownership. One per organization.',
         ],
         'admin' => [
             'name' => 'Administrator',
@@ -183,7 +183,7 @@ class PermissionStore
                 'invoice-settings:view',
                 'invoice-settings:update',
             ],
-            'description' => 'Administrator users can perform any action, except accessing the billing dashboard.',
+            'description' => 'Manages members, organization settings, projects, clients, tags, everyone\'s time entries and reports. Can\'t delete the organization, manage billing or transfer ownership.',
         ],
         'manager' => [
             'name' => 'Manager',
@@ -253,7 +253,7 @@ class PermissionStore
                 'invoice-settings:view',
                 'invoice-settings:update',
             ],
-            'description' => 'Managers have full access to all projects, time entries, ect. but cannot manage the organization (add/remove member, edit the organization, ect.).',
+            'description' => 'Manages projects, clients, tags, everyone\'s time entries, reports, resourcing, costs and invoices. Can\'t change members or org settings, and approves timesheets only for people they\'re set as approver for.',
         ],
         'employee' => [
             'name' => 'Employee',
@@ -273,12 +273,12 @@ class PermissionStore
                 'timesheets:submit',
                 'utilization:view:own',
             ],
-            'description' => 'Employees have the ability to read, create, and update their own time entries, they can see the projects that they are members of and the clients they are assigned to.',
+            'description' => 'Tracks own time on public projects and projects they\'re a member of.',
         ],
         'placeholder' => [
             'name' => 'Placeholder',
             'permissions' => [],
-            'description' => 'Placeholders are used for importing data. They cannot log in and have no permissions.',
+            'description' => 'Can\'t sign in and has no access. Keeps the time entries of imported or deactivated people.',
         ],
     ];
 

@@ -17,6 +17,7 @@ import UtilizationCard from '@/Components/Dashboard/UtilizationCard.vue';
 import { useUtilizationMonthQuery } from '@/utils/useUtilization';
 import { getCurrentMembershipId } from '@/utils/useUser';
 import { getLocalizedDayJs } from '@/packages/ui/src/utils/time';
+import OrganizationSetupChecklist from '@/Components/Common/Organization/OrganizationSetupChecklist.vue';
 
 const queryClient = useQueryClient();
 
@@ -64,6 +65,7 @@ const refreshDashboardData = () => {
     <AppLayout title="Dashboard" data-testid="dashboard_view">
         <MainContainer
             class="pt-5 sm:pt-8 pb-4 sm:pb-6 border-b border-default-background-separator">
+            <OrganizationSetupChecklist class="mb-4"></OrganizationSetupChecklist>
             <TimeTracker @change="refreshDashboardData"></TimeTracker>
         </MainContainer>
 

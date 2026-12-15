@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
+import { Link } from '@inertiajs/vue3';
 import {
     ArrowUpTrayIcon,
     CheckCircleIcon,
@@ -543,6 +544,16 @@ function isActive(item: Import): boolean {
                         :disabled="uploadBlocked"
                         @change="onFileSelected" />
                 </label>
+                <!-- A8: re-running is safe (DefaultImporter::skipIfAlreadyExists, ImportDatabaseHelper reuse). -->
+                <p
+                    :class="[
+                        'max-w-md text-xs text-text-secondary',
+                        currentStep.instructions.length > 0 && 'ml-[1.875rem]',
+                    ]"
+                    data-testid="import_rerun_note">
+                    Safe to re-run: identical time entries are skipped, existing clients and
+                    projects are reused.
+                </p>
 
                 <ul
                     v-if="currentStepImports.length > 0"
@@ -631,9 +642,30 @@ function isActive(item: Import): boolean {
                         </span>
                     </li>
                 </ul>
+                <!-- A8: links to check what was imported. -->
+                <p
+                    v-if="summaryHasImports"
+                    class="flex flex-wrap gap-x-4 gap-y-1"
+                    data-testid="import_summary_links">
+                    <Link
+                        :href="route('projects')"
+                        class="font-medium text-text-primary underline underline-offset-2 hover:text-text-secondary"
+                        >View imported projects</Link
+                    >
+                    <Link
+                        :href="route('reporting.detailed')"
+                        class="font-medium text-text-primary underline underline-offset-2 hover:text-text-secondary"
+                        >Open Detailed report</Link
+                    >
+                </p>
                 <p v-if="summaryCreatedMembers" class="text-text-secondary">
                     People from the files were added as placeholder members. Invite them from
-                    Members so they can see their time entries.
+                    <Link
+                        :href="route('members')"
+                        class="underline underline-offset-2 hover:text-text-primary"
+                        >Members</Link
+                    >
+                    so they can see their time entries.
                 </p>
             </template>
         </div>

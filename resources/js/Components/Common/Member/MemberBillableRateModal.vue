@@ -16,7 +16,8 @@ defineProps<{
 }>();
 
 defineEmits<{
-    submit: [];
+    submit: [updateExistingTimeEntries: boolean];
+    cancel: [];
 }>();
 </script>
 
@@ -24,10 +25,10 @@ defineEmits<{
     <BillableRateModal
         v-model:show="show"
         v-model:saving="saving"
-        title="Update Member Billable Rate"
-        @submit="$emit('submit')">
-        <p class="py-1 text-center">
-            The billable rate of {{ memberName }} will be updated to
+        @submit="(reprice: boolean) => $emit('submit', reprice)"
+        @cancel="$emit('cancel')">
+        <p>
+            The billable rate of {{ memberName }} changes to
             <strong>{{
                 newBillableRate
                     ? formatCents(
@@ -37,13 +38,9 @@ defineEmits<{
                           organization?.currency_symbol,
                           organization?.number_format
                       )
-                    : ' the default rate of the organization'
+                    : 'no member rate (the organization rate applies)'
             }}</strong
             >.
-        </p>
-        <p class="py-1 text-center font-semibold max-w-md mx-auto">
-            Do you want to update all existing time entries, where the member billable rate applies
-            as well?
         </p>
     </BillableRateModal>
 </template>

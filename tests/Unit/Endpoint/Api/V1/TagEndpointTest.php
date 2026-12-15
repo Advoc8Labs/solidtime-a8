@@ -316,7 +316,7 @@ class TagEndpointTest extends ApiEndpointTestAbstract
 
         // Assert
         $response->assertStatus(400);
-        $response->assertJsonPath('message', 'The tag is still used by a time entry and can not be deleted.');
+        $response->assertJsonPath('message', "This tag is used on time entries, so it can't be deleted. Remove it from those entries first, or rename it.");
         $this->assertDatabaseHas(Tag::class, [
             'id' => $tag->getKey(),
         ]);

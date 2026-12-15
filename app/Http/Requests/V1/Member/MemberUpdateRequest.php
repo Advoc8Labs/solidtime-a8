@@ -9,6 +9,7 @@ use App\Enums\EmploymentType;
 use App\Enums\Role;
 use App\Enums\Weekday;
 use App\Http\Requests\V1\BaseFormRequest;
+use App\Http\Requests\V1\Concerns\UpdatesExistingTimeEntries;
 use App\Models\Member;
 use App\Models\Organization;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -20,6 +21,8 @@ use Illuminate\Validation\Rule;
  */
 class MemberUpdateRequest extends BaseFormRequest
 {
+    use UpdatesExistingTimeEntries;
+
     /**
      * Maximum weekly capacity: every hour of the week, in seconds
      */
@@ -49,6 +52,11 @@ class MemberUpdateRequest extends BaseFormRequest
                 ],
                 $this->moneyRules()
             ),
+            // A8: also set the new billable rate on the existing billable time entries that use it, including entries of approved
+            // timesheets. Default false: existing time entries keep their billable rate and only new time entries use the new rate.
+            'update_existing_time_entries' => [
+                'boolean',
+            ],
             // Employment type (fte, freelance, crew), used by resourcing
             'employment_type' => [
                 'string',

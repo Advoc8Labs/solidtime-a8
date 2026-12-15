@@ -1591,6 +1591,7 @@ class ProjectEndpointTest extends ApiEndpointTestAbstract
             'client_id' => null,
             'is_billable' => $projectFake->is_billable,
             'billable_rate' => 10003,
+            'update_existing_time_entries' => true,
         ]);
 
         // Assert
@@ -1750,7 +1751,7 @@ class ProjectEndpointTest extends ApiEndpointTestAbstract
 
         // Assert
         $response->assertStatus(400);
-        $response->assertJsonPath('message', 'The project is still used by a task and can not be deleted.');
+        $response->assertJsonPath('message', "This project has tasks, so it can't be deleted. Archive it instead, or delete its tasks first.");
         $this->assertDatabaseHas(Project::class, [
             'id' => $project->getKey(),
         ]);
@@ -1771,7 +1772,7 @@ class ProjectEndpointTest extends ApiEndpointTestAbstract
 
         // Assert
         $response->assertStatus(400);
-        $response->assertJsonPath('message', 'The project is still used by a time entry and can not be deleted.');
+        $response->assertJsonPath('message', "This project has time entries, so it can't be deleted. Archive it instead.");
         $this->assertDatabaseHas(Project::class, [
             'id' => $project->getKey(),
         ]);

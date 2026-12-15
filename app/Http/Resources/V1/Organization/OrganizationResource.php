@@ -64,6 +64,10 @@ class OrganizationResource extends BaseResource
             'breaks_enabled' => $this->resource->breaks_enabled,
             /** Whether owners and admins get the weekly utilization email */
             'utilization_digest_enabled' => $this->resource->utilization_digest_enabled,
+            /** A8: whether this server sends the Friday and Monday timesheet reminder emails at all (a server setting, read-only) */
+            'timesheet_reminders_scheduled' => (bool) config('scheduling.tasks.timesheet_send_reminders'),
+            /** A8: whether this server sends the weekly utilization email at all (a server setting, read-only) */
+            'utilization_digest_scheduled' => (bool) config('scheduling.tasks.utilization_send_digest'),
             /** A8: plan vs actual, projects more than this many percent over or under the plan are flagged */
             'plan_variance_threshold' => $this->resource->plan_variance_threshold,
             /** A8: utilization colors, amber up to this many points under the target, red further under */

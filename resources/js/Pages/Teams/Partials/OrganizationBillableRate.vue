@@ -2,7 +2,7 @@
 import FormSection from '@/Components/FormSection.vue';
 import PrimaryButton from '@/packages/ui/src/Buttons/PrimaryButton.vue';
 import { onMounted, ref } from 'vue';
-import { Field, FieldLabel } from '@/packages/ui/src/field';
+import { Field, FieldContent, FieldDescription, FieldLabel } from '@/packages/ui/src/field';
 import type { UpdateOrganizationBody } from '@/packages/api/src';
 import BillableRateInput from '@/packages/ui/src/Input/BillableRateInput.vue';
 import { useOrganizationStore } from '@/utils/useOrganization';
@@ -34,9 +34,12 @@ onMounted(async () => {
 });
 const showConfirmationModal = ref(false);
 
-async function submit() {
+async function submit(updateExistingTimeEntries = false) {
     saving.value = true;
-    await updateOrganization(organizationBody.value);
+    await updateOrganization({
+        ...organizationBody.value,
+        update_existing_time_entries: updateExistingTimeEntries,
+    });
     saving.value = false;
     showConfirmationModal.value = false;
 }
@@ -54,13 +57,15 @@ function checkForConfirmationModal() {
     <FormSection>
         <template #title> Billable Rate</template>
 
+        <!-- A8: say where the organization rate sits in the fallback order. -->
         <template #description>
-            Configure the default billable rate for the organization.
+            The default rate. Used when no project-member, project or member rate is set.
         </template>
 
         <template #form>
             <OrganizationBillableRateModal
                 v-model:show="showConfirmationModal"
+                v-model:saving="saving"
                 :new-billable-rate="organizationBody.billable_rate"
                 @submit="submit"></OrganizationBillableRateModal>
             <Field class="col-span-6 sm:col-span-4">
@@ -79,9 +84,14 @@ function checkForConfirmationModal() {
                         id="organizationShowBillableRatesToEmployees"
                         v-model:checked="organizationBody.employees_can_see_billable_rates"
                         :disabled="billableRatesLocked"></Checkbox>
-                    <FieldLabel for="organizationShowBillableRatesToEmployees"
-                        >Show Billable Rates to Employees</FieldLabel
-                    >
+                    <FieldContent>
+                        <FieldLabel for="organizationShowBillableRatesToEmployees"
+                            >Show Billable Rates to Employees</FieldLabel
+                        >
+                        <FieldDescription>
+                            Employees see rates and amounts. Managers and admins always do.
+                        </FieldDescription>
+                    </FieldContent>
                 </Field>
             </div>
         </template>

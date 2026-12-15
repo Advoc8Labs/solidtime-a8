@@ -60,3 +60,17 @@ describe('Hint', () => {
         expect(wrapper.get('button').text()).toBe('This week');
     });
 });
+
+describe('IconButton attributes', () => {
+    it('puts click listeners and data attributes on the button', async () => {
+        let clicks = 0;
+        const wrapper = mount(IconButton, {
+            props: { label: 'Open menu' },
+            attrs: { onClick: () => clicks++, 'data-testid': 'open_menu' },
+            slots: { default: '<svg />' },
+        });
+        await wrapper.get('button').trigger('click');
+        expect(clicks).toBe(1);
+        expect(wrapper.get('button').attributes('data-testid')).toBe('open_menu');
+    });
+});
