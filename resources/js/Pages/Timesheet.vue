@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
+import { onKeyStroke, useMediaQuery } from '@vueuse/core';
+import { LightBulbIcon, XMarkIcon } from '@heroicons/vue/20/solid';
+import { Button, IconButton } from '@/packages/ui/src/Buttons';
 import { useBreaksEnabled } from '@/packages/ui/src/utils/useBreaksEnabled';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import LoadingSpinner from '@/packages/ui/src/LoadingSpinner.vue';
@@ -213,8 +216,11 @@ const { isCopyingLastWeek, copyLastWeekRows, copyLastWeekWithTime } = useCopyLas
     rows,
     timeEntries,
     addSlot,
-    breaksEnabled
+    breaksEnabled,
+    removeSlot
 );
+// The empty-week prompt in the grid offers Copy last week, so the footer only shows it once there are rows
+const hasWorkRows = computed(() => rows.value.some((row) => row.type !== 'break'));
 
 // ── Fork: approvals (submit, status per day, locked days) ────────
 const { data: myTimesheet } = useMyTimesheetDaysQuery(() => weekDays.value[0]!);
@@ -252,6 +258,33 @@ function askToReopen(dates: string[]) {
 }
 
 // ── A8 time suggestions panel ─────────────────────────────────────
+// Below 1600px the panel would squeeze the week off screen, so it becomes a "Suggestions" toggle
+// that opens it over the right edge instead of taking a column.
+const suggestionsInline = useMediaQuery('(min-width: 1600px)');
+const suggestionsOpen = ref(false);
+const suggestionsVisible = computed(() => suggestionsInline.value || suggestionsOpen.value);
+const suggestionsToggle = ref<InstanceType<typeof Button> | null>(null);
+const suggestionsPanel = ref<HTMLElement | null>(null);
+
+// Opening moves focus into the panel, closing hands it back to the toggle
+watch(suggestionsOpen, async (open) => {
+    if (suggestionsInline.value) return;
+    await nextTick();
+    if (open) {
+        suggestionsPanel.value?.querySelector<HTMLElement>('button')?.focus();
+    } else {
+        (suggestionsToggle.value?.$el as HTMLElement | undefined)?.focus();
+    }
+});
+watch(suggestionsInline, (inline) => {
+    if (inline) suggestionsOpen.value = false;
+});
+onKeyStroke('Escape', (event) => {
+    if (suggestionsOpen.value && !suggestionsInline.value && !event.defaultPrevented) {
+        suggestionsOpen.value = false;
+    }
+});
+
 const queryClient = useQueryClient();
 const suggestionsDay = computed(() => weekStart.value.add(3, 'day').format('YYYY-MM-DD'));
 const { lists: suggestionLists, isLoading: suggestionsLoading } =
@@ -323,6 +356,18 @@ async function createTag(name: string): Promise<Tag | undefined> {
                     @next="goToNextWeek"
                     @current="goToCurrentWeek">
                     <template #actions>
+                        <Button
+                            v-if="canUseTimeSuggestions() && !suggestionsInline"
+                            ref="suggestionsToggle"
+                            variant="outline"
+                            size="sm"
+                            data-testid="timesheet_suggestions_toggle"
+                            aria-controls="timesheet_suggestions_panel"
+                            :aria-expanded="suggestionsOpen"
+                            @click="suggestionsOpen = !suggestionsOpen">
+                            <LightBulbIcon class="text-icon-default" />
+                            Suggestions
+                        </Button>
                         <TimesheetSubmitPopover
                             v-if="canSubmitTimesheet() && !isPending"
                             :week-days="weekDays"
@@ -365,6 +410,9 @@ async function createTag(name: string): Promise<Tag | undefined> {
                     :misplaced-break-dates="misplacedBreakDates"
                     :timesheet-days="timesheetDays"
                     :locked-days="lockedDays"
+                    :copy-busy="isCopyingLastWeek"
+                    @copy-rows="copyLastWeekRows"
+                    @copy-with-time="copyLastWeekWithTime"
                     @remove-row="handleRemoveRow"
                     @cell-update="handleCellUpdate"
                     @project-task-change="
@@ -375,19 +423,37 @@ async function createTag(name: string): Promise<Tag | undefined> {
                     @tags-change="(row, tags) => handleRowIdentityChange(row, { tags })"
                     @add-row="handleAddRow" />
 
+                <div v-if="isPending" class="flex justify-center items-center py-12">
+                    <LoadingSpinner />
+                </div>
                 <TimesheetFooterActions
-                    v-if="!isPending"
+                    v-else-if="hasWorkRows"
                     :busy="isCopyingLastWeek"
                     @copy-rows="copyLastWeekRows"
                     @copy-with-time="copyLastWeekWithTime" />
-
-                <div v-else class="flex justify-center items-center py-12">
-                    <LoadingSpinner />
-                </div>
             </div>
+            <!-- A8: a column from 1600px, an overlay opened by "Suggestions" below that. It stays
+                 mounted either way so calendar events are matched before it is opened. -->
             <div
                 v-if="canUseTimeSuggestions()"
-                class="sticky top-0 hidden max-h-screen w-72 shrink-0 flex-col border-l border-default-background-separator pt-5 lg:flex lg:pt-8">
+                id="timesheet_suggestions_panel"
+                ref="suggestionsPanel"
+                :role="suggestionsInline ? undefined : 'dialog'"
+                :aria-label="suggestionsInline ? undefined : 'Suggestions'"
+                data-testid="timesheet_suggestions_panel"
+                :class="[
+                    'flex-col border-l border-default-background-separator',
+                    suggestionsVisible ? 'flex' : 'hidden',
+                    suggestionsInline
+                        ? 'sticky top-0 max-h-screen w-72 shrink-0 pt-5 lg:pt-8'
+                        : 'fixed inset-y-0 right-0 z-40 w-80 max-w-[90vw] bg-default-background pt-2 shadow-xl',
+                ]">
+                <div v-if="!suggestionsInline" class="flex items-center justify-between px-4 pb-1">
+                    <span class="text-sm font-semibold text-text-primary">Suggestions</span>
+                    <IconButton label="Close suggestions" @click="suggestionsOpen = false">
+                        <XMarkIcon class="h-4 w-4 text-icon-default" />
+                    </IconButton>
+                </div>
                 <GoogleCalendarPanel
                     :start="weekStart.utc().format('YYYY-MM-DDTHH:mm:ss[Z]')"
                     :end="weekEnd.utc().format('YYYY-MM-DDTHH:mm:ss[Z]')"

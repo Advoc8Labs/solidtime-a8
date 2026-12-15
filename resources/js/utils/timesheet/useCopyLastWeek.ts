@@ -19,6 +19,9 @@ import { getCurrentMembershipId, getCurrentOrganizationId } from '@/utils/useUse
 import { makeRowKey, type TimesheetRow } from '@/utils/useTimesheetGrid';
 import { useNotificationsStore } from '@/utils/notification';
 import { findFreeWindowOnDay, workDayStartOn } from './cellMath';
+import { copiedEntriesTitle } from './timesheetHints';
+
+export const NOTHING_TO_COPY = 'Nothing to copy from last week.';
 
 /**
  * Implements both variants of "Copy last week":
@@ -29,8 +32,13 @@ import { findFreeWindowOnDay, workDayStartOn } from './cellMath';
  *   - `copyLastWeekWithTime()`   — same, but also duplicates each
  *                                   previous-week entry into the same
  *                                   day-of-week in the current week,
- *                                   stacking copies after any existing
- *                                   work on that day
+ *                                   placing each copy at its old time of
+ *                                   day when free, otherwise in the next
+ *                                   free gap (from 09:00, then anywhere)
+ *
+ * A8: both say so when last week has nothing to copy, and the copy with
+ * time offers Undo, which deletes the entries it just created and drops
+ * the rows it added.
  */
 export function useCopyLastWeek(
     weekStart: Ref<Dayjs>,
@@ -44,7 +52,8 @@ export function useCopyLastWeek(
         tags: string[],
         type?: 'work' | 'break'
     ) => string,
-    breaksEnabled: Ref<boolean>
+    breaksEnabled: Ref<boolean>,
+    removeSlot?: (key: string) => void
 ) {
     const dayjs = getDayJsInstance();
     const queryClient = useQueryClient();
@@ -81,11 +90,12 @@ export function useCopyLastWeek(
      * already have a row for that (project, task) combination, add one.
      * Deduplicates so each combination is added at most once.
      */
-    function addMissingRowsFromPreviousWeek(prevEntries: TimeEntry[]): void {
+    function addMissingRowsFromPreviousWeek(prevEntries: TimeEntry[]): string[] {
         const existingIdentities = new Set(
             rows.value.map((r) => makeRowKey(r.projectId, r.taskId, r.billable, r.tags, r.type))
         );
         const addedIdentities = new Set<string>();
+        const addedKeys: string[] = [];
 
         for (const entry of prevEntries) {
             const tags = entry.tags ?? [];
@@ -98,9 +108,49 @@ export function useCopyLastWeek(
             );
             if (!existingIdentities.has(identity) && !addedIdentities.has(identity)) {
                 addedIdentities.add(identity);
-                addSlot(entry.project_id, entry.task_id, entry.billable, tags, entry.type);
+                addedKeys.push(
+                    addSlot(entry.project_id, entry.task_id, entry.billable, tags, entry.type)
+                );
             }
         }
+        return addedKeys;
+    }
+
+    /** A8: Undo for "Copy rows and time entries": delete what it created, drop the rows it added. */
+    async function undoCopy(createdIds: string[], addedRowKeys: string[]): Promise<void> {
+        const orgId = getCurrentOrganizationId();
+        if (!orgId || createdIds.length === 0) return;
+        isCopyingLastWeek.value = true;
+        try {
+            await api.deleteTimeEntries(undefined, {
+                queries: { ids: createdIds },
+                params: { organization: orgId },
+            });
+        } catch {
+            addNotification(
+                'error',
+                'Could not undo the copy',
+                'Please try again, or delete the copied entries in Calendar.'
+            );
+            return;
+        } finally {
+            isCopyingLastWeek.value = false;
+            queryClient.invalidateQueries({ queryKey: ['timeEntries'] });
+        }
+        for (const key of addedRowKeys) removeSlot?.(key);
+        addNotification(
+            'success',
+            `Removed ${createdIds.length} copied ${createdIds.length === 1 ? 'entry' : 'entries'}`
+        );
+    }
+
+    function undoAction(createdIds: string[], addedRowKeys: string[]) {
+        return {
+            label: 'Undo',
+            onClick: () => {
+                void undoCopy(createdIds, addedRowKeys);
+            },
+        };
     }
 
     async function copyLastWeekRows(): Promise<void> {
@@ -108,7 +158,15 @@ export function useCopyLastWeek(
         try {
             const prev = await fetchLastWeekEntries();
             if (!prev) return;
-            addMissingRowsFromPreviousWeek(copyableEntries(prev));
+            const prevEntries = copyableEntries(prev);
+            if (prevEntries.length === 0) {
+                addNotification('success', NOTHING_TO_COPY);
+                return;
+            }
+            const added = addMissingRowsFromPreviousWeek(prevEntries);
+            if (added.length === 0) {
+                addNotification('success', "Last week's rows are already in this week");
+            }
         } finally {
             isCopyingLastWeek.value = false;
         }
@@ -127,7 +185,13 @@ export function useCopyLastWeek(
             const tz = getUserTimezone();
 
             const prevEntries = copyableEntries(prev);
-            addMissingRowsFromPreviousWeek(prevEntries);
+            // Running entries have no duration to copy
+            if (!prevEntries.some((entry) => entry.end && entry.duration)) {
+                addNotification('success', NOTHING_TO_COPY);
+                return;
+            }
+            const addedRowKeys = addMissingRowsFromPreviousWeek(prevEntries);
+            const createdIds: string[] = [];
 
             const prevWeekStart = weekStart.value.subtract(7, 'day');
 
@@ -198,7 +262,10 @@ export function useCopyLastWeek(
 
                 attempted++;
                 try {
-                    await api.createTimeEntry(body, { params: { organization: orgId } });
+                    const created = await api.createTimeEntry(body, {
+                        params: { organization: orgId },
+                    });
+                    createdIds.push(created.data.id);
                     succeeded++;
                     workingEntries.push({
                         start: window.start,
@@ -218,12 +285,17 @@ export function useCopyLastWeek(
 
             queryClient.invalidateQueries({ queryKey: ['timeEntries'] });
 
-            if (attempted === 0) return;
+            if (attempted === 0) {
+                addNotification('success', NOTHING_TO_COPY);
+                return;
+            }
 
             if (succeeded === attempted) {
                 addNotification(
                     'success',
-                    `Copied ${succeeded} ${succeeded === 1 ? 'entry' : 'entries'} from last week`
+                    copiedEntriesTitle(succeeded),
+                    undefined,
+                    undoAction(createdIds, addedRowKeys)
                 );
             } else if (succeeded > 0) {
                 const skipped = overlapFailures + otherFailures;
@@ -236,7 +308,8 @@ export function useCopyLastWeek(
                 addNotification(
                     'error',
                     `Copied ${succeeded} of ${attempted} entries from last week`,
-                    `${detail}.`
+                    `${detail}.`,
+                    undoAction(createdIds, addedRowKeys)
                 );
             } else {
                 addNotification(
@@ -256,5 +329,6 @@ export function useCopyLastWeek(
         isCopyingLastWeek,
         copyLastWeekRows,
         copyLastWeekWithTime,
+        undoCopy,
     };
 }

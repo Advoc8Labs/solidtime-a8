@@ -123,8 +123,45 @@ test('timesheet renders empty with add row + copy last week actions', async ({ p
     await Promise.all([goToTimesheet(page), waitForTimesheetLoad(page)]);
 
     await expect(page.locator('[data-testid="timesheet_row"]')).toHaveCount(0);
+    await expect(page.getByTestId('timesheet_empty_state')).toHaveText(
+        'No rows yet. Add a project row, or copy last week.'
+    );
     await expect(addRowButton(page)).toBeVisible();
     await expect(page.getByRole('button', { name: /Copy last week/i })).toBeVisible();
+});
+
+// A8: the whole week fits next to the sidebar on laptop screens
+for (const width of [1280, 1440, 1920]) {
+    test(`all seven days are visible without scrolling at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await Promise.all([goToTimesheet(page), waitForTimesheetLoad(page)]);
+
+        const scroller = page.getByTestId('timesheet_grid_scroller');
+        const box = (await scroller.boundingBox())!;
+        const headers = page.getByTestId('timesheet_day_header');
+        await expect(headers).toHaveCount(7);
+        for (let i = 0; i < 7; i++) {
+            const header = (await headers.nth(i).boundingBox())!;
+            expect(header.x).toBeGreaterThanOrEqual(box.x - 1);
+            expect(header.x + header.width).toBeLessThanOrEqual(box.x + box.width + 1);
+        }
+        expect(
+            await scroller.evaluate((element) => element.scrollWidth <= element.clientWidth)
+        ).toBe(true);
+    });
+}
+
+test('cells are named after their row and day', async ({ page, ctx }) => {
+    const project = await createProjectViaApi(ctx, { name: 'Named Cell Project' });
+    await createTimeEntryOnDateViaApi(ctx, {
+        date: getCurrentWeekMonday(),
+        duration: '1h',
+        projectId: project.id,
+    });
+
+    await Promise.all([goToTimesheet(page), waitForTimesheetLoad(page)]);
+
+    await expect(page.getByLabel(/^Hours for Named Cell Project on Mon \d+$/)).toBeVisible();
 });
 
 // ──────────────────────────────────────────────────
@@ -539,6 +576,48 @@ test('copy last week with time entries creates rows and entries', async ({ page,
     // Row total should not be 0 (entries were copied)
     const rowTotal = page.locator('[data-testid="timesheet_row_total"]').first();
     await expect(rowTotal).not.toContainText('0 h');
+    await expect(page.getByText('Copied 1 entry from last week')).toBeVisible();
+});
+
+test('copying last week with time can be undone', async ({ page, ctx }) => {
+    const project = await createProjectViaApi(ctx, { name: 'Undo Copy Project' });
+    await createTimeEntryOnDateViaApi(ctx, {
+        date: getLastWeekMonday(),
+        duration: '2h',
+        projectId: project.id,
+    });
+
+    await Promise.all([goToTimesheet(page), waitForTimesheetLoad(page)]);
+
+    await page.getByRole('button', { name: /Copy last week/i }).click();
+    await page.getByText('Copy rows and time entries').click();
+    await expect(page.getByText('Copied 1 entry from last week')).toBeVisible();
+    await expect(page.locator('[data-testid="timesheet_row"]')).toHaveCount(1);
+
+    await Promise.all([
+        page.waitForResponse(
+            (resp) =>
+                resp.url().includes('/time-entries') &&
+                resp.request().method() === 'DELETE' &&
+                resp.ok()
+        ),
+        page.getByRole('button', { name: 'Undo', exact: true }).click(),
+    ]);
+
+    await expect(page.getByText('Removed 1 copied entry')).toBeVisible();
+    await expect(page.locator('[data-testid="timesheet_row"]')).toHaveCount(0);
+    const thisMonday = getCurrentWeekMonday().toISOString().slice(0, 10);
+    expect(await getDayEntriesViaApi(ctx, thisMonday)).toHaveLength(0);
+});
+
+test('copying an empty last week says there is nothing to copy', async ({ page }) => {
+    await Promise.all([goToTimesheet(page), waitForTimesheetLoad(page)]);
+
+    await page.getByRole('button', { name: /Copy last week/i }).click();
+    await page.getByText('Copy rows and time entries').click();
+
+    await expect(page.getByText('Nothing to copy from last week.')).toBeVisible();
+    await expect(page.locator('[data-testid="timesheet_row"]')).toHaveCount(0);
 });
 
 // ──────────────────────────────────────────────────
