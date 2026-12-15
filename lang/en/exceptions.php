@@ -41,6 +41,11 @@ return [
         UserIsAlreadyMemberOfOrganizationApiException::KEY => 'User is already a member of the organization',
         UserIsAlreadyMemberOfProjectApiException::KEY => 'User is already a member of the project',
         EntityStillInUseApiException::KEY => 'The :modelToDelete is still used by a :modelInUse and can not be deleted.',
+        // A8: say why and what to do instead
+        EntityStillInUseApiException::KEY.'_project_time_entry' => 'This project has time entries, so it can\'t be deleted. Archive it instead.',
+        EntityStillInUseApiException::KEY.'_project_task' => 'This project has tasks, so it can\'t be deleted. Archive it instead, or delete its tasks first.',
+        EntityStillInUseApiException::KEY.'_client_project' => 'This client has projects, so it can\'t be deleted. Archive it instead.',
+        EntityStillInUseApiException::KEY.'_tag_time_entry' => 'This tag is used on time entries, so it can\'t be deleted. Remove it from those entries first, or rename it.',
         CanNotRemoveOwnerFromOrganization::KEY => 'Can not remove owner from organization',
         CanNotDeleteUserWhoIsOwnerOfOrganizationWithMultipleMembers::KEY => 'Can not delete user who is owner of organization with multiple members. Please delete the organization first.',
         OnlyOwnerCanChangeOwnership::KEY => 'Only owner can change ownership',

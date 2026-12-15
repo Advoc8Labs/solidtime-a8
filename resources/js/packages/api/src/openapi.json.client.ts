@@ -497,6 +497,8 @@ const OrganizationResource = z
         prevent_overlapping_time_entries: z.boolean(),
         breaks_enabled: z.boolean(),
         utilization_digest_enabled: z.boolean(),
+        timesheet_reminders_scheduled: z.boolean(),
+        utilization_digest_scheduled: z.boolean(),
         plan_variance_threshold: z.number().int(),
         utilization_amber_points: z.number().int(),
         timezone: z.string(),
