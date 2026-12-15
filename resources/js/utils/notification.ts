@@ -34,9 +34,13 @@ export const useNotificationsStore = defineStore('notifications', () => {
         const uuid = Math.random().toString(36).substring(7);
         notifications.value.push({ title, message, type, uuid, action });
 
-        setTimeout(() => {
-            removeNotification(uuid);
-        }, 5000);
+        // A8: leave time to reach an Undo button
+        setTimeout(
+            () => {
+                removeNotification(uuid);
+            },
+            action ? 8000 : 5000
+        );
     }
 
     function removeNotification(uuid: string) {
