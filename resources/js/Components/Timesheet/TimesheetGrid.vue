@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inject, type ComputedRef } from 'vue';
+import { computed, inject, type ComputedRef } from 'vue';
 import { Button } from '@/packages/ui/src/Buttons';
 import { PlusIcon } from '@heroicons/vue/20/solid';
 import { ExclamationTriangleIcon, ArrowRightIcon } from '@heroicons/vue/16/solid';
@@ -20,12 +20,14 @@ import type {
 } from '@/packages/api/src';
 import type { TimesheetRow as TimesheetRowType, TimesheetRowKey } from '@/utils/useTimesheetGrid';
 import TimesheetDayStatusBadge from '@/Components/Timesheet/TimesheetDayStatusBadge.vue';
+import TimesheetCopyLastWeekMenu from '@/Components/Timesheet/TimesheetCopyLastWeekMenu.vue';
 import type { CellSaveStatus } from '@/utils/timesheet/useTimesheetCellMutations';
+import { timesheetGridLayout } from '@/utils/timesheet/gridLayout';
 
 const organization = inject<ComputedRef<Organization>>('organization');
 const dayjs = getDayJsInstance();
 
-defineProps<{
+const props = defineProps<{
     rows: TimesheetRowType[];
     weekDays: string[];
     todayDate: string;
@@ -50,6 +52,8 @@ defineProps<{
     // Fork: approval status per date and the dates whose cells are locked
     timesheetDays?: Record<string, TimesheetDay>;
     lockedDays?: Record<string, string>;
+    // A8: the empty week offers "Copy last week" next to "Add row"
+    copyBusy?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -64,29 +68,37 @@ const emit = defineEmits<{
     (e: 'billable-change', row: TimesheetRowType, billable: boolean): void;
     (e: 'tags-change', row: TimesheetRowType, tags: string[]): void;
     (e: 'add-row', projectId: string | null, taskId: string | null): void;
+    (e: 'copy-rows'): void;
+    (e: 'copy-with-time'): void;
 }>();
+
+// A8: flexible columns so Mon–Sun fit on a 1280px screen (see gridLayout.ts)
+const gridLayout = computed(() => timesheetGridLayout(props.weekDays));
+
+// The break row is always there while breaks are on, so "empty" means no work rows
+const isEmptyWeek = computed(() => !props.rows.some((row) => row.type !== 'break'));
 </script>
 
 <template>
-    <div class="flow-root max-w-[100vw] overflow-x-auto">
-        <div class="inline-block min-w-full align-middle">
+    <div class="flow-root w-full overflow-x-auto" data-testid="timesheet_grid_scroller">
+        <div class="min-w-full align-middle">
             <div
-                class="grid min-w-full w-max border-y border-default-background-separator"
-                style="
-                    grid-template-columns:
-                        minmax(420px, 1fr) repeat(7, minmax(116px, 120px)) minmax(100px, auto)
-                        40px;
-                ">
+                data-testid="timesheet_grid"
+                class="grid w-full border-y border-default-background-separator"
+                :style="{
+                    gridTemplateColumns: gridLayout.gridTemplateColumns,
+                    minWidth: `${gridLayout.minWidthRem}rem`,
+                }">
                 <!-- Header row -->
                 <div
-                    class="bg-background dark:bg-secondary pl-7 pr-3 py-1 text-xs text-text-tertiary md:sticky md:left-0 md:z-10">
+                    class="bg-background dark:bg-secondary pl-5 pr-2 py-1 text-xs text-text-tertiary md:sticky md:left-0 md:z-10 xl:pl-7">
                     Project
                 </div>
                 <div
                     v-for="day in weekDays"
                     :key="day"
                     data-testid="timesheet_day_header"
-                    class="bg-background dark:bg-secondary px-2 py-1 text-center">
+                    class="min-w-0 bg-background dark:bg-secondary px-1 py-1 text-center">
                     <div
                         class="flex items-center justify-center gap-1 text-xs font-medium text-text-secondary">
                         <span>{{ dayjs(day).format('ddd D') }}</span>
@@ -120,7 +132,7 @@ const emit = defineEmits<{
                         class="mt-0.5" />
                 </div>
                 <div
-                    class="bg-background dark:bg-secondary pl-3 pr-3 py-1 text-right text-xs text-text-tertiary">
+                    class="bg-background dark:bg-secondary pl-2 pr-2 py-1 text-right text-xs text-text-tertiary">
                     Total
                 </div>
                 <div class="bg-background dark:bg-secondary"></div>
@@ -154,36 +166,56 @@ const emit = defineEmits<{
                     @billable-change="(billable) => $emit('billable-change', row, billable)"
                     @tags-change="(t) => $emit('tags-change', row, t)" />
 
-                <!-- Add row -->
+                <!-- Add row. A8: an empty week says what to do and offers Copy last week too -->
                 <div
-                    class="col-span-full flex items-center gap-2 border-t border-default-background-separator pl-4 pr-4 py-2">
-                    <TimeTrackerProjectTaskDropdown
-                        :project="null"
-                        :task="null"
-                        :projects="projects"
-                        :tasks="tasks"
-                        :clients="clients"
-                        :currency="currency"
-                        :can-create-project="canCreateProject"
-                        :enable-estimated-time="enableEstimatedTime"
-                        :create-project="createProject"
-                        :create-client="createClient"
-                        :organization-billable-rate="organization?.billable_rate ?? null"
-                        :no-project-value="null"
-                        align="start"
-                        @changed="(p: string | null, t: string | null) => emit('add-row', p, t)">
-                        <template #trigger>
-                            <Button variant="ghost" size="sm" class="text-text-secondary">
-                                <PlusIcon class="h-4 w-4 mr-1 text-icon-default" />
-                                Add row
-                            </Button>
-                        </template>
-                    </TimeTrackerProjectTaskDropdown>
+                    class="col-span-full border-t border-default-background-separator pl-4 pr-4"
+                    :class="isEmptyWeek ? 'py-5' : 'py-2'">
+                    <p
+                        v-if="isEmptyWeek"
+                        data-testid="timesheet_empty_state"
+                        class="mb-3 px-1 text-sm text-text-secondary">
+                        No rows yet. Add a project row, or copy last week.
+                    </p>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <TimeTrackerProjectTaskDropdown
+                            :project="null"
+                            :task="null"
+                            :projects="projects"
+                            :tasks="tasks"
+                            :clients="clients"
+                            :currency="currency"
+                            :can-create-project="canCreateProject"
+                            :enable-estimated-time="enableEstimatedTime"
+                            :create-project="createProject"
+                            :create-client="createClient"
+                            :organization-billable-rate="organization?.billable_rate ?? null"
+                            :no-project-value="null"
+                            align="start"
+                            @changed="
+                                (p: string | null, t: string | null) => emit('add-row', p, t)
+                            ">
+                            <template #trigger>
+                                <Button
+                                    :variant="isEmptyWeek ? 'outline' : 'ghost'"
+                                    size="sm"
+                                    class="text-text-secondary">
+                                    <PlusIcon class="h-4 w-4 mr-1 text-icon-default" />
+                                    Add row
+                                </Button>
+                            </template>
+                        </TimeTrackerProjectTaskDropdown>
+                        <TimesheetCopyLastWeekMenu
+                            v-if="isEmptyWeek"
+                            variant="outline"
+                            :busy="copyBusy ?? false"
+                            @copy-rows="emit('copy-rows')"
+                            @copy-with-time="emit('copy-with-time')" />
+                    </div>
                 </div>
 
                 <!-- Totals row: worked time, with break time annotated below (calendar-style) -->
                 <div
-                    class="flex items-center border-t border-default-background-separator bg-background dark:bg-secondary pl-7 pr-3 py-1 text-xs text-text-tertiary md:sticky md:left-0 md:z-10">
+                    class="flex items-center border-t border-default-background-separator bg-background dark:bg-secondary pl-5 pr-2 py-1 text-xs text-text-tertiary md:sticky md:left-0 md:z-10 xl:pl-7">
                     Total
                 </div>
                 <div
@@ -191,7 +223,7 @@ const emit = defineEmits<{
                     :key="dayIndex"
                     data-testid="timesheet_day_total"
                     :class="[
-                        'flex flex-col items-center justify-center border-t border-default-background-separator bg-background dark:bg-secondary px-2 py-1 text-xs font-medium leading-tight',
+                        'flex min-w-0 flex-col items-center justify-center border-t border-default-background-separator bg-background dark:bg-secondary px-1 py-1 text-center text-xs font-medium leading-tight',
                         weekDays[dayIndex] === todayDate
                             ? 'text-text-primary'
                             : 'text-text-secondary',
@@ -209,7 +241,7 @@ const emit = defineEmits<{
                     >
                 </div>
                 <div
-                    class="flex flex-col items-end justify-center border-t border-default-background-separator bg-background dark:bg-secondary pl-3 pr-3 py-1 text-xs font-semibold text-text-primary leading-tight">
+                    class="flex flex-col items-end justify-center border-t border-default-background-separator bg-background dark:bg-secondary pl-2 pr-2 py-1 text-right text-xs font-semibold text-text-primary leading-tight">
                     <span
                         >{{ weekTotalFormatted
                         }}<template v-if="breakGrandTotal > 0"> work</template></span

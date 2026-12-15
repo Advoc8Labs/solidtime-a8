@@ -1,12 +1,18 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { PaperAirplaneIcon } from '@heroicons/vue/16/solid';
-import { Popover, PopoverContent, PopoverTrigger } from '@/packages/ui/src/popover';
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/packages/ui/src/popover';
 import { Button } from '@/packages/ui/src/Buttons';
 import { getDayJsInstance } from '@/packages/ui/src/utils/time';
 import type { TimesheetDay } from '@/packages/api/src';
 import TimesheetDayStatusBadge from '@/Components/Timesheet/TimesheetDayStatusBadge.vue';
 import { isTimesheetDayLocked } from '@/utils/timesheet/useTimesheetApproval';
+import Hint from '@/packages/ui/src/tooltip/Hint.vue';
+import {
+    pendingDaysHint,
+    submitDayDisabledReason,
+    SUBMIT_DAYS_AHEAD,
+} from '@/utils/timesheet/timesheetHints';
 
 const props = defineProps<{
     weekDays: string[];
@@ -29,7 +35,14 @@ const open = ref(false);
 const selected = ref<string[]>([]);
 
 // The server takes days up to a week ahead, e.g. to submit before a holiday
-const latestSubmittable = computed(() => dayjs(props.todayDate).add(7, 'day').format('YYYY-MM-DD'));
+const latestSubmittable = computed(() =>
+    dayjs(props.todayDate).add(SUBMIT_DAYS_AHEAD, 'day').format('YYYY-MM-DD')
+);
+
+// A8: say why a day can't be ticked (submitted, approved, too far ahead)
+function disabledReason(day: string): string | null {
+    return submitDayDisabledReason(props.timesheetDays[day]?.status, day, latestSubmittable.value);
+}
 
 function canSelect(day: string): boolean {
     return !isTimesheetDayLocked(props.timesheetDays[day]) && day <= latestSubmittable.value;
@@ -45,6 +58,10 @@ const pendingCount = computed(
             (day, index) =>
                 canSelect(day) && day <= props.todayDate && (props.dayTotals[index] ?? 0) > 0
         ).length
+);
+
+const pendingHint = computed(() =>
+    pendingCount.value > 0 ? pendingDaysHint(pendingCount.value) : null
 );
 
 // Preselect the days up to today that have time and are not submitted yet
@@ -96,17 +113,28 @@ function requestReopen(day: string) {
 
 <template>
     <Popover v-model:open="open">
-        <PopoverTrigger as-child>
-            <Button size="sm" data-testid="timesheet_submit_button" :disabled="busy">
-                <PaperAirplaneIcon />
-                Submit timesheet
-                <span
-                    v-if="pendingCount > 0"
-                    class="ml-0.5 rounded-full bg-white/20 px-1.5 text-[11px] leading-4">
-                    {{ pendingCount }}
-                </span>
-            </Button>
-        </PopoverTrigger>
+        <!-- A8: the count badge explains itself. The anchor sits outside the tooltip so the
+             popover positions against the button, not against the tooltip's own anchor. -->
+        <PopoverAnchor as-child>
+            <span class="inline-flex">
+                <Hint :text="pendingHint">
+                    <PopoverTrigger as-child>
+                        <Button size="sm" data-testid="timesheet_submit_button" :disabled="busy">
+                            <PaperAirplaneIcon />
+                            Submit timesheet
+                            <span
+                                v-if="pendingCount > 0"
+                                data-testid="timesheet_submit_pending_count"
+                                aria-hidden="true"
+                                class="ml-0.5 rounded-full bg-white/20 px-1.5 text-[11px] leading-4">
+                                {{ pendingCount }}
+                            </span>
+                            <span v-if="pendingHint" class="sr-only">, {{ pendingHint }}</span>
+                        </Button>
+                    </PopoverTrigger>
+                </Hint>
+            </span>
+        </PopoverAnchor>
         <PopoverContent class="w-[26rem] p-0" align="end">
             <div class="px-4 pt-3 pb-2 border-b border-default-background-separator">
                 <p class="text-sm font-semibold text-text-primary">Submit timesheet</p>
@@ -143,13 +171,22 @@ function requestReopen(day: string) {
                                 ? 'cursor-pointer text-text-primary'
                                 : 'text-text-tertiary'
                         ">
+                        <!-- A8: a locked day is not "selected": unticked, with its badge and a reason -->
+                        <Hint v-if="!canSelect(day)" :text="disabledReason(day)" focusable>
+                            <input
+                                type="checkbox"
+                                data-testid="timesheet_submit_day_checkbox"
+                                class="h-4 w-4 rounded bg-card-background border-input-border text-accent-500/80 focus:ring-ring/50 disabled:opacity-40"
+                                :checked="false"
+                                :aria-label="`${dayjs(day).format('ddd D MMM')}: ${disabledReason(day)}`"
+                                disabled />
+                        </Hint>
                         <input
+                            v-else
                             type="checkbox"
+                            data-testid="timesheet_submit_day_checkbox"
                             class="h-4 w-4 rounded bg-card-background border-input-border text-accent-500/80 focus:ring-ring/50 disabled:opacity-40"
-                            :checked="
-                                selected.includes(day) || isTimesheetDayLocked(timesheetDays[day])
-                            "
-                            :disabled="!canSelect(day)"
+                            :checked="selected.includes(day)"
                             @change="toggle(day)" />
                         <span class="flex-1">{{ dayjs(day).format('ddd D MMM') }}</span>
                         <TimesheetDayStatusBadge
