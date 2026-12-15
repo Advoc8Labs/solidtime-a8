@@ -50,7 +50,7 @@ const props = defineProps<{
                 data-testid="project_delete"
                 :disabled="!!deleteBlockedReason"
                 class="flex items-center space-x-3 cursor-pointer text-destructive focus:text-destructive"
-                @click.prevent="emit('delete')">
+                @click="emit('delete')">
                 <TrashIcon class="w-5 shrink-0 self-start mt-0.5" />
                 <span class="flex flex-col">
                     <span>Delete</span>

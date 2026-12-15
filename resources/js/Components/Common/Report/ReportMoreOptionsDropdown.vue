@@ -52,7 +52,7 @@ const props = defineProps<{
                 v-if="canDeleteReport()"
                 :aria-label="'Delete Report ' + props.report.name"
                 class="flex items-center space-x-3 cursor-pointer text-destructive focus:text-destructive"
-                @click.prevent="emit('delete')">
+                @click="emit('delete')">
                 <TrashIcon class="w-5" />
                 <span>Delete</span>
             </DropdownMenuItem>

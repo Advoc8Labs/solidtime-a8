@@ -34,19 +34,22 @@ function confirm() {
 
 <template>
     <Dialog v-model:open="open">
-        <DialogContent class="p-5 gap-4" data-testid="confirm_action_dialog">
-            <DialogHeader>
-                <DialogTitle>{{ props.title }}</DialogTitle>
-                <DialogDescription v-if="props.description" class="text-sm text-text-secondary">
-                    {{ props.description }}
-                </DialogDescription>
-            </DialogHeader>
-            <DialogFooter class="gap-2">
-                <Button variant="outline" @click="open = false">Cancel</Button>
-                <Button variant="destructive" data-testid="confirm_action" @click="confirm">
-                    {{ props.confirmLabel }}
-                </Button>
-            </DialogFooter>
+        <DialogContent class="p-5">
+            <!-- DialogContent renders a portal, so the test id goes on an element inside it -->
+            <div class="grid gap-4" data-testid="confirm_action_dialog">
+                <DialogHeader>
+                    <DialogTitle>{{ props.title }}</DialogTitle>
+                    <DialogDescription v-if="props.description" class="text-sm text-text-secondary">
+                        {{ props.description }}
+                    </DialogDescription>
+                </DialogHeader>
+                <DialogFooter class="gap-2">
+                    <Button variant="outline" @click="open = false">Cancel</Button>
+                    <Button variant="destructive" data-testid="confirm_action" @click="confirm">
+                        {{ props.confirmLabel }}
+                    </Button>
+                </DialogFooter>
+            </div>
         </DialogContent>
     </Dialog>
 </template>
