@@ -115,11 +115,15 @@ class CapacityService
      * leave, and not an organization holiday (FTE only). Each available day is worth weekly capacity ÷ working days per
      * week. Needs at most two queries (leaves and holidays), independent of the number of members and months.
      *
+     * A8: with $lastDay, only the days up to and including that day count (capacity to date of a month that is not
+     * over yet); months after it have no capacity.
+     *
      * @param  iterable<Member>  $members
      * @param  list<string>  $monthKeys  Months (Y-m)
+     * @param  string|null  $lastDay  Last day that counts (Y-m-d), null for whole months
      * @return array<string, array<string, int>> Keyed by member ID, then by month key; every member and month is set
      */
-    public function capacitiesByMonth(iterable $members, array $monthKeys): array
+    public function capacitiesByMonth(iterable $members, array $monthKeys, ?string $lastDay = null): array
     {
         $memberList = [];
         foreach ($members as $member) {
@@ -133,6 +137,12 @@ class CapacityService
 
         $rangeStart = Carbon::parse($monthKeys[0].'-01', 'UTC');
         $rangeEnd = Carbon::parse($monthKeys[count($monthKeys) - 1].'-01', 'UTC')->endOfMonth()->startOfDay();
+        if ($lastDay !== null) {
+            $lastDayDate = Carbon::parse($lastDay, 'UTC')->startOfDay();
+            if ($lastDayDate->lt($rangeEnd)) {
+                $rangeEnd = $lastDayDate->lt($rangeStart) ? $rangeStart->copy() : $lastDayDate;
+            }
+        }
 
         $leaveDays = $this->leaveDaysByMember($memberList, $rangeStart, $rangeEnd);
         $holidayDays = $this->holidayDaysByOrganization($memberList, $rangeStart, $rangeEnd);
@@ -162,6 +172,9 @@ class CapacityService
                     $day = $current->format(WeekService::DATE_FORMAT);
                     $isoDay = $current->dayOfWeekIso;
                     $current->addDay();
+                    if ($lastDay !== null && $day > $lastDay) {
+                        break;
+                    }
                     if (! isset($isoWorkingDays[$isoDay])) {
                         continue;
                     }

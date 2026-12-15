@@ -70,6 +70,15 @@ describe('flagChip', () => {
         });
     });
 
+    it('uses the amber band of the organization for under target', () => {
+        expect(flagChip(['under_target'], 5)?.title).toBe(
+            'Utilization this month: Completed month, more than 5 points under target.'
+        );
+        expect(flagChip(['under_target'])?.title).toBe(
+            'Utilization this month: Completed month, more than 10 points under target.'
+        );
+    });
+
     it('shows one flag without a count', () => {
         expect(flagChip(['cap_over'])?.label).toBe('over cap');
         expect(flagChip(['cap_over'])?.tone).toBe('red');

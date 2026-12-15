@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import type { UtilizationMonth, UtilizationPerson, UtilizationReport } from '@/packages/api/src';
+import Hint from '@/packages/ui/src/tooltip/Hint.vue';
 import UtilizationTable from './UtilizationTable.vue';
 
 const H = 3600;
@@ -48,7 +49,11 @@ const report: UtilizationReport = {
         person({
             months: {
                 '2026-11': month({ utilization: 85, flags: ['off_plan'] }),
-                '2026-12': month({ utilization: 30, planned_utilization: 75 }),
+                '2026-12': month({
+                    utilization: 30,
+                    utilization_to_date: 72,
+                    planned_utilization: 75,
+                }),
                 '2027-01': month({ planned_utilization: 40, planned_tentative_seconds: 12 * H }),
             },
         }),
@@ -93,7 +98,12 @@ describe('UtilizationTable', () => {
             'red',
         ]);
         expect(cells[0]?.find('[data-flag="off_plan"]').exists()).toBe(true);
+        // A8: the current month shows the figure to date and is coloured by it
+        expect(cells[1]?.text()).toContain('72%');
         expect(cells[1]?.text()).toContain('plan 75%');
+        expect(cells[1]?.attributes('aria-label')).toContain(
+            'Utilized 72% to date · 30% of full month'
+        );
         expect(cells[2]?.text()).toContain('+12 h tent.');
     });
 
@@ -101,11 +111,28 @@ describe('UtilizationTable', () => {
         const wrapper = mountTable();
         const targets = wrapper.findAll('[data-testid="utilization_target"]');
         expect(targets[0]?.text()).toBe('Target 80%');
-        expect(targets[0]?.attributes('title')).toBe('80%: default for the job title Designer');
+        const hints = wrapper.findAllComponents(Hint).map((hint) => hint.props('text'));
+        expect(hints).toContain('80%: default for the job title Designer');
+        expect(hints).toContain('Completed month, more than 10 points under target.');
         expect(targets[1]?.text()).toBe('No target');
         expect(wrapper.find('[data-testid="utilization_cap"]').text()).toContain('cap 95%');
+        expect(wrapper.find('[data-testid="utilization_cap"]').attributes('title')).toBeUndefined();
         expect(wrapper.find('[data-testid="utilization_totals"]').text()).toContain('30%');
         expect(wrapper.findAll('[data-testid="utilization_sparkline"]')).toHaveLength(2);
+    });
+
+    it('uses the amber points of the organization in the under target hint', () => {
+        const wrapper = mount(UtilizationTable, {
+            props: {
+                report,
+                months: report.months,
+                loading: false,
+                selected: null,
+                amberPoints: 5,
+            },
+        });
+        const hints = wrapper.findAllComponents(Hint).map((hint) => hint.props('text'));
+        expect(hints).toContain('Completed month, more than 5 points under target.');
     });
 
     it('emits the person and month of a clicked cell', async () => {

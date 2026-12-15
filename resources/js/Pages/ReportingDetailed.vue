@@ -18,7 +18,12 @@ import {
 } from '@/packages/ui/src';
 import { SecondaryButton } from '@/packages/ui/src';
 import { computed, onMounted, ref, watch } from 'vue';
-import { getDayJsInstance, getLocalizedDayJs } from '@/packages/ui/src/utils/time';
+import {
+    getDayJsInstance,
+    getLocalizedDayJs,
+    getLocalizedDayJsFromMinutes,
+} from '@/packages/ui/src/utils/time';
+import { useReportingUrlFilters } from '@/Components/Common/Reporting/reportingUrlFilters';
 import { storeToRefs } from 'pinia';
 import {
     api,
@@ -78,6 +83,29 @@ const entryType = ref<'work' | 'break' | null>('work');
 const roundingEnabled = ref<boolean>(false);
 const roundingType = ref<TimeEntryRoundingType>('nearest');
 const roundingMinutes = ref<number>(15);
+
+// A8: the filters live in the URL, so a view can be bookmarked or shared and carries to the Overview
+useReportingUrlFilters(
+    {
+        members: selectedMembers,
+        projects: selectedProjects,
+        tasks: selectedTasks,
+        clients: selectedClients,
+        tags: selectedTags,
+        tagMatchType,
+        billable,
+        entryType,
+        roundingEnabled,
+        roundingType,
+        roundingMinutes,
+        startDate,
+        endDate,
+    },
+    {
+        toDay: (value) => getLocalizedDayJs(value).format('YYYY-MM-DD'),
+        fromDay: (day) => getLocalizedDayJsFromMinutes(day, 0).format(),
+    }
+);
 
 const { members } = useMembersQuery();
 const { organization } = useOrganizationQuery(getCurrentOrganizationId()!);

@@ -360,6 +360,11 @@ class UtilizationService
 
         $targets = $this->targetService->targetsFor($organization, $members);
         $capacities = $this->capacityService->capacitiesByMonth($members, $monthKeys);
+        // A8: capacity to date of the current month (working days up to and including today, same leave and holiday
+        // rules), so a month that is not over yet can also be compared with the time that could have been tracked
+        $capacitiesToDate = isset($wantedMonths[$currentMonth])
+            ? $this->capacityService->capacitiesByMonth($members, [$currentMonth], $today->format(WeekService::DATE_FORMAT))
+            : [];
         $lines = $this->planLines($memberIds);
 
         /** @var array<string, array<string, PlannedFigures>> $planned */
@@ -462,6 +467,7 @@ class UtilizationService
                     $monthKey,
                     $currentMonth,
                     $capacities[$memberId][$monthKey] ?? 0,
+                    $this->capacityToDate($monthKey, $currentMonth, $capacities[$memberId][$monthKey] ?? 0, $capacitiesToDate[$memberId][$monthKey] ?? 0),
                     $target->target,
                     $planned[$memberId][$monthKey] ?? ['billable' => 0, 'internal' => 0, 'tentative' => 0, 'firm' => 0],
                     $actual[$memberId][$monthKey] ?? ['billable' => 0, 'non_billable' => 0, 'internal' => 0, 'total' => 0, 'off_plan' => 0, 'rate_seconds' => 0, 'rated_billable_seconds' => 0],
@@ -500,6 +506,7 @@ class UtilizationService
         string $monthKey,
         string $currentMonth,
         int $capacity,
+        int $capacityToDate,
         ?int $target,
         array $planned,
         array $actual,
@@ -512,11 +519,14 @@ class UtilizationService
         $isFuture = $monthKey > $currentMonth;
 
         $utilization = ($capacity > 0 && ! $isFuture) ? $this->percent($actual['billable'], $capacity) : null;
+        $utilizationToDate = ($capacityToDate > 0 && ! $isFuture) ? $this->percent($actual['billable'], $capacityToDate) : null;
         $plannedUtilization = $capacity > 0 ? $this->percent($planned['billable'], $capacity) : null;
         $variance = null;
+        $varianceToDate = null;
         if ($target !== null) {
             $compared = $isFuture ? $plannedUtilization : $utilization;
             $variance = $compared !== null ? $compared - $target : null;
+            $varianceToDate = $utilizationToDate !== null ? $utilizationToDate - $target : null;
         }
 
         $flags = [];
@@ -569,7 +579,26 @@ class UtilizationService
             contractCapUsedSeconds: $capUsed,
             flags: $flags,
             money: $money,
+            capacityToDateSeconds: $capacityToDate,
+            utilizationToDate: $utilizationToDate,
+            varianceToDate: $varianceToDate,
         );
+    }
+
+    /**
+     * A8: capacity of the days up to and including today. Past months are over (the whole capacity), future months
+     * have not started (0), the current month counts its days up to today.
+     */
+    private function capacityToDate(string $monthKey, string $currentMonth, int $capacity, int $currentMonthCapacityToDate): int
+    {
+        if ($monthKey < $currentMonth) {
+            return $capacity;
+        }
+        if ($monthKey > $currentMonth) {
+            return 0;
+        }
+
+        return $currentMonthCapacityToDate;
     }
 
     /**
@@ -629,6 +658,7 @@ class UtilizationService
         $totals = [];
         foreach ($monthKeys as $monthKey) {
             $capacity = 0;
+            $capacityToDate = 0;
             $targetCapacity = 0;
             $targetSeconds = null;
             $plannedBillable = 0;
@@ -643,6 +673,7 @@ class UtilizationService
             foreach ($people as $person) {
                 $month = $person->months[$monthKey];
                 $capacity += $month->capacitySeconds;
+                $capacityToDate += $month->capacityToDateSeconds;
                 if ($month->targetSeconds !== null) {
                     $targetSeconds = ($targetSeconds ?? 0) + $month->targetSeconds;
                     $targetCapacity += $month->capacitySeconds;
@@ -664,12 +695,15 @@ class UtilizationService
 
             $isFuture = $monthKey > $currentMonth;
             $utilization = ($capacity > 0 && ! $isFuture) ? $this->percent($actualBillable, $capacity) : null;
+            $utilizationToDate = ($capacityToDate > 0 && ! $isFuture) ? $this->percent($actualBillable, $capacityToDate) : null;
             $plannedUtilization = $capacity > 0 ? $this->percent($plannedBillable, $capacity) : null;
             $variance = null;
+            $varianceToDate = null;
             if ($targetSeconds !== null && $targetCapacity > 0) {
                 $blendedTarget = $this->percent($targetSeconds, $targetCapacity);
                 $compared = $isFuture ? $plannedUtilization : $utilization;
                 $variance = $compared !== null ? $compared - $blendedTarget : null;
+                $varianceToDate = $utilizationToDate !== null ? $utilizationToDate - $blendedTarget : null;
             }
 
             $money = null;
@@ -698,6 +732,9 @@ class UtilizationService
                 contractCapUsedSeconds: $capUsed,
                 flags: [],
                 money: $money,
+                capacityToDateSeconds: $capacityToDate,
+                utilizationToDate: $utilizationToDate,
+                varianceToDate: $varianceToDate,
             );
         }
 

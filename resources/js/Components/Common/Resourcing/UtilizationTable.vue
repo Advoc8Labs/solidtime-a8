@@ -3,6 +3,8 @@ import { computed, type Component } from 'vue';
 import { Armchair, Flame, Gauge, OctagonAlert, Shuffle, TrendingDown } from '@lucide/vue';
 import { twMerge } from 'tailwind-merge';
 import type { UtilizationPerson, UtilizationReport } from '@/packages/api/src';
+import Hint from '@/packages/ui/src/tooltip/Hint.vue';
+import InfoTip from '@/packages/ui/src/tooltip/InfoTip.vue';
 import UtilizationCapBar from './UtilizationCapBar.vue';
 import UtilizationSparkline from './UtilizationSparkline.vue';
 import {
@@ -10,9 +12,11 @@ import {
     FLAG_ORDER,
     TONE_TEXT_CLASS,
     cellClass,
+    cellSummary,
     cellView,
     contractCapUsage,
     employmentTypeLabel,
+    flagDescription,
     formatPercent,
     groupByDepartment,
     monthLabel,
@@ -86,11 +90,10 @@ function trendLabel(person: UtilizationPerson): string {
 function cellTitle(person: UtilizationPerson, month: string): string {
     const cell = view(person, month);
     const parts = [`${person.name} · ${monthLabel(month)}`];
-    if (cell.isPlanned) {
-        parts.push(`Planned ${formatPercent(cell.main)}`);
-    } else {
-        parts.push(`Utilized ${formatPercent(cell.main)}`);
-        if (cell.planned !== null) parts.push(`planned ${formatPercent(cell.planned)}`);
+    // A8: the current month shows the figure to date and the full month
+    parts.push(cellSummary(cell));
+    if (!cell.isPlanned && cell.planned !== null) {
+        parts.push(`planned ${formatPercent(cell.planned)}`);
     }
     if (person.target !== null) parts.push(`target ${person.target}%`);
     for (const flag of sortedFlags(cell.flags)) {
@@ -98,6 +101,18 @@ function cellTitle(person: UtilizationPerson, month: string): string {
     }
     return parts.join(' · ');
 }
+
+function totalsTitle(month: string): string {
+    const cell = totals(month);
+    const parts = [`Total · ${monthLabel(month)}`, cellSummary(cell)];
+    if (!cell.isPlanned && cell.planned !== null) {
+        parts.push(`planned ${formatPercent(cell.planned)}`);
+    }
+    return parts.join(' · ');
+}
+
+const CURRENT_MONTH_INFO =
+    'So far: billable hours ÷ capacity of the working days up to and including today. Cells are coloured by this figure; hover a cell for the full month.';
 
 function isSelected(person: UtilizationPerson, month: string): boolean {
     return props.selected?.memberId === person.member_id && props.selected.month === month;
@@ -135,9 +150,9 @@ function isSelected(person: UtilizationPerson, month: string): boolean {
                             >
                             <span
                                 v-else-if="month === currentMonth"
-                                class="block text-[10.5px] font-normal text-text-tertiary"
-                                >to date</span
-                            >
+                                class="flex items-center justify-center gap-1 text-[10.5px] font-normal text-text-tertiary"
+                                >to date <InfoTip label="This month" :text="CURRENT_MONTH_INFO"
+                            /></span>
                         </th>
                     </tr>
                 </thead>
@@ -190,16 +205,17 @@ function isSelected(person: UtilizationPerson, month: string): boolean {
                                                 person.job_title ?? ''
                                             }}</span>
                                             <span v-if="person.job_title">·</span>
-                                            <span
-                                                class="whitespace-nowrap underline decoration-dotted underline-offset-2 cursor-help"
-                                                :title="targetSourceLabel(person)"
-                                                data-testid="utilization_target"
-                                                >{{
-                                                    person.target === null
-                                                        ? 'No target'
-                                                        : `Target ${person.target}%`
-                                                }}</span
-                                            >
+                                            <Hint :text="targetSourceLabel(person)" focusable>
+                                                <span
+                                                    class="whitespace-nowrap underline decoration-dotted underline-offset-2 cursor-help"
+                                                    data-testid="utilization_target"
+                                                    >{{
+                                                        person.target === null
+                                                            ? 'No target'
+                                                            : `Target ${person.target}%`
+                                                    }}</span
+                                                >
+                                            </Hint>
                                         </div>
                                         <UtilizationCapBar :usage="cap(person)" />
                                     </div>
@@ -213,44 +229,51 @@ function isSelected(person: UtilizationPerson, month: string): boolean {
                                 v-for="month in months"
                                 :key="month"
                                 class="p-0.5 border-b border-card-background-separator">
-                                <button
-                                    type="button"
-                                    :title="cellTitle(person, month)"
-                                    :aria-label="cellTitle(person, month)"
-                                    :data-month="month"
-                                    :data-tone="view(person, month).tone"
-                                    data-testid="utilization_cell"
-                                    :class="
-                                        twMerge(
-                                            'w-full h-12 rounded flex flex-col items-center justify-center leading-tight tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:ring-1 hover:ring-card-border',
-                                            cellClass(view(person, month)),
-                                            view(person, month).isPlanned && 'italic',
-                                            isSelected(person, month) && 'ring-2 ring-accent-500'
-                                        )
-                                    "
-                                    @click="emit('select', person, month)">
-                                    <span class="flex items-center gap-1">
-                                        <span>{{ formatPercent(view(person, month).main) }}</span>
-                                        <component
-                                            :is="FLAG_ICONS[flag]"
-                                            v-for="flag in sortedFlags(view(person, month).flags)"
-                                            :key="flag"
-                                            class="size-3 not-italic"
-                                            :class="TONE_TEXT_CLASS[FLAG_META[flag].tone]"
-                                            :data-flag="flag"
-                                            aria-hidden="true" />
-                                    </span>
-                                    <span
-                                        v-if="view(person, month).planned !== null"
-                                        class="text-[10.5px] text-text-secondary"
-                                        >plan {{ formatPercent(view(person, month).planned) }}</span
-                                    >
-                                    <span
-                                        v-if="view(person, month).tentative"
-                                        class="text-[10.5px] text-purple-600 dark:text-purple-300"
-                                        >{{ view(person, month).tentative }}</span
-                                    >
-                                </button>
+                                <Hint :text="cellTitle(person, month)">
+                                    <button
+                                        type="button"
+                                        :aria-label="cellTitle(person, month)"
+                                        :data-month="month"
+                                        :data-tone="view(person, month).tone"
+                                        data-testid="utilization_cell"
+                                        :class="
+                                            twMerge(
+                                                'w-full h-12 rounded flex flex-col items-center justify-center leading-tight tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:ring-1 hover:ring-card-border',
+                                                cellClass(view(person, month)),
+                                                view(person, month).isPlanned && 'italic',
+                                                isSelected(person, month) &&
+                                                    'ring-2 ring-accent-500'
+                                            )
+                                        "
+                                        @click="emit('select', person, month)">
+                                        <span class="flex items-center gap-1">
+                                            <span>{{
+                                                formatPercent(view(person, month).main)
+                                            }}</span>
+                                            <component
+                                                :is="FLAG_ICONS[flag]"
+                                                v-for="flag in sortedFlags(
+                                                    view(person, month).flags
+                                                )"
+                                                :key="flag"
+                                                class="size-3 not-italic"
+                                                :class="TONE_TEXT_CLASS[FLAG_META[flag].tone]"
+                                                :data-flag="flag"
+                                                aria-hidden="true" />
+                                        </span>
+                                        <span
+                                            v-if="view(person, month).planned !== null"
+                                            class="text-[10.5px] text-text-secondary"
+                                            >plan
+                                            {{ formatPercent(view(person, month).planned) }}</span
+                                        >
+                                        <span
+                                            v-if="view(person, month).tentative"
+                                            class="text-[10.5px] text-purple-600 dark:text-purple-300"
+                                            >{{ view(person, month).tentative }}</span
+                                        >
+                                    </button>
+                                </Hint>
                             </td>
                         </tr>
                     </template>
@@ -267,26 +290,30 @@ function isSelected(person: UtilizationPerson, month: string): boolean {
                             >
                         </th>
                         <td v-for="month in months" :key="month" class="p-0.5">
-                            <div
-                                :class="
-                                    twMerge(
-                                        'w-full h-12 rounded flex flex-col items-center justify-center leading-tight tabular-nums',
-                                        cellClass(totals(month)),
-                                        totals(month).isPlanned && 'italic'
-                                    )
-                                ">
-                                <span>{{ formatPercent(totals(month).main) }}</span>
-                                <span
-                                    v-if="totals(month).planned !== null"
-                                    class="text-[10.5px] font-normal text-text-secondary"
-                                    >plan {{ formatPercent(totals(month).planned) }}</span
-                                >
-                                <span
-                                    v-if="totals(month).tentative"
-                                    class="text-[10.5px] font-normal text-purple-600 dark:text-purple-300"
-                                    >{{ totals(month).tentative }}</span
-                                >
-                            </div>
+                            <Hint :text="totalsTitle(month)">
+                                <div
+                                    tabindex="0"
+                                    data-testid="utilization_totals_cell"
+                                    :class="
+                                        twMerge(
+                                            'w-full h-12 rounded flex flex-col items-center justify-center leading-tight tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                            cellClass(totals(month)),
+                                            totals(month).isPlanned && 'italic'
+                                        )
+                                    ">
+                                    <span>{{ formatPercent(totals(month).main) }}</span>
+                                    <span
+                                        v-if="totals(month).planned !== null"
+                                        class="text-[10.5px] font-normal text-text-secondary"
+                                        >plan {{ formatPercent(totals(month).planned) }}</span
+                                    >
+                                    <span
+                                        v-if="totals(month).tentative"
+                                        class="text-[10.5px] font-normal text-purple-600 dark:text-purple-300"
+                                        >{{ totals(month).tentative }}</span
+                                    >
+                                </div>
+                            </Hint>
                         </td>
                     </tr>
                 </tbody>
@@ -295,17 +322,17 @@ function isSelected(person: UtilizationPerson, month: string): boolean {
         <ul
             class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-text-tertiary"
             data-testid="utilization_flag_legend">
-            <li
-                v-for="flag in FLAG_ORDER"
-                :key="flag"
-                class="flex items-center gap-1"
-                :title="FLAG_META[flag].description">
-                <component
-                    :is="FLAG_ICONS[flag]"
-                    class="size-3"
-                    :class="TONE_TEXT_CLASS[FLAG_META[flag].tone]"
-                    aria-hidden="true" />
-                {{ FLAG_META[flag].label }}
+            <li v-for="flag in FLAG_ORDER" :key="flag" :data-flag="flag">
+                <Hint :text="flagDescription(flag, amberPoints)" focusable>
+                    <span class="flex items-center gap-1">
+                        <component
+                            :is="FLAG_ICONS[flag]"
+                            class="size-3"
+                            :class="TONE_TEXT_CLASS[FLAG_META[flag].tone]"
+                            aria-hidden="true" />
+                        {{ FLAG_META[flag].label }}
+                    </span>
+                </Hint>
             </li>
         </ul>
     </div>

@@ -1122,6 +1122,9 @@ const UtilizationMonth = z
         variance: z.union([z.number(), z.null()]),
         contract_cap_used_seconds: z.union([z.number().int(), z.null()]),
         flags: z.array(z.string()),
+        capacity_to_date_seconds: z.number().int().optional(),
+        utilization_to_date: z.union([z.number(), z.null()]).optional(),
+        variance_to_date: z.union([z.number(), z.null()]).optional(),
         money: z
             .object({
                 revenue: z.union([z.number().int(), z.null()]),
@@ -1283,6 +1286,23 @@ const DetailedWithDataReportResource = z
                 history_group: z.string(),
                 start: z.string(),
                 end: z.string(),
+                // A8: report timezone and saved filter summary (counts only)
+                timezone: z.string().optional(),
+                filters: z
+                    .object({
+                        billable: z.union([z.boolean(), z.null()]),
+                        time_entry_type: z.union([z.string(), z.null()]),
+                        tag_match_type: z.union([z.string(), z.null()]),
+                        rounding_type: z.union([z.string(), z.null()]),
+                        rounding_minutes: z.union([z.number().int(), z.null()]),
+                        member_count: z.number().int(),
+                        project_count: z.number().int(),
+                        client_count: z.number().int(),
+                        task_count: z.number().int(),
+                        tag_count: z.number().int(),
+                    })
+                    .passthrough()
+                    .optional(),
             })
             .passthrough(),
         data: z
@@ -1673,14 +1693,17 @@ const UtilizationSummaryResource = z
                     is_placeholder: z.boolean(),
                     target_source: z.union([z.string(), z.null()]),
                     capacity_seconds: z.number().int(),
+                    capacity_to_date_seconds: z.number().int(),
                     billable_seconds: z.number().int(),
                     non_billable_seconds: z.number().int(),
                     internal_seconds: z.number().int(),
                     tracked_seconds: z.number().int(),
                     planned_billable_seconds: z.number().int(),
                     utilization: z.union([z.number(), z.null()]),
+                    utilization_to_date: z.union([z.number(), z.null()]),
                     target: z.union([z.number(), z.null()]),
                     variance: z.union([z.number(), z.null()]),
+                    variance_to_date: z.union([z.number(), z.null()]),
                     band: z.enum(['green', 'amber', 'red', 'none']),
                     money: z
                         .object({
@@ -1696,14 +1719,17 @@ const UtilizationSummaryResource = z
         totals: z
             .object({
                 capacity_seconds: z.number().int(),
+                capacity_to_date_seconds: z.number().int(),
                 billable_seconds: z.number().int(),
                 non_billable_seconds: z.number().int(),
                 internal_seconds: z.number().int(),
                 tracked_seconds: z.number().int(),
                 planned_billable_seconds: z.number().int(),
                 utilization: z.union([z.number(), z.null()]),
+                utilization_to_date: z.union([z.number(), z.null()]),
                 target: z.union([z.number(), z.null()]),
                 variance: z.union([z.number(), z.null()]),
+                variance_to_date: z.union([z.number(), z.null()]),
                 band: z.enum(['green', 'amber', 'red', 'none']),
                 money: z
                     .object({

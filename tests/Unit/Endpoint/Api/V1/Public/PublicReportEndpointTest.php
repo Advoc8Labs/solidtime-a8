@@ -136,6 +136,19 @@ class PublicReportEndpointTest extends ApiEndpointTestAbstract
                 'history_group' => $reportDto->historyGroup->value,
                 'start' => $reportDto->start->toIso8601ZuluString(),
                 'end' => $reportDto->end->toIso8601ZuluString(),
+                'timezone' => $timezone,
+                'filters' => [
+                    'billable' => null,
+                    'time_entry_type' => null,
+                    'tag_match_type' => null,
+                    'rounding_type' => null,
+                    'rounding_minutes' => null,
+                    'member_count' => 0,
+                    'project_count' => 0,
+                    'client_count' => 0,
+                    'task_count' => 0,
+                    'tag_count' => 0,
+                ],
             ],
             'data' => [
                 'seconds' => 300,
@@ -318,6 +331,15 @@ class PublicReportEndpointTest extends ApiEndpointTestAbstract
                 'history_group' => $reportDto->historyGroup->value,
                 'start' => $reportDto->start->toIso8601ZuluString(),
                 'end' => $reportDto->end->toIso8601ZuluString(),
+                'timezone' => 'Europe/Vienna',
+                'filters' => [
+                    'billable' => true,
+                    'member_count' => 0,
+                    'project_count' => 1,
+                    'client_count' => 1,
+                    'task_count' => 1,
+                    'tag_count' => 1,
+                ],
             ],
             'data' => [
                 'seconds' => 100,
@@ -707,6 +729,11 @@ class PublicReportEndpointTest extends ApiEndpointTestAbstract
         // Assert
         $response->assertOk();
         $response->assertJson([
+            'properties' => [
+                'filters' => [
+                    'time_entry_type' => TimeEntryType::Break->value,
+                ],
+            ],
             'data' => [
                 'seconds' => 200,
                 'cost' => 0,

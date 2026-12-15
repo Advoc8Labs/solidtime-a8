@@ -157,6 +157,15 @@ class UtilizationEndpointTest extends ApiEndpointTestAbstract
         $response->assertJsonPath('data.people.0.months.2026-11.contract_cap_used_seconds', 2 * self::HOUR);
         $response->assertJsonPath('data.people.0.months.2026-11.flags', ['under_target']);
         $response->assertJsonPath('data.people.0.months.2026-11.money', ['revenue' => 20000, 'cost' => 10000, 'margin' => 10000]);
+        // Past months: the figures to date are the full month; current month: 12 working days up to wednesday the 16th
+        $response->assertJsonPath('data.people.0.months.2026-11.capacity_to_date_seconds', 168 * self::HOUR);
+        $response->assertJsonPath('data.people.0.months.2026-11.utilization_to_date', 1);
+        $response->assertJsonPath('data.people.0.months.2026-11.variance_to_date', -79);
+        $response->assertJsonPath('data.people.0.months.2026-12.capacity_seconds', 184 * self::HOUR);
+        $response->assertJsonPath('data.people.0.months.2026-12.capacity_to_date_seconds', 96 * self::HOUR);
+        $response->assertJsonPath('data.people.0.months.2026-12.utilization_to_date', 0);
+        $response->assertJsonPath('data.people.0.months.2027-01.capacity_to_date_seconds', 0);
+        $response->assertJsonPath('data.people.0.months.2027-01.utilization_to_date', null);
         // The week of 2026-12-28 is split: 4 working days in december, 1 in january
         $response->assertJsonPath('data.people.0.months.2026-12.planned_billable_seconds', 38 * self::HOUR);
         $response->assertJsonPath('data.people.0.months.2027-01.utilization', null);
@@ -168,6 +177,7 @@ class UtilizationEndpointTest extends ApiEndpointTestAbstract
         $response->assertJsonPath('data.totals.2026-11.actual_billable_seconds', 2 * self::HOUR);
         $response->assertJsonPath('data.totals.2026-11.flags', []);
         $response->assertJsonPath('data.totals.2026-11.money.revenue', 20000);
+        $response->assertJsonPath('data.totals.2026-12.capacity_to_date_seconds', $peopleCount * 96 * self::HOUR);
     }
 
     public function test_report_defaults_to_three_months_before_and_two_months_after_the_current_month(): void

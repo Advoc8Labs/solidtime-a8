@@ -20,6 +20,11 @@ import TagDropdown from '@/packages/ui/src/Tag/TagDropdown.vue';
 import { useTagsQuery } from '@/utils/useTagsQuery';
 import { useTagsStore } from '@/utils/useTags';
 import type { TagMatchType } from '@/types/reporting';
+import { computed } from 'vue';
+import {
+    DEFAULT_REPORTING_FILTERS,
+    hasActiveFilters,
+} from '@/Components/Common/Reporting/reportingUrlFilters';
 
 type TimeEntryRoundingType = 'up' | 'down' | 'nearest';
 
@@ -59,6 +64,36 @@ function selectTagMatchType(value: AcceptableValue) {
 
 async function createTag(name: string) {
     return await useTagsStore().createTag(name);
+}
+
+// A8: one click back to the unfiltered view (the dates stay)
+const filtersActive = computed(() =>
+    hasActiveFilters({
+        ...DEFAULT_REPORTING_FILTERS,
+        members: selectedMembers.value,
+        projects: selectedProjects.value,
+        tasks: selectedTasks.value,
+        clients: selectedClients.value,
+        tags: selectedTags.value,
+        billable: billable.value,
+        entryType: entryType.value,
+        rounding: roundingEnabled.value
+            ? { type: roundingType.value, minutes: roundingMinutes.value }
+            : null,
+    })
+);
+
+function clearFilters() {
+    selectedMembers.value = [];
+    selectedProjects.value = [];
+    selectedTasks.value = [];
+    selectedClients.value = [];
+    selectedTags.value = [];
+    tagMatchType.value = DEFAULT_REPORTING_FILTERS.tagMatchType;
+    billable.value = DEFAULT_REPORTING_FILTERS.billable;
+    entryType.value = DEFAULT_REPORTING_FILTERS.entryType;
+    roundingEnabled.value = false;
+    emit('submit');
 }
 </script>
 
@@ -170,7 +205,11 @@ async function createTag(name: string) {
                                         : 'text-text-quaternary'
                                 " />
                             <span class="text-text-secondary">{{
-                                billable === 'false' ? 'Non Billable' : 'Billable'
+                                billable === 'false'
+                                    ? 'Non Billable'
+                                    : billable === 'true'
+                                      ? 'Billable'
+                                      : 'Billable: any'
                             }}</span>
                         </SelectValue>
                     </SelectTrigger>
@@ -217,6 +256,14 @@ async function createTag(name: string) {
                     v-model:type="roundingType"
                     v-model:minutes="roundingMinutes"
                     @change="emit('submit')" />
+                <Button
+                    v-if="filtersActive"
+                    variant="ghost"
+                    size="sm"
+                    data-testid="reporting_clear_filters"
+                    @click="clearFilters">
+                    Clear filters
+                </Button>
             </div>
             <div>
                 <DateRangePicker

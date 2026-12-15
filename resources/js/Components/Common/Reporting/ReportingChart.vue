@@ -14,6 +14,11 @@ import {
 } from 'echarts/components';
 import type { AggregatedTimeEntries, Organization } from '@/packages/api/src';
 import { useCssVariable } from '@/packages/ui/src';
+import {
+    axisHoursLabel,
+    chartAriaLabel,
+    chartSummaryRows,
+} from '@/Components/Common/Reporting/reportingChartText';
 
 use([CanvasRenderer, BarChart, TitleComponent, GridComponent, TooltipComponent, LegendComponent]);
 
@@ -23,10 +28,35 @@ const organization = inject<ComputedRef<Organization>>('organization');
 const chart = shallowRef(null);
 type GroupedData = AggregatedTimeEntries['grouped_data'];
 
-const props = defineProps<{
-    groupedData: GroupedData;
-    groupedType: string | null;
-}>();
+const props = withDefaults(
+    defineProps<{
+        groupedData: GroupedData;
+        groupedType: string | null;
+        /** Second line of the empty state; the public shared report has no filters to change. */
+        emptyHint?: string;
+    }>(),
+    { emptyHint: 'Try to change the filters and time range' }
+);
+
+function formatDurationValue(value: number): string {
+    return formatReportingDuration(
+        value,
+        organization?.value?.interval_format,
+        organization?.value?.number_format
+    );
+}
+
+// A8: the chart is a canvas; its accessible name carries the figures.
+const chartLabel = computed(() =>
+    chartAriaLabel(
+        props.groupedType === 'week' ? 'Tracked time per week' : 'Tracked time per date',
+        chartSummaryRows(
+            xAxisLabels.value ?? [],
+            props.groupedData?.map((el) => el.seconds) ?? [],
+            formatDurationValue
+        )
+    )
+);
 
 const xAxisLabels = computed(() => {
     if (props.groupedType === 'week') {
@@ -91,10 +121,11 @@ const option = computed(() => ({
         trigger: 'item',
     },
     grid: {
-        top: 0,
+        top: 8,
         right: 0,
         bottom: 50,
         left: 0,
+        containLabel: true,
     },
     backgroundColor: 'transparent',
     xAxis: {
@@ -122,8 +153,13 @@ const option = computed(() => ({
     },
     yAxis: {
         type: 'value',
+        // A8: hour values on the axis, so bar heights can be read
         axisLabel: {
-            show: false,
+            show: true,
+            fontSize: 11,
+            color: labelColor.value,
+            fontFamily: 'Inter, sans-serif',
+            formatter: (value: number) => axisHoursLabel(value),
         },
         splitLine: {
             lineStyle: {
@@ -136,13 +172,7 @@ const option = computed(() => ({
             data: seriesData.value,
             type: 'bar',
             tooltip: {
-                valueFormatter: (value: number) => {
-                    return formatReportingDuration(
-                        value,
-                        organization?.value?.interval_format,
-                        organization?.value?.number_format
-                    );
-                },
+                valueFormatter: (value: number) => formatDurationValue(value),
             },
         },
     ],
@@ -151,15 +181,16 @@ const option = computed(() => ({
 
 <template>
     <div class="w-[calc(100%-1px)]">
-        <v-chart
+        <div
             v-if="groupedData && groupedData?.length > 0"
-            ref="chart"
-            :autoresize="true"
-            class="chart"
-            :option="option" />
+            role="img"
+            data-testid="reporting_chart"
+            :aria-label="chartLabel">
+            <v-chart ref="chart" :autoresize="true" class="chart" :option="option" />
+        </div>
         <div v-else class="chart flex flex-col items-center justify-center">
             <p class="text-lg text-text-primary font-semibold">No time entries found</p>
-            <p>Try to change the filters and time range</p>
+            <p>{{ emptyHint }}</p>
         </div>
     </div>
 </template>

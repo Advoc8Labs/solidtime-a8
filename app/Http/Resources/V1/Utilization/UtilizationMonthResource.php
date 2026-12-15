@@ -56,6 +56,12 @@ class UtilizationMonthResource extends BaseResource
             'contract_cap_used_seconds' => $month->contractCapUsedSeconds,
             /** Flags: under_target, over_capacity, off_plan, bench, cap_near, cap_over (always empty in totals) */
             'flags' => $month->flags,
+            /** Capacity of the working days up to and including today (same leave and holiday rules): capacity_seconds in past months, 0 in future months */
+            'capacity_to_date_seconds' => $month->capacityToDateSeconds,
+            /** Actual billable ÷ capacity to date in percent: equal to utilization in past months, null in future months or without capacity to date */
+            'utilization_to_date' => $month->utilizationToDate,
+            /** Utilization to date − target in points, null without target or utilization to date */
+            'variance_to_date' => $month->varianceToDate,
         ];
 
         if ($month->money !== null) {

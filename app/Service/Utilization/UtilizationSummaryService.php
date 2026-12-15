@@ -20,20 +20,26 @@ use Carbon\CarbonInterface;
  *   (internal projects or tasks, and time without a project); internal is also given on its own.
  * - Utilization is billable ÷ capacity over the months of the period up to and including the current month; future
  *   months of the period do not count (is_partial tells when the period is not over yet).
+ * - A8: utilization to date is billable ÷ capacity to date (capacity of the working days up to and including today),
+ *   so a period that is not over yet is also measured against the time that could have been tracked so far. It equals
+ *   the utilization once the period is over.
  * - Band: green at or above the target, amber up to utilization_amber_points under it (organization setting, 10 by
- *   default), red further under, none without target or capacity.
+ *   default), red further under, none without target or capacity. A8: the band uses the utilization to date.
  *
  * @phpstan-type SummaryMoney array{revenue: int|null, cost: int|null, margin: int|null}
  * @phpstan-type SummaryFigures array{
  *     capacity_seconds: int,
+ *     capacity_to_date_seconds: int,
  *     billable_seconds: int,
  *     non_billable_seconds: int,
  *     internal_seconds: int,
  *     tracked_seconds: int,
  *     planned_billable_seconds: int,
  *     utilization: int|null,
+ *     utilization_to_date: int|null,
  *     target: int|null,
  *     variance: int|null,
+ *     variance_to_date: int|null,
  *     band: string,
  *     money: SummaryMoney|null,
  * }
@@ -264,12 +270,13 @@ class UtilizationSummaryService
     }
 
     /**
-     * @return array{capacity: int, billable: int, non_billable: int, internal: int, planned_billable: int, revenue: int|null, cost: int|null}
+     * @return array{capacity: int, capacity_to_date: int, billable: int, non_billable: int, internal: int, planned_billable: int, revenue: int|null, cost: int|null}
      */
     private function emptySums(bool $withCosts): array
     {
         return [
             'capacity' => 0,
+            'capacity_to_date' => 0,
             'billable' => 0,
             'non_billable' => 0,
             'internal' => 0,
@@ -284,7 +291,7 @@ class UtilizationSummaryService
      *
      * @param  list<string>  $months
      * @param  list<string>  $countedMonths
-     * @return array{capacity: int, billable: int, non_billable: int, internal: int, planned_billable: int, revenue: int|null, cost: int|null}
+     * @return array{capacity: int, capacity_to_date: int, billable: int, non_billable: int, internal: int, planned_billable: int, revenue: int|null, cost: int|null}
      */
     private function sumMonths(UtilizationPersonDto $person, array $months, array $countedMonths, bool $withCosts): array
     {
@@ -299,6 +306,7 @@ class UtilizationSummaryService
                 continue;
             }
             $sums['capacity'] += $figures->capacitySeconds;
+            $sums['capacity_to_date'] += $figures->capacityToDateSeconds;
             $sums['billable'] += $figures->actualBillableSeconds;
             $sums['non_billable'] += $figures->actualNonBillableSeconds;
             $sums['internal'] += $figures->actualInternalSeconds;
@@ -313,14 +321,15 @@ class UtilizationSummaryService
     }
 
     /**
-     * @param  array{capacity: int, billable: int, non_billable: int, internal: int, planned_billable: int, revenue: int|null, cost: int|null}  $a
-     * @param  array{capacity: int, billable: int, non_billable: int, internal: int, planned_billable: int, revenue: int|null, cost: int|null}  $b
-     * @return array{capacity: int, billable: int, non_billable: int, internal: int, planned_billable: int, revenue: int|null, cost: int|null}
+     * @param  array{capacity: int, capacity_to_date: int, billable: int, non_billable: int, internal: int, planned_billable: int, revenue: int|null, cost: int|null}  $a
+     * @param  array{capacity: int, capacity_to_date: int, billable: int, non_billable: int, internal: int, planned_billable: int, revenue: int|null, cost: int|null}  $b
+     * @return array{capacity: int, capacity_to_date: int, billable: int, non_billable: int, internal: int, planned_billable: int, revenue: int|null, cost: int|null}
      */
     private function addSums(array $a, array $b): array
     {
         return [
             'capacity' => $a['capacity'] + $b['capacity'],
+            'capacity_to_date' => $a['capacity_to_date'] + $b['capacity_to_date'],
             'billable' => $a['billable'] + $b['billable'],
             'non_billable' => $a['non_billable'] + $b['non_billable'],
             'internal' => $a['internal'] + $b['internal'],
@@ -331,16 +340,19 @@ class UtilizationSummaryService
     }
 
     /**
-     * @param  array{capacity: int, billable: int, non_billable: int, internal: int, planned_billable: int, revenue: int|null, cost: int|null}  $sums
+     * @param  array{capacity: int, capacity_to_date: int, billable: int, non_billable: int, internal: int, planned_billable: int, revenue: int|null, cost: int|null}  $sums
      * @return SummaryFigures
      */
     private function figures(array $sums, ?int $target, int $amberPoints, bool $withCosts): array
     {
         $utilization = $sums['capacity'] > 0 ? (int) round($sums['billable'] * 100 / $sums['capacity']) : null;
         $variance = $utilization !== null && $target !== null ? $utilization - $target : null;
+        $utilizationToDate = $sums['capacity_to_date'] > 0 ? (int) round($sums['billable'] * 100 / $sums['capacity_to_date']) : null;
+        $varianceToDate = $utilizationToDate !== null && $target !== null ? $utilizationToDate - $target : null;
 
         return [
             'capacity_seconds' => $sums['capacity'],
+            'capacity_to_date_seconds' => $sums['capacity_to_date'],
             'billable_seconds' => $sums['billable'],
             // Non-billable includes internal time, so billable + non-billable is all tracked time
             'non_billable_seconds' => $sums['non_billable'] + $sums['internal'],
@@ -348,9 +360,11 @@ class UtilizationSummaryService
             'tracked_seconds' => $sums['billable'] + $sums['non_billable'] + $sums['internal'],
             'planned_billable_seconds' => $sums['planned_billable'],
             'utilization' => $utilization,
+            'utilization_to_date' => $utilizationToDate,
             'target' => $target,
             'variance' => $variance,
-            'band' => self::band($utilization, $target, $amberPoints),
+            'variance_to_date' => $varianceToDate,
+            'band' => self::band($utilizationToDate, $target, $amberPoints),
             'money' => $withCosts ? [
                 'revenue' => $sums['revenue'],
                 'cost' => $sums['cost'],
