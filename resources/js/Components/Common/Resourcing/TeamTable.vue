@@ -186,29 +186,37 @@ function book(person: TeamPerson, monday: string) {
                         <Popover
                             :open="openCell === cellKey(person, monday)"
                             @update:open="(open: boolean) => setOpen(person, monday, open)">
-                            <Hint :text="cellHint(weekOf(person, monday))">
-                                <PopoverTrigger as-child>
-                                    <button
-                                        type="button"
-                                        :aria-label="`${person.name}, week of ${weekLabel(monday)}: ${cellHint(weekOf(person, monday))}`"
-                                        :data-bucket="loadBucket(weekOf(person, monday))"
-                                        :class="
-                                            twMerge(
-                                                'w-full h-11 rounded flex flex-col items-center justify-center leading-tight tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                                                bucketClasses[loadBucket(weekOf(person, monday))],
-                                                hasTimeOff(weekOf(person, monday)) &&
-                                                    'resourcing-hatched'
-                                            )
-                                        ">
-                                        <span>{{ cellLabel(weekOf(person, monday)).main }}</span>
+                            <!-- The hint sits inside the trigger: wrapped around it, the popover would anchor to the tooltip -->
+                            <PopoverTrigger as-child>
+                                <button
+                                    type="button"
+                                    :aria-label="`${person.name}, week of ${weekLabel(monday)}: ${cellHint(weekOf(person, monday))}`"
+                                    :data-bucket="loadBucket(weekOf(person, monday))"
+                                    :class="
+                                        twMerge(
+                                            'w-full h-11 rounded flex flex-col items-center justify-center leading-tight tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                            bucketClasses[loadBucket(weekOf(person, monday))],
+                                            hasTimeOff(weekOf(person, monday)) &&
+                                                'resourcing-hatched'
+                                        )
+                                    ">
+                                    <Hint :text="cellHint(weekOf(person, monday))">
                                         <span
-                                            v-if="cellLabel(weekOf(person, monday)).tentative"
-                                            class="text-[10.5px] text-purple-600 dark:text-purple-300"
-                                            >{{ cellLabel(weekOf(person, monday)).tentative }}</span
-                                        >
-                                    </button>
-                                </PopoverTrigger>
-                            </Hint>
+                                            class="flex flex-col items-center justify-center w-full h-full">
+                                            <span>{{
+                                                cellLabel(weekOf(person, monday)).main
+                                            }}</span>
+                                            <span
+                                                v-if="cellLabel(weekOf(person, monday)).tentative"
+                                                class="text-[10.5px] text-purple-600 dark:text-purple-300"
+                                                >{{
+                                                    cellLabel(weekOf(person, monday)).tentative
+                                                }}</span
+                                            >
+                                        </span>
+                                    </Hint>
+                                </button>
+                            </PopoverTrigger>
                             <PopoverContent class="w-72 p-3 space-y-2 text-sm" align="start">
                                 <div class="font-semibold text-text-primary">
                                     {{ person.name }} · week of {{ weekLabel(monday) }}

@@ -145,7 +145,7 @@ test('test that a shared report can be edited to toggle public/private and then 
     await page.getByRole('menuitem', { name: /^Edit Report/ }).click();
 
     // Uncheck public and save
-    await page.getByLabel('Public').click();
+    await page.getByLabel('Public', { exact: true }).click();
     await Promise.all([
         page.waitForResponse(
             (response) =>
@@ -507,7 +507,7 @@ test('test that creating a report with an expiration date works', async ({ page,
 
     // Open the save report modal
     await page.getByRole('button', { name: 'Save Report' }).click();
-    await page.getByLabel('Name').fill(reportName);
+    await page.getByLabel('Name', { exact: true }).fill(reportName);
 
     // The "Public" checkbox should be checked by default, showing the date picker
     const datePicker = page
@@ -558,10 +558,10 @@ test('test that editing a report to make it public with expiration date works', 
 
     // Open the save report modal and create a private report
     await page.getByRole('button', { name: 'Save Report' }).click();
-    await page.getByLabel('Name').fill(reportName);
+    await page.getByLabel('Name', { exact: true }).fill(reportName);
 
     // Uncheck "Public" to create a private report
-    await page.getByLabel('Public').click();
+    await page.getByLabel('Public', { exact: true }).click();
 
     await Promise.all([
         page.waitForResponse(
@@ -585,7 +585,7 @@ test('test that editing a report to make it public with expiration date works', 
     await page.getByRole('menuitem', { name: /^Edit Report/ }).click();
 
     // Check "Public" to make it public - this should show the date picker
-    await page.getByLabel('Public').click();
+    await page.getByLabel('Public', { exact: true }).click();
 
     // The date picker should now be visible
     const datePicker = page

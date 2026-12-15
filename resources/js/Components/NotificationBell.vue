@@ -25,27 +25,28 @@ function timeAgo(createdAt: string | null): string {
 
 <template>
     <Popover>
-        <!-- A8: an icon-only button gets a tooltip -->
-        <Hint text="Notifications">
-            <PopoverTrigger as-child>
-                <Button
-                    variant="ghost"
-                    size="icon"
-                    class="relative h-7 w-7 flex-shrink-0"
-                    data-testid="notification_bell"
-                    :aria-label="
-                        unreadCount > 0 ? `${unreadCount} unread notifications` : 'Notifications'
-                    ">
+        <!-- A8: an icon-only button gets a tooltip. The hint sits inside the trigger: wrapped around
+             it, the popover would anchor to the tooltip and open off-screen. -->
+        <PopoverTrigger as-child>
+            <Button
+                variant="ghost"
+                size="icon"
+                class="relative h-7 w-7 flex-shrink-0"
+                data-testid="notification_bell"
+                :aria-label="
+                    unreadCount > 0 ? `${unreadCount} unread notifications` : 'Notifications'
+                ">
+                <Hint text="Notifications">
                     <BellIcon class="h-4 w-4 text-icon-default" />
-                    <span
-                        v-if="unreadCount > 0"
-                        data-testid="notification_bell_count"
-                        class="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] rounded-full bg-red-500 px-1 text-[10px] font-semibold leading-[15px] text-white">
-                        {{ unreadCount > 9 ? '9+' : unreadCount }}
-                    </span>
-                </Button>
-            </PopoverTrigger>
-        </Hint>
+                </Hint>
+                <span
+                    v-if="unreadCount > 0"
+                    data-testid="notification_bell_count"
+                    class="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] rounded-full bg-red-500 px-1 text-[10px] font-semibold leading-[15px] text-white">
+                    {{ unreadCount > 9 ? '9+' : unreadCount }}
+                </span>
+            </Button>
+        </PopoverTrigger>
         <PopoverContent class="w-80 p-0" align="start">
             <div
                 class="flex items-center justify-between px-4 py-2.5 border-b border-default-background-separator">

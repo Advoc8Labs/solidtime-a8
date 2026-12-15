@@ -60,14 +60,15 @@ const organizationName = computed(() => page.props.auth.user.current_team.name);
         </div>
     </Hint>
     <DropdownMenu v-else>
-        <!-- A8: the full name on hover and focus, the button truncates long names -->
-        <Hint :text="organizationName" side="bottom">
-            <DropdownMenuTrigger
-                class="flex w-full text-left hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-ring cursor-pointer transition pl-2 py-1 rounded w-full items-center justify-between"
-                as-child>
-                <button
-                    data-testid="organization_switcher"
-                    :aria-label="`Organization: ${organizationName}`">
+        <!-- A8: the full name on hover, the button truncates long names. The hint sits inside the
+             trigger: wrapped around it, the menu would anchor to the tooltip and open off-screen. -->
+        <DropdownMenuTrigger
+            class="flex w-full text-left hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-ring cursor-pointer transition pl-2 py-1 rounded w-full items-center justify-between"
+            as-child>
+            <button
+                data-testid="organization_switcher"
+                :aria-label="`Organization: ${organizationName}`">
+                <Hint :text="organizationName" side="bottom">
                     <div class="flex flex-1 space-x-2 items-center w-[calc(100%-30px)]">
                         <div
                             class="rounded bg-blue-900 font-medium text-xs flex-shrink-0 text-white w-5 h-5 flex items-center justify-center">
@@ -77,14 +78,14 @@ const organizationName = computed(() => page.props.auth.user.current_team.name);
                             {{ page.props.auth.user.current_team.name }}
                         </span>
                     </div>
-                    <div class="w-[30px]">
-                        <div class="p-1 rounded-full flex items-center w-6 h-6">
-                            <ChevronDownIcon class="w-4 sm:w-full mt-[1px]"></ChevronDownIcon>
-                        </div>
+                </Hint>
+                <div class="w-[30px]">
+                    <div class="p-1 rounded-full flex items-center w-6 h-6">
+                        <ChevronDownIcon class="w-4 sm:w-full mt-[1px]"></ChevronDownIcon>
                     </div>
-                </button>
-            </DropdownMenuTrigger>
-        </Hint>
+                </div>
+            </button>
+        </DropdownMenuTrigger>
 
         <DropdownMenuContent align="start">
             <div class="w-60">

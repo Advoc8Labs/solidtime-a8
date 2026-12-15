@@ -480,6 +480,8 @@ test('test that sorting projects by all columns works', async ({ page, ctx }) =>
     await clearTableState(page, 'project-table-state');
     await page.reload();
     await expect(page.getByTestId('project_table')).toBeVisible();
+    // A8: the list opens on active projects; show all, BBB is archived
+    await removeStatusFilter(page);
     await expect(page.getByText('AAA Project')).toBeVisible();
     await expect(page.getByText('BBB Project')).toBeVisible();
     await expect(page.getByText('CCC Project')).toBeVisible();
@@ -1012,6 +1014,8 @@ test('test that project context menu archive archives the project', async ({ pag
     const projectName = 'CtxArchiveProject ' + Math.floor(1 + Math.random() * 10000);
     await createProjectViaApi(ctx, { name: projectName });
     await goToProjectsOverview(page);
+    // A8: the list opens on active projects; show all so the archived project stays in view
+    await removeStatusFilter(page);
 
     const row = page.getByRole('row').filter({ hasText: projectName }).first();
     await expect(row).toBeVisible();
@@ -1026,7 +1030,7 @@ test('test that project context menu archive archives the project', async ({ pag
         ),
         page.getByRole('menuitem', { name: 'Archive' }).click(),
     ]);
-    // After archiving, the project stays visible (default filter is 'all') but status changes to 'Archived'
+    // With every status shown, the project stays visible and its status changes to 'Archived'
     await expect(row).toContainText('Archived');
 });
 
