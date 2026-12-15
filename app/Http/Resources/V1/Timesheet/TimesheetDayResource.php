@@ -41,6 +41,10 @@ class TimesheetDayResource extends BaseResource
             'reviewed_by_name' => $this->resource->reviewedBy?->user->name,
             /** Comment of the approver when the day was returned */
             'comment' => $this->resource->comment,
+            /** @var string|null $reopen_requested_at A8: when the member asked to reopen the approved day; null when there is no open request */
+            'reopen_requested_at' => $this->formatDateTime($this->resource->reopen_requested_at),
+            /** A8: the member's message with the open reopen request */
+            'reopen_request_message' => $this->resource->reopen_request_message,
         ];
     }
 }

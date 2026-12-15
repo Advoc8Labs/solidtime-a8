@@ -45,6 +45,12 @@ class TimesheetApprovalIndexRequest extends BaseFormRequest
                 'string',
                 'uuid',
             ],
+            // A8: true: only days whose member asked to reopen them (with status approved), whatever start and end
+            'reopen_requested' => [
+                'nullable',
+                'string',
+                'in:true,false',
+            ],
         ];
     }
 
@@ -67,6 +73,11 @@ class TimesheetApprovalIndexRequest extends BaseFormRequest
         $value = $this->input('end');
 
         return is_string($value) ? $value : null;
+    }
+
+    public function getReopenRequested(): bool
+    {
+        return $this->input('reopen_requested') === 'true';
     }
 
     public function getMemberId(): ?string

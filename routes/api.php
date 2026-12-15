@@ -136,6 +136,7 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::get('/timesheet-approvals', [TimesheetApprovalController::class, 'index'])->name('approvals.index');
             Route::get('/timesheet-approvals/entries', [TimesheetApprovalController::class, 'entries'])->name('approvals.entries');
             Route::post('/timesheet-approvals/approve', [TimesheetApprovalController::class, 'approve'])->name('approvals.approve')->middleware('check-organization-blocked');
+            Route::post('/timesheet-approvals/undo-approve', [TimesheetApprovalController::class, 'undoApprove'])->name('approvals.undo-approve')->middleware('check-organization-blocked');
             Route::post('/timesheet-approvals/return', [TimesheetApprovalController::class, 'sendBack'])->name('approvals.return')->middleware('check-organization-blocked');
             Route::post('/timesheet-approvals/reopen', [TimesheetApprovalController::class, 'reopen'])->name('approvals.reopen')->middleware('check-organization-blocked');
         });

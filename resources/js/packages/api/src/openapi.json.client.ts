@@ -1758,6 +1758,8 @@ const TimesheetDayResource = z
         reviewed_at: z.union([z.string(), z.null()]),
         reviewed_by_name: z.union([z.string(), z.null()]),
         comment: z.union([z.string(), z.null()]),
+        reopen_requested_at: z.union([z.string(), z.null()]),
+        reopen_request_message: z.union([z.string(), z.null()]),
     })
     .passthrough();
 const MyTimesheetResource = z
@@ -1796,6 +1798,9 @@ const TimesheetApprovalDecisionRequest = z
         day_ids: z.array(z.string().uuid()).min(1).max(200),
         comment: z.union([z.string(), z.null()]).optional(),
     })
+    .passthrough();
+const TimesheetApprovalReturnRequest = z
+    .object({ day_ids: z.array(z.string().uuid()).min(1).max(200), comment: z.string().max(1000) })
     .passthrough();
 const TimesheetReopenRequest = z
     .object({
@@ -1837,6 +1842,7 @@ export const schemas = {
     TimesheetReviewEntryResource,
     TimesheetDatesRequest,
     TimesheetApprovalDecisionRequest,
+    TimesheetApprovalReturnRequest,
     TimesheetReopenRequest,
     NotificationListResource,
     NotificationReadRequest,
@@ -2223,6 +2229,11 @@ const endpoints0 = makeApi([
                 type: 'Query',
                 schema: z.string().optional(),
             },
+            {
+                name: 'reopen_requested',
+                type: 'Query',
+                schema: z.enum(['true', 'false']).optional(),
+            },
         ],
         response: z.object({ data: TimesheetDayResource.array() }).passthrough(),
         errors: [
@@ -2337,13 +2348,13 @@ const endpoints0 = makeApi([
         method: 'post',
         path: '/v1/organizations/:organization/timesheet-approvals/return',
         alias: 'returnTimesheetDays',
-        description: `Sends submitted or approved days back to the member, with an optional comment.`,
+        description: `Sends submitted or approved days back to the member, with a comment that says what needs fixing (required).`,
         requestFormat: 'json',
         parameters: [
             {
                 name: 'body',
                 type: 'Body',
-                schema: TimesheetApprovalDecisionRequest,
+                schema: TimesheetApprovalReturnRequest,
             },
             {
                 name: 'organization',
@@ -9094,6 +9105,45 @@ const endpoints7 = makeApi([
         path: '/v1/organizations/:organization/timesheet-approvals/reopen',
         alias: 'reopenTimesheetDays',
         description: `Reopens approved days so their member can edit and submit them again, with an optional comment.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: TimesheetApprovalDecisionRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: TimesheetDayResource.array() }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/timesheet-approvals/undo-approve',
+        alias: 'undoApproveTimesheetDays',
+        description: `Takes back an approval the current member made in the last 15 minutes: the days are submitted again.`,
         requestFormat: 'json',
         parameters: [
             {

@@ -2,7 +2,13 @@
 import { computed } from 'vue';
 import { CheckCircleIcon, ClockIcon, ArrowUturnLeftIcon } from '@heroicons/vue/16/solid';
 import type { TimesheetDay } from '@/packages/api/src';
-import { timesheetDayStatusLabels } from '@/utils/timesheet/useTimesheetApproval';
+import Hint from '@/packages/ui/src/tooltip/Hint.vue';
+import {
+    timesheetDayStatusHint,
+    timesheetDayStatusLabels,
+} from '@/utils/timesheet/useTimesheetApproval';
+
+defineOptions({ inheritAttrs: false });
 
 const props = defineProps<{
     day: TimesheetDay;
@@ -26,21 +32,26 @@ const icon = computed(
         })[props.day.status]
 );
 
-const title = computed(() => {
-    if (props.day.status === 'returned' && props.day.comment) {
-        return `Returned: ${props.day.comment}`;
-    }
-    if (props.day.reviewed_by_name && props.day.status !== 'submitted') {
-        return `${timesheetDayStatusLabels[props.day.status]} by ${props.day.reviewed_by_name}`;
-    }
-    return timesheetDayStatusLabels[props.day.status];
-});
+// A8: who reviewed the day, when, and the return comment, in a hint that also opens on keyboard
+// focus (a title="" on a span never reached keyboard or touch users)
+const hint = computed(() => timesheetDayStatusHint(props.day));
 </script>
 
 <template>
+    <Hint v-if="hint" :text="hint" focusable>
+        <span
+            v-bind="$attrs"
+            data-testid="timesheet_day_status"
+            class="inline-flex items-center gap-1 rounded px-1.5 py-px text-[11px] font-medium"
+            :class="tone">
+            <component :is="icon" class="w-3 h-3" />
+            {{ timesheetDayStatusLabels[day.status] }}
+        </span>
+    </Hint>
     <span
+        v-else
+        v-bind="$attrs"
         data-testid="timesheet_day_status"
-        :title="title"
         class="inline-flex items-center gap-1 rounded px-1.5 py-px text-[11px] font-medium"
         :class="tone">
         <component :is="icon" class="w-3 h-3" />
